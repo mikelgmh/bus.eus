@@ -1,0 +1,86 @@
+<script setup lang="ts">
+import { api, type Line } from "../api";
+
+const lines = ref<Line[]>([]);
+const search = ref("");
+
+const lineColors: Record<string, string> = {
+    A3336: "#E11D48", A3911: "#059669", A3517: "#2563EB",
+    A3115: "#4F46E5", A3136: "#7C3AED", A3515: "#D97706",
+    A3915: "#DC2626", A3512: "#0891B2", A0651: "#EA580C",
+};
+
+function getLineColor(code: string): string {
+    return lineColors[code] ?? `hsl(${Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 55%, 50%)`;
+}
+
+const filteredLines = computed(() => {
+    if (!search.value) return lines.value;
+    const q = search.value.toLowerCase();
+    return lines.value.filter((l) => l.code.toLowerCase().includes(q) || l.description.toLowerCase().includes(q));
+});
+
+onMounted(async () => {
+    const data = await api<Line[]>("/api/lines");
+    if (data) lines.value = data;
+});
+</script>
+
+<template>
+    <div class="h-12 w-full shrink-0 bg-background-ios"></div>
+
+    <header class="px-4 pb-2 bg-background-ios shrink-0 z-10">
+        <div class="flex items-center justify-between mb-4">
+            <h1 class="text-3xl font-bold tracking-tight text-slate-900">Líneas</h1>
+            <button class="p-2 rounded-full hover:bg-black/5 transition-colors">
+                <span class="material-symbols-outlined text-slate-900 text-[28px]">tune</span>
+            </button>
+        </div>
+
+        <div class="relative w-full">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                <span class="material-symbols-outlined text-slate-500">search</span>
+            </div>
+            <input v-model="search" class="block w-full rounded-xl border-none bg-slate-200/60 py-2.5 pl-10 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none transition-all" placeholder="Buscar por número o destino..." type="text" />
+        </div>
+
+        <div class="flex gap-2.5 mt-4 overflow-x-auto no-scrollbar pb-1">
+            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-primary text-white px-4 shadow-sm active:scale-95 transition-transform">
+                <span class="text-sm font-semibold">Todas</span>
+            </button>
+            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
+                <span class="text-slate-700 text-sm font-medium">Favoritas</span>
+            </button>
+            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
+                <span class="text-slate-700 text-sm font-medium">Urbanas</span>
+            </button>
+            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
+                <span class="text-slate-700 text-sm font-medium">Interurbanas</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="flex-1 overflow-y-auto px-4 py-2 space-y-3 no-scrollbar">
+        <div class="flex items-center pt-2">
+            <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Líneas ({{ filteredLines.length }})</h3>
+        </div>
+
+        <router-link v-for="line in filteredLines" :key="line.code" :to="`/lineas/${line.code}`" class="group flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
+            <div class="shrink-0 flex items-center justify-center size-12 rounded-lg text-white shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
+                <span class="text-sm font-bold leading-none">{{ line.code }}</span>
+            </div>
+            <div class="flex flex-col flex-1 min-w-0">
+                <p class="text-slate-900 text-base font-semibold truncate pr-2">{{ line.description }}</p>
+                <p class="text-slate-500 text-sm font-medium truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
+            </div>
+            <span class="material-symbols-outlined text-slate-300">chevron_right</span>
+        </router-link>
+
+        <div v-if="lines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
+            <span class="material-symbols-outlined text-5xl mb-4">directions_bus_off</span>
+            <p class="text-base font-medium">No se pudieron cargar las líneas</p>
+        </div>
+
+        <div class="h-10"></div>
+    </main>
+</template>

@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@theme {
+    --font-sans: "Inter", sans-serif;
+    --font-display: "Inter", sans-serif;
+    --color-primary: #137fec;
+    --color-background-light: #f8f9fa;
+    --color-background-ios: #f2f2f7;
+    --color-map-road: #ffffff;
+    --color-map-land: #f1f3f4;
+}
+
+@variant dark (&:where(.dark, .dark *));
+
+@plugin "daisyui";
+
+@layer base {
+    body {
+        -webkit-font-smoothing: antialiased;
+    }
+}
+
+@keyframes pulse-ring {
+    0% { transform: scale(0.33); opacity: 0.8; }
+    80%, 100% { opacity: 0; transform: scale(1.5); }
+}
+
+@keyframes pulse-dot {
+    0% { transform: scale(0.9); }
+    50% { transform: scale(1.1); }
+    100% { transform: scale(0.9); }
+}
+
+.user-location-ring {
+    animation: pulse-ring 2.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+}
+
+.user-location-dot {
+    animation: pulse-dot 2.5s cubic-bezier(0.455, 0.03, 0.515, 0.955) -0.4s infinite;
+}
+
+.icon-filled {
+    font-variation-settings: "FILL" 1;
+}
+
+.no-scrollbar::-webkit-scrollbar,
+.hide-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+.no-scrollbar,
+.hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.map-background {
+    background-color: #f1f3f4;
+    background-image:
+        linear-gradient(#e5e7eb 1px, transparent 1px),
+        linear-gradient(90deg, #e5e7eb 1px, transparent 1px);
+    background-size: 50px 50px;
+}

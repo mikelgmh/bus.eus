@@ -1,0 +1,109 @@
+import {
+    pgTable,
+    varchar,
+    integer,
+    timestamp,
+    text,
+    decimal,
+    boolean,
+    primaryKey,
+} from "drizzle-orm/pg-core";
+
+export const operators = pgTable("operators", {
+    code: varchar("code", { length: 255 }).primaryKey(),
+    name: varchar("name", { length: 255 }).notNull(),
+});
+
+export const lines = pgTable("lines", {
+    code: varchar("code", { length: 20 }).primaryKey(),
+    description: text("description").notNull(),
+    operatorCode: varchar("operator_code", { length: 255 }).references(() => operators.code),
+    fareCode: varchar("fare_code", { length: 20 }),
+    typeEu: varchar("type_eu", { length: 50 }),
+    typeEs: varchar("type_es", { length: 50 }),
+    updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const municipalities = pgTable("municipalities", {
+    code: varchar("code", { length: 20 }).primaryKey(),
+    provinceCode: varchar("province_code", { length: 10 }),
+    provinceName: varchar("province_name", { length: 100 }),
+    name: varchar("name", { length: 255 }).notNull(),
+});
+
+export const fareZones = pgTable("fare_zones", {
+    code: varchar("code", { length: 10 }).primaryKey(),
+    municipalityCode: varchar("municipality_code", { length: 20 }).references(() => municipalities.code),
+});
+
+export const fares = pgTable("fares", {
+    code: varchar("code", { length: 10 }).primaryKey(),
+    descriptionEu: text("description_eu"),
+    descriptionEs: text("description_es"),
+});
+
+export const farePrices = pgTable("fare_prices", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    fareCode: varchar("fare_code", { length: 10 }).references(() => fares.code),
+    zoneOrigin: varchar("zone_origin", { length: 10 }),
+    zoneDestiny: varchar("zone_destiny", { length: 10 }),
+    ticket: varchar("ticket", { length: 20 }),
+    creditrans: varchar("creditrans", { length: 20 }),
+    jubilados: varchar("jubilados", { length: 20 }),
+});
+
+export const stopFares = pgTable("stop_fares", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    fareCode: varchar("fare_code", { length: 10 }).references(() => fares.code),
+    stopOriginCode: varchar("stop_origin_code", { length: 20 }),
+    stopOriginName: varchar("stop_origin_name", { length: 255 }),
+    municipalityOrigin: varchar("municipality_origin", { length: 255 }),
+    stopDestinyCode: varchar("stop_destiny_code", { length: 20 }),
+    stopDestinyName: varchar("stop_destiny_name", { length: 255 }),
+    municipalityDestiny: varchar("municipality_destiny", { length: 255 }),
+    ticket: varchar("ticket", { length: 20 }),
+    creditrans: varchar("creditrans", { length: 20 }),
+    jubilados: varchar("jubilados", { length: 20 }),
+});
+
+export const stops = pgTable("stops", {
+    code: varchar("code", { length: 20 }).primaryKey(),
+    name: text("name").notNull(),
+    municipality: varchar("municipality", { length: 255 }),
+    longitude: decimal("longitude", { precision: 10, scale: 7 }),
+    latitude: decimal("latitude", { precision: 10, scale: 7 }),
+    updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const lineStops = pgTable("line_stops", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    lineCode: varchar("line_code", { length: 20 }).references(() => lines.code),
+    stopCode: varchar("stop_code", { length: 20 }).references(() => stops.code),
+    orderIndex: integer("order_index").notNull(),
+    direction: varchar("direction", { length: 10 }),
+});
+
+export const schedules = pgTable("schedules", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    lineCode: varchar("line_code", { length: 20 }).references(() => lines.code),
+    season: text("season"),
+    periodFrom: varchar("period_from", { length: 20 }),
+    periodUntil: varchar("period_until", { length: 20 }),
+    departureEu: text("departure_eu"),
+    departureEs: text("departure_es"),
+    returnEu: text("return_eu"),
+    returnEs: text("return_es"),
+    updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const vehiclePositions = pgTable("vehicle_positions", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    vehicleRef: varchar("vehicle_ref", { length: 20 }).notNull(),
+    lineCode: varchar("line_code", { length: 20 }),
+    journeyRef: text("journey_ref"),
+    longitude: decimal("longitude", { precision: 10, scale: 7 }).notNull(),
+    latitude: decimal("latitude", { precision: 10, scale: 7 }).notNull(),
+    stopPointRef: varchar("stop_point_ref", { length: 20 }),
+    recordedAt: timestamp("recorded_at").notNull(),
+    createdAt: timestamp("created_at").defaultNow(),
+});

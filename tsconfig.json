@@ -1,0 +1,13 @@
+{
+    "compilerOptions": {
+        "strict": true,
+        "moduleResolution": "bundler",
+        "target": "ESNext",
+        "module": "ESNext",
+        "skipLibCheck": true
+    },
+    "references": [
+        { "path": "./packages/api" },
+        { "path": "./packages/front" }
+    ]
+}

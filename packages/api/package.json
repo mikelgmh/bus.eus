@@ -1,0 +1,24 @@
+{
+    "name": "@bus-app/api",
+    "version": "1.0.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "bun --watch src/index.ts",
+        "build": "bun build src/index.ts --outdir ./dist --target bun",
+        "generate": "drizzle-kit generate",
+        "migrate": "drizzle-kit migrate"
+    },
+    "dependencies": {
+        "@elysiajs/cors": "^1.2.0",
+        "drizzle-orm": "^0.45.0",
+        "elysia": "latest",
+        "fast-xml-parser": "^5.9.0",
+        "postgres": "^3.4.0",
+        "proj4": "^2.20.9"
+    },
+    "devDependencies": {
+        "drizzle-kit": "^0.31.0",
+        "bun-types": "latest"
+    }
+}

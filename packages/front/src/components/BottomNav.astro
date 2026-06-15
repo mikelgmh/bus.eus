@@ -1,0 +1,30 @@
+---
+export interface Props {
+    active: "mapa" | "lineas" | "favoritos" | "perfil";
+}
+
+const { active } = Astro.props;
+
+function isActive(page: string) {
+    return page === active;
+}
+---
+
+<div class="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-100 bg-white/80 backdrop-blur-lg px-6 pt-3 pb-8 flex justify-between items-center text-[10px] font-bold uppercase tracking-widest">
+    <a href="/" class="flex flex-col items-center gap-1 cursor-pointer group">
+        <span class={"material-symbols-outlined text-2xl " + (isActive("mapa") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>map</span>
+        <span class={isActive("mapa") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Mapa</span>
+    </a>
+    <a href="/lineas" class="flex flex-col items-center gap-1 cursor-pointer group">
+        <span class={"material-symbols-outlined text-2xl " + (isActive("lineas") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>directions_bus</span>
+        <span class={isActive("lineas") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Líneas</span>
+    </a>
+    <a href="/favoritos" class="flex flex-col items-center gap-1 cursor-pointer group">
+        <span class={"material-symbols-outlined text-2xl " + (isActive("favoritos") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>star</span>
+        <span class={isActive("favoritos") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Favoritos</span>
+    </a>
+    <a href="/perfil" class="flex flex-col items-center gap-1 cursor-pointer group">
+        <span class={"material-symbols-outlined text-2xl " + (isActive("perfil") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>person</span>
+        <span class={isActive("perfil") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Perfil</span>
+    </a>
+</div>

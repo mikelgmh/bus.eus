@@ -1,0 +1,12 @@
+{
+    "name": "bus-app",
+    "version": "1.0.0",
+    "private": true,
+    "workspaces": ["packages/*"],
+    "scripts": {
+        "dev:api": "bun --filter @bus-app/api dev",
+        "dev:front": "bun --filter @bus-app/front dev",
+        "build:api": "bun --filter @bus-app/api build",
+        "build:front": "bun --filter @bus-app/front build"
+    }
+}
