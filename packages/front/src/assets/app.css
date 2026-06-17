@@ -52,6 +52,12 @@
     font-variation-settings: "FILL" 1;
 }
 
+[class*="overflow-y-auto"], [class*="overflow-y-scroll"],
+.no-scrollbar, .hide-scrollbar {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
 .no-scrollbar::-webkit-scrollbar,
 .hide-scrollbar::-webkit-scrollbar {
     display: none;

@@ -18,6 +18,25 @@ const { title = "Bus.eus" } = Astro.props;
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+        <script>
+            function isScrollableAtTop(el) {
+                while (el && el !== document.body) {
+                    const style = getComputedStyle(el);
+                    if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && el.scrollTop <= 0) return el;
+                    el = el.parentElement;
+                }
+                return null;
+            }
+            let startY = 0;
+            document.addEventListener('touchstart', (e) => { startY = e.touches[0].screenY; }, { passive: true });
+            document.addEventListener('touchmove', (e) => {
+                const dy = e.touches[0].screenY - startY;
+                if (dy <= 0) return;
+                const target = e.target as HTMLElement;
+                const scrollable = isScrollableAtTop(target);
+                if (scrollable && scrollable.scrollTop <= 0 && dy > 10) e.preventDefault();
+            }, { passive: false });
+        </script>
     </head>
     <body class="bg-background-light text-slate-900 flex flex-col font-display">
         <slot />
