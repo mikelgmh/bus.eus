@@ -21,7 +21,10 @@ ENV NODE_ENV=production
 
 RUN apt-get update && apt-get install -y --no-install-recommends unzip && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /app/packages/api ./
+COPY --from=builder /app/node_modules /app/node_modules
+COPY --from=builder /app/packages/api /app/packages/api
+
+WORKDIR /app/packages/api
 
 EXPOSE 3000
 CMD ["bun", "src/index.ts"]
