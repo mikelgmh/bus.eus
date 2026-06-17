@@ -2,6 +2,9 @@
 import { api, type LineDetail, type VehiclePos, type Alert, type RouteData, type Stop } from "../api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { inject } from "vue";
+
+const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
 const route = useRoute();
 const code = route.params.code as string;
@@ -426,7 +429,7 @@ onUnmounted(() => {
         </div>
 
         <BottomSheet>
-            <div class="px-4 pb-3 border-b border-slate-100 shrink-0">
+            <div class="px-4 pb-3 border-b border-slate-100 shrink-0 cursor-grab active:cursor-grabbing" @mousedown="sheetDragStart" @touchstart="sheetDragStart">
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-3">
                         <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
+import { ref, computed, onMounted, onUnmounted, nextTick, provide } from "vue";
 
 const props = withDefaults(defineProps<{ startOpen?: boolean }>(), { startOpen: false });
 
@@ -60,6 +60,12 @@ function onEnd() {
 
 function onMouseDown(e: MouseEvent) { onStart(e.clientY); }
 function onTouchStart(e: TouchEvent) { onStart(e.touches[0].clientY); }
+
+function sheetDragStart(e: MouseEvent | TouchEvent) {
+    const clientY = 'touches' in e ? (e as TouchEvent).touches[0].clientY : (e as MouseEvent).clientY;
+    onStart(clientY);
+}
+provide('sheetDragStart', sheetDragStart);
 function onMouseMove(e: MouseEvent) { onMove(e.clientY); }
 function onTouchMove(e: TouchEvent) {
     onMove(e.touches[0].clientY);
