@@ -14,7 +14,7 @@ function isActive(page: string) {
 </script>
 
 <template>
-    <div class="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-100 bg-white/80 backdrop-blur-lg px-6 pt-3 pb-8 flex justify-between items-center text-[10px] font-bold uppercase tracking-widest">
+    <div class="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-100 bg-white/80 backdrop-blur-lg px-6 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex justify-between items-center text-[10px] font-bold uppercase tracking-widest">
         <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer group">
             <span :class="['material-symbols-outlined text-2xl', isActive('mapa') ? 'icon-filled text-primary' : 'text-gray-400 group-hover:text-gray-600']">map</span>
             <span :class="isActive('mapa') ? 'text-primary' : 'text-gray-400 group-hover:text-gray-600'">Mapa</span>

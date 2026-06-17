@@ -95,7 +95,7 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="font-display bg-slate-50 min-h-screen flex flex-col max-w-[430px]">
+    <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col max-w-[430px]">
         <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 pb-3 justify-between sticky top-0 z-20">
             <router-link to="/lineas" class="text-slate-900 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-slate-100 transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>

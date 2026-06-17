@@ -54,7 +54,7 @@ const showNav = computed(() => {
 </script>
 
 <template>
-    <div class="bg-background-light text-slate-900 antialiased h-screen w-full overflow-hidden flex flex-col font-display">
+    <div class="bg-background-light text-slate-900 antialiased h-dvh w-full overflow-hidden flex flex-col font-display relative">
         <RouterView />
 
         <BottomNav v-if="showNav" />

@@ -27,6 +27,7 @@ onMounted(async () => {
 </script>
 
 <template>
+    <div class="h-dvh overflow-hidden flex flex-col">
     <div class="h-12 w-full shrink-0 bg-background-ios"></div>
 
     <header class="px-4 pb-2 bg-background-ios shrink-0 z-10">
@@ -83,4 +84,5 @@ onMounted(async () => {
 
         <div class="h-10"></div>
     </main>
+</div>
 </template>

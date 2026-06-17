@@ -17,8 +17,8 @@ onMounted(loadFavorites);
 </script>
 
 <template>
-    <div class="bg-background text-on-background min-h-screen pb-24 pt-16">
-        <header class="fixed top-0 w-full z-50 bg-surface/95 backdrop-blur-md shadow-sm">
+    <div class="bg-background text-on-background h-dvh overflow-hidden flex flex-col">
+        <header class="shrink-0 w-full z-50 bg-surface/95 backdrop-blur-md shadow-sm">
             <div class="flex items-center justify-between px-6 h-16 w-full max-w-[430px] mx-auto">
                 <router-link to="/" class="w-10 h-10 flex items-center justify-center text-primary hover:bg-surface-container-high/50 transition-colors rounded-full active:scale-95">
                     <span class="material-symbols-outlined">directions_bus</span>
@@ -30,7 +30,8 @@ onMounted(loadFavorites);
             </div>
         </header>
 
-        <main class="w-full max-w-[430px] mx-auto px-4 flex flex-col gap-4 mt-4">
+        <div class="flex-1 overflow-y-auto pb-24 px-4">
+        <main class="w-full max-w-[430px] mx-auto flex flex-col gap-4 mt-4">
             <div class="py-2">
                 <h2 class="text-[18px] font-black text-slate-900">Favoritos</h2>
             </div>
@@ -71,5 +72,6 @@ onMounted(loadFavorites);
                 <p class="text-base font-medium">No hay líneas favoritas</p>
             </div>
         </main>
+        </div>
     </div>
 </template>

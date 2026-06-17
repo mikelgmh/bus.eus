@@ -9,16 +9,14 @@ const visibleHeight = ref(250);
 const isDragging = ref(false);
 const startY = ref(0);
 const startVisible = ref(0);
+const contentHeight = ref(600);
 
 let snapMin = 44;
 let snapPartial = 200;
 let snapMax = 500;
+let resizeObserver: ResizeObserver | null = null;
 
-const translateY = computed(() => {
-    const el = contentEl.value;
-    if (!el) return 0;
-    return Math.max(0, el.scrollHeight - visibleHeight.value);
-});
+const translateY = computed(() => Math.max(0, contentHeight.value - visibleHeight.value));
 
 function updateSnaps() {
     const vh = window.innerHeight;
@@ -27,7 +25,15 @@ function updateSnaps() {
     snapMin = 44;
 }
 
+function measureContent() {
+    if (contentEl.value) {
+        const h = contentEl.value.scrollHeight;
+        if (h > 0) contentHeight.value = h;
+    }
+}
+
 function onStart(clientY: number) {
+    measureContent();
     isDragging.value = true;
     startY.value = clientY;
     startVisible.value = visibleHeight.value;
@@ -36,16 +42,14 @@ function onStart(clientY: number) {
 function onMove(clientY: number) {
     if (!isDragging.value) return;
     const delta = startY.value - clientY;
-    const el = contentEl.value;
-    const max = el ? el.scrollHeight : snapMax;
+    const max = contentHeight.value;
     visibleHeight.value = Math.max(snapMin, Math.min(max, startVisible.value + delta));
 }
 
 function onEnd() {
     if (!isDragging.value) return;
     isDragging.value = false;
-    const el = contentEl.value;
-    const max = el ? el.scrollHeight : snapMax;
+    const max = contentHeight.value;
     const snaps = [snapMin, snapPartial, snapMax].filter(s => s <= max);
     if (snaps.length === 0) snaps.push(Math.min(snapMax, max));
     const nearest = snaps.reduce((a, b) =>
@@ -68,8 +72,17 @@ onMounted(() => {
     updateSnaps();
     nextTick(() => {
         visibleHeight.value = props.startOpen ? snapMax : snapPartial;
+        measureContent();
     });
-    window.addEventListener("resize", updateSnaps);
+
+    if (contentEl.value) {
+        resizeObserver = new ResizeObserver(() => {
+            measureContent();
+        });
+        resizeObserver.observe(contentEl.value);
+    }
+
+    window.addEventListener("resize", () => { updateSnaps(); nextTick(measureContent); });
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
     window.addEventListener("touchmove", onTouchMove, { passive: false });
@@ -77,6 +90,7 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+    if (resizeObserver) resizeObserver.disconnect();
     window.removeEventListener("resize", updateSnaps);
     window.removeEventListener("mousemove", onMouseMove);
     window.removeEventListener("mouseup", onMouseUp);
