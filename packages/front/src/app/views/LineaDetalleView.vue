@@ -32,6 +32,15 @@ const stops = computed(() => {
     }
     return rev;
 });
+
+const etas = computed((): Map<string, { eta: number | null }> => {
+    const m = new Map<string, { eta: number | null }>();
+    const vehs = vehiclesOnActiveRoute.value;
+    for (const s of stops.value) {
+        m.set(s.code, minETAForStop(s, vehs));
+    }
+    return m;
+});
 const destination = computed(() => line.value?.name?.split(" - ").pop() ?? "");
 const origin = computed(() => line.value?.name?.split(" - ")[0] ?? "");
 
@@ -106,7 +115,6 @@ function measureStopDots() {
         tops.push(dot ? (dot as HTMLElement).offsetTop : 0);
     }
     stopDotsTop.value = tops;
-    console.log('[measure] dots:', tops.length, 'tops:', tops.slice(0, 3), '...');
 }
 
 const vehiclePositions = computed(() => {
@@ -361,12 +369,11 @@ onUnmounted(() => {
 });
 
 async function refreshVehicles() {
-    console.log('[refresh] fetching vehicles and alerts...');
     const [v, a] = await Promise.all([
         api<VehiclePos[]>(`/api/vehicles/${code}`),
         api<Alert[]>(`/api/alerts/${code}`),
     ]);
-    if (v) { vehicles.value = v; console.log('[refresh] vehicles updated:', v.length); }
+    if (v) vehicles.value = v;
     if (a) alerts.value = a;
 }
 
@@ -468,13 +475,13 @@ onUnmounted(() => {
                         <p class="text-base font-medium">No hay datos de paradas</p>
                     </div>
 
-                    <div v-for="vp in vehiclePositions" :key="vp.label" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
+                    <div v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
                         <div class="relative flex items-center justify-center w-5 h-5 rounded-full shadow-md border-2 border-white bus-live" :style="{ backgroundColor: vp.color, '--bus-color': vp.color }">
                             <span class="material-symbols-outlined text-white text-[14px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
                         </div>
                     </div>
 
-                    <div v-for="(stop, i) in stops" :key="stop.code">
+                    <div v-for="(stop, i) in stops" :key="stop.code" v-memo="[stop.code, etas.get(stop.code)?.eta, stopIndicesWithVehicles.has(i), expandedStopCode === stop.code]">
                         <div :data-stop-code="stop.code" class="flex items-start gap-4 py-3 cursor-pointer">
                             <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
 
@@ -496,9 +503,8 @@ onUnmounted(() => {
                                 <span v-if="stopIndicesWithVehicles.has(i)" class="text-sm font-bold text-green-600">Llegando</span>
                                 <span v-else-if="i === 0" class="text-sm text-slate-500">Salida</span>
                                 <span v-else class="text-sm font-bold text-primary">
-                                    {{ minETAForStop(stop, vehiclesOnActiveRoute).eta ?? "" }}<span v-if="minETAForStop(stop, vehiclesOnActiveRoute).eta !== null"> min</span>
+                                    {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
                                 </span>
-                                <!-- stop code: #{{ stop.code }} -->
                                 </div>
                             </div>
                         </div>

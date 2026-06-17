@@ -1,23 +1,23 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted, nextTick } from "vue";
 
 const props = withDefaults(defineProps<{ startOpen?: boolean }>(), { startOpen: false });
 
-const sheet = ref<HTMLElement | null>(null);
+const contentEl = ref<HTMLElement | null>(null);
 
-const sheetHeight = ref(250);
+const visibleHeight = ref(250);
 const isDragging = ref(false);
 const startY = ref(0);
-const startHeight = ref(0);
+const startVisible = ref(0);
 
 let snapMin = 44;
 let snapPartial = 200;
 let snapMax = 500;
 
-const snapState = computed(() => {
-    if (sheetHeight.value <= snapMin + 10) return "closed";
-    if (sheetHeight.value >= snapMax - 10) return "open";
-    return "partial";
+const translateY = computed(() => {
+    const el = contentEl.value;
+    if (!el) return 0;
+    return Math.max(0, el.scrollHeight - visibleHeight.value);
 });
 
 function updateSnaps() {
@@ -30,53 +30,45 @@ function updateSnaps() {
 function onStart(clientY: number) {
     isDragging.value = true;
     startY.value = clientY;
-    startHeight.value = sheetHeight.value;
+    startVisible.value = visibleHeight.value;
 }
 
 function onMove(clientY: number) {
     if (!isDragging.value) return;
     const delta = startY.value - clientY;
-    sheetHeight.value = Math.max(snapMin, Math.min(snapMax, startHeight.value + delta));
+    const el = contentEl.value;
+    const max = el ? el.scrollHeight : snapMax;
+    visibleHeight.value = Math.max(snapMin, Math.min(max, startVisible.value + delta));
 }
 
 function onEnd() {
     if (!isDragging.value) return;
     isDragging.value = false;
-    const snaps = [snapMin, snapPartial, snapMax];
+    const el = contentEl.value;
+    const max = el ? el.scrollHeight : snapMax;
+    const snaps = [snapMin, snapPartial, snapMax].filter(s => s <= max);
+    if (snaps.length === 0) snaps.push(Math.min(snapMax, max));
     const nearest = snaps.reduce((a, b) =>
-        Math.abs(b - sheetHeight.value) < Math.abs(a - sheetHeight.value) ? b : a
+        Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
     );
-    sheetHeight.value = nearest;
+    visibleHeight.value = nearest;
 }
 
-function onMouseDown(e: MouseEvent) {
-    onStart(e.clientY);
-}
-
-function onTouchStart(e: TouchEvent) {
-    onStart(e.touches[0].clientY);
-}
-
-function onMouseMove(e: MouseEvent) {
-    onMove(e.clientY);
-}
-
+function onMouseDown(e: MouseEvent) { onStart(e.clientY); }
+function onTouchStart(e: TouchEvent) { onStart(e.touches[0].clientY); }
+function onMouseMove(e: MouseEvent) { onMove(e.clientY); }
 function onTouchMove(e: TouchEvent) {
     onMove(e.touches[0].clientY);
     if (isDragging.value) e.preventDefault();
 }
-
-function onMouseUp() {
-    onEnd();
-}
-
-function onTouchEnd() {
-    onEnd();
-}
+function onMouseUp() { onEnd(); }
+function onTouchEnd() { onEnd(); }
 
 onMounted(() => {
     updateSnaps();
-    sheetHeight.value = props.startOpen ? snapMax : snapPartial;
+    nextTick(() => {
+        visibleHeight.value = props.startOpen ? snapMax : snapPartial;
+    });
     window.addEventListener("resize", updateSnaps);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
@@ -94,13 +86,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="absolute inset-0 z-30 flex flex-col justify-end pointer-events-none overflow-hidden">
+    <div class="absolute inset-0 z-30 pointer-events-none overflow-hidden">
         <div
-            ref="sheet"
-            class="w-full bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto flex flex-col"
+            ref="contentEl"
+            class="absolute bottom-0 left-0 right-0 w-full pointer-events-auto bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex flex-col"
             :style="{
-                maxHeight: `${sheetHeight}px`,
-                transition: isDragging ? 'none' : 'max-height 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
+                maxHeight: snapMax + 'px',
+                transform: `translateY(${translateY}px)`,
+                transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
             }"
         >
             <div
