@@ -24,6 +24,5 @@ WORKDIR /app
 ENV NODE_ENV=production
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /app/packages/api/server ./server
-COPY --from=builder /app/packages/api/drizzle ./drizzle
 EXPOSE 3000
 CMD ["./server"]
