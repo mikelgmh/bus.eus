@@ -2,6 +2,9 @@ import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { apiRoutes } from "./routes";
 import { startCronJobs } from "./cron";
+import { runMigrations } from "./db/migrate";
+
+await runMigrations();
 
 const app = new Elysia()
     .use(cors())
