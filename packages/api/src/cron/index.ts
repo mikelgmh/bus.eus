@@ -1,4 +1,6 @@
 import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates } from "../services/sync";
+import { syncAllRoutes } from "../services/wfs-routes";
+import { logger } from "../lib/logger";
 
 const VEHICLE_INTERVAL = 30_000;
 const FULL_SYNC_INTERVAL = 3_600_000;
@@ -9,25 +11,25 @@ let vehicleTimer: ReturnType<typeof setInterval> | null = null;
 let alertsTimer: ReturnType<typeof setInterval> | null = null;
 
 export function startCronJobs() {
-    console.log("[cron] Starting scheduled jobs");
+    logger.info("Starting scheduled jobs");
 
-    syncAll().catch((e) => console.error("[cron] Initial sync failed:", e));
-    syncVehiclePositions().catch((e) => console.error("[cron] Initial vehicle sync failed:", e));
-    syncAlerts().catch((e) => console.error("[cron] Initial alerts sync failed:", e));
-    syncTripUpdates().catch((e) => console.error("[cron] Initial trip updates sync failed:", e));
+    syncAll().catch((e) => logger.error(e, "Initial sync failed"));
+    syncVehiclePositions().catch((e) => logger.error(e, "Initial vehicle sync failed"));
+    syncAlerts().catch((e) => logger.error(e, "Initial alerts sync failed"));
+    syncTripUpdates().catch((e) => logger.error(e, "Initial trip updates sync failed"));
 
     fullSyncTimer = setInterval(() => {
-        syncAll().catch((e) => console.error("[cron] Full sync failed:", e));
+        syncAll().catch((e) => logger.error(e, "Full sync failed"));
     }, FULL_SYNC_INTERVAL);
 
     vehicleTimer = setInterval(() => {
-        syncVehiclePositions().catch((e) => console.error("[cron] Vehicle sync failed:", e));
+        syncVehiclePositions().catch((e) => logger.error(e, "Vehicle sync failed"));
     }, VEHICLE_INTERVAL);
 
     alertsTimer = setInterval(() => {
         Promise.all([
-            syncAlerts().catch((e) => console.error("[cron] Alerts sync failed:", e)),
-            syncTripUpdates().catch((e) => console.error("[cron] Trip updates sync failed:", e)),
+            syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
+            syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
         ]);
     }, ALERTS_INTERVAL);
 }

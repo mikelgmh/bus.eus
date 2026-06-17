@@ -10,18 +10,19 @@ import {
 import { cache } from "./cache";
 import { eq, sql } from "drizzle-orm";
 import * as bizkaibus from "./bizkaibus";
+import { logger } from "../lib/logger";
 
 export async function syncAll() {
-    console.log("[sync] Starting data sync...");
+    logger.info("Starting data sync...");
     await syncOperatorsAndLines();
     await syncFares();
-    console.log("[sync] Data sync complete");
+    logger.info("Data sync complete");
 }
 
 async function syncOperatorsAndLines() {
     const data = await bizkaibus.fetchLines();
     if (!data.length) {
-        console.warn("[sync] No lines data received");
+        logger.warn("No lines data received");
         return;
     }
 
@@ -59,7 +60,7 @@ async function syncOperatorsAndLines() {
                 },
             });
     }
-    console.log(`[sync] Synced ${data.length} lines`);
+    logger.info({ count: data.length }, "Synced lines");
 }
 
 async function syncFares() {
@@ -112,7 +113,7 @@ async function syncFares() {
             }
         }
     }
-    console.log(`[sync] Synced ${data.length} fare types`);
+    logger.info({ count: data.length }, "Synced fare types");
 }
 
 export async function syncVehiclePositions() {
@@ -135,19 +136,19 @@ export async function syncVehiclePositions() {
             await db.insert(vehiclePositions).values(batch.slice(i, i + 50));
         }
     }
-    console.log(`[sync] Synced ${batch.length} vehicle positions`);
+    logger.info({ count: batch.length }, "Synced vehicle positions");
 }
 
 export async function syncAlerts() {
     const data = await bizkaibus.fetchServiceAlerts();
     if (!data.length) return;
     cache.set("serviceAlerts", data, 120_000);
-    console.log(`[sync] Cached ${data.length} service alerts`);
+    logger.info({ count: data.length }, "Cached service alerts");
 }
 
 export async function syncTripUpdates() {
     const data = await bizkaibus.fetchTripUpdates();
     if (!data.length) return;
     cache.set("tripUpdates", data, 120_000);
-    console.log(`[sync] Cached ${data.length} trip updates`);
+    logger.info({ count: data.length }, "Cached trip updates");
 }

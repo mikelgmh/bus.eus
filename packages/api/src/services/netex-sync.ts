@@ -1,6 +1,7 @@
 import { XMLParser } from "fast-xml-parser";
-import { writeFileSync, existsSync, mkdirSync } from "fs";
+import { writeFileSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
+import { logger } from "../lib/logger";
 
 const NETEX_URL = "https://ctb-netex.s3.eu-south-2.amazonaws.com/bizkaibus.zip";
 const DATA_DIR = join(import.meta.dir, "..", "data");
@@ -29,10 +30,10 @@ interface JourneyStop {
 }
 
 export async function downloadAndProcessNetex() {
-    console.log("[netex] Downloading NeTEx data...");
+    logger.info("Downloading NeTEx data...");
     try {
         const res = await fetch(NETEX_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
-        if (!res.ok) { console.error("[netex] Download failed:", res.status); return; }
+        if (!res.ok) { logger.error("NeTEx download failed: %d", res.status); return; }
         const buffer = await res.arrayBuffer();
         const zipBytes = new Uint8Array(buffer);
         const zipDir = "/tmp/bizkaibus-netex-sync";
@@ -41,15 +42,15 @@ export async function downloadAndProcessNetex() {
         writeFileSync(zipPath, Buffer.from(zipBytes));
         const { execSync } = await import("child_process");
         execSync(`unzip -o "${zipPath}" -d "${zipDir}" 2>/dev/null`);
-        console.log("[netex] Extracted successfully");
+        logger.info("NeTEx extracted successfully");
 
         const stopsFile = join(zipDir, "stops.xml");
         const stopsMap = await parseStops(stopsFile);
-        console.log(`[netex] Parsed ${Object.keys(stopsMap).length} stops`);
+        logger.info({ count: Object.keys(stopsMap).length }, "Parsed stops");
 
         const lineFiles = execSync(`ls "${zipDir}/line-*.xml" 2>/dev/null`, { encoding: "utf8" })
             .trim().split("\n").filter(Boolean);
-        console.log(`[netex] Processing ${lineFiles.length} line files...`);
+        logger.info({ count: lineFiles.length }, "Processing line files...");
 
         for (const file of lineFiles) {
             const lineNum = file.match(/line-(\d+)\.xml$/)?.[1];
@@ -57,7 +58,7 @@ export async function downloadAndProcessNetex() {
             const lineCode = `A${lineNum.padStart(4, "0")}`;
             const existingFile = join(LINES_DIR, `${lineCode}.json`);
             if (!existsSync(existingFile)) continue;
-            const existingData = JSON.parse(await import("fs").then(fs => fs.readFileSync(existingFile, "utf8")));
+            const existingData = JSON.parse(readFileSync(existingFile, "utf8"));
             const journeyStops = await parseLineJourney(file, stopsMap);
             if (journeyStops.paradasIda.length || journeyStops.paradasVuelta.length) {
                 const merged = {
@@ -67,15 +68,15 @@ export async function downloadAndProcessNetex() {
                 writeFileSync(existingFile, JSON.stringify(merged, null, 2));
             }
         }
-        console.log("[netex] Sync complete");
+        logger.info("NeTEx sync complete");
         execSync(`rm -rf "${zipDir}"`);
     } catch (e) {
-        console.error("[netex] Error:", e);
+        logger.error(e, "NeTEx error");
     }
 }
 
 async function parseStops(filePath: string): Promise<Map<string, StopInfo>> {
-    const text = await import("fs").then(fs => fs.readFileSync(filePath, "utf8"));
+    const text = readFileSync(filePath, "utf8");
     const data = parser.parse(text);
     const stopPlaces = findArray(data, "PublicationDelivery", "dataObjects", "SiteFrame", "stopPlaces", "StopPlace");
     const map = new Map<string, StopInfo>();
@@ -93,7 +94,7 @@ async function parseStops(filePath: string): Promise<Map<string, StopInfo>> {
 }
 
 async function parseLineJourney(filePath: string, stopsMap: Map<string, StopInfo>) {
-    const text = await import("fs").then(fs => fs.readFileSync(filePath, "utf8"));
+    const text = readFileSync(filePath, "utf8");
     const data = parser.parse(text);
 
     const sspList = findArray(data, "PublicationDelivery", "dataObjects", "CompositeFrame", "frames", "ServiceFrame", "scheduledStopPoints", "ScheduledStopPoint");

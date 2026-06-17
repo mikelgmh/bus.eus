@@ -13,6 +13,7 @@ import { eq, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
+import { logger } from "../lib/logger";
 
 const LINES_DATA_DIR = join(import.meta.dir, "..", "data", "lines");
 const COORDS_PATH = join(import.meta.dir, "..", "data", "stops-coordinates.json");
@@ -21,7 +22,7 @@ let stopsCoordinates: Array<{ code: string; coordinates: { latitude: string; lon
 try {
     stopsCoordinates = JSON.parse(readFileSync(COORDS_PATH, "utf-8"));
 } catch {
-    console.warn("[routes] Could not load stops coordinates");
+    logger.warn("Could not load stops coordinates");
 }
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -32,7 +33,6 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Build stop name and lines map from line JSON files
 const stopNames = new Map<string, string>();
 const stopLines = new Map<string, string[]>();
 try {
@@ -53,8 +53,10 @@ try {
             }
         }
     }
-} catch {}
-console.log(`[routes] Loaded ${stopNames.size} stop names`);
+} catch (e) {
+    logger.warn(e, "Could not load stop names from line files");
+}
+logger.info({ stopNames: stopNames.size, lineFiles: stopLines.size }, "Loaded stop data");
 
 export const apiRoutes = new Elysia()
     .get("/api/stops-nearby", async ({ query }) => {

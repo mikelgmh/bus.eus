@@ -1,13 +1,13 @@
 import { writeFileSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { join } from "path";
 import proj4 from "proj4";
+import { logger } from "../lib/logger";
 
 const WFS_URL = "https://geo.bizkaia.eus/arcgisserverinspire/services/Garraioa_Transporte/Bizkaibus/MapServer/WFSServer";
 const LINES_DIR = join(import.meta.dir, "..", "data", "lines");
 const ROUTES_DIR = join(import.meta.dir, "..", "data", "routes");
 const FETCH_TIMEOUT = 30_000;
 
-// EPSG:25830 (UTM zone 30N, ETRS89) to WGS84
 proj4.defs("EPSG:25830", "+proj=utm +zone=30 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs");
 const toWgs84 = proj4("EPSG:25830", "WGS84");
 
@@ -21,15 +21,16 @@ interface RouteFeature {
 }
 
 export async function syncAllRoutes() {
-    console.log("[wfs] Syncing route geometries...");
+    logger.info("Syncing route geometries...");
     mkdirSync(ROUTES_DIR, { recursive: true });
 
     const idaRoutes = await fetchRoutes("Bizkaibus:Joaneko_nagusia___Principal_Sentido_de_Ida");
     const vueltaRoutes = await fetchRoutes("Bizkaibus:Itzulerako_nagusia___Principal__Sentido_de_Vuelta");
 
     const allRoutes = [...idaRoutes, ...vueltaRoutes];
-    console.log(`[wfs] Fetched ${allRoutes.length} route geometries`);
+    logger.info({ count: allRoutes.length }, "Fetched route geometries");
 
+    let updated = 0;
     for (const route of allRoutes) {
         const lineCode = route.code;
         const existingFile = join(LINES_DIR, `${lineCode}.json`);
@@ -44,19 +45,19 @@ export async function syncAllRoutes() {
                 type: route.type,
             };
             writeFileSync(existingFile, JSON.stringify(existingData, null, 2));
+            updated++;
         } catch (e) {
-            console.error(`[wfs] Error saving route for ${lineCode}:`, e);
+            logger.error(e, "Error saving route for %s", lineCode);
         }
     }
 
-    // Also save merged routes file
     const merged: Record<string, RouteFeature[]> = {};
     for (const r of allRoutes) {
         if (!merged[r.code]) merged[r.code] = [];
         merged[r.code].push(r);
     }
     writeFileSync(join(ROUTES_DIR, "all.json"), JSON.stringify(merged, null, 2));
-    console.log(`[wfs] Route sync complete for ${Object.keys(merged).length} lines`);
+    logger.info({ total: Object.keys(merged).length, updated }, "Route sync complete");
 }
 
 async function fetchRoutes(typeName: string): Promise<RouteFeature[]> {
@@ -83,7 +84,6 @@ async function fetchRoutes(typeName: string): Promise<RouteFeature[]> {
 
 function parseGmlResponse(xml: string, typeName: string): RouteFeature[] {
     const features: RouteFeature[] = [];
-    // Simple regex-based parsing for GML
     const memberRegex = /<gml:featureMember>([\s\S]*?)<\/gml:featureMember>/g;
     let match;
 
@@ -95,7 +95,6 @@ function parseGmlResponse(xml: string, typeName: string): RouteFeature[] {
         const routeName = extractField(member, "DenominacionRuta");
         const type = extractField(member, "DenominacionTipoRuta") || "Principal";
 
-        // Extract coordinates from posList
         const posMatch = member.match(/<gml:posList[^>]*>([\s\S]*?)<\/gml:posList>/);
         if (!posMatch || !code) continue;
 
@@ -104,7 +103,7 @@ function parseGmlResponse(xml: string, typeName: string): RouteFeature[] {
         const coords: [number, number][] = [];
         for (let i = 0; i + 1 < parts.length; i += 2) {
             const [x, y] = toWgs84.forward([parts[i], parts[i + 1]]);
-            coords.push([y, x]); // Leaflet uses [lat, lng]
+            coords.push([y, x]);
         }
 
         features.push({ code, sentido, lineName, routeName, type, coordinates: coords });
@@ -113,7 +112,6 @@ function parseGmlResponse(xml: string, typeName: string): RouteFeature[] {
 }
 
 function extractField(xml: string, field: string): string {
-    // Match both namespaced (<Bizkaibus:CodigoLinea>) and non-namespaced (<CodigoLinea>)
     const match = xml.match(new RegExp(`<[^:]*:?${field}[^>]*>([^<]*)<\\/[^:]*:?${field}>`));
     return match ? match[1].trim() : "";
 }

@@ -14,11 +14,13 @@
         "drizzle-orm": "^0.45.0",
         "elysia": "latest",
         "fast-xml-parser": "^5.9.0",
+        "pino": "^10.3.1",
         "postgres": "^3.4.0",
         "proj4": "^2.20.9"
     },
     "devDependencies": {
+        "bun-types": "latest",
         "drizzle-kit": "^0.31.0",
-        "bun-types": "latest"
+        "pino-pretty": "^13.1.3"
     }
 }

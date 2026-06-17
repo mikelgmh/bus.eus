@@ -3,8 +3,17 @@ import { cors } from "@elysiajs/cors";
 import { apiRoutes } from "./routes";
 import { startCronJobs } from "./cron";
 import { runMigrations } from "./db/migrate";
+import { downloadAndProcessNetex } from "./services/netex-sync";
+import { syncAllRoutes } from "./services/wfs-routes";
+import { logger } from "./lib/logger";
 
 await runMigrations();
+
+logger.info("Starting initial data sync...");
+await downloadAndProcessNetex().catch((e) => logger.error(e, "NeTEx sync failed"));
+logger.info("NeTEx sync complete, syncing routes...");
+await syncAllRoutes().catch((e) => logger.error(e, "WFS routes sync failed"));
+logger.info("Initial data sync complete");
 
 const app = new Elysia()
     .use(cors())
@@ -14,5 +23,5 @@ const app = new Elysia()
     .listen(3000);
 
 startCronJobs();
-console.log(`🦊 API running at http://localhost:3000`);
+logger.info("API running at http://localhost:3000");
 export type App = typeof app;

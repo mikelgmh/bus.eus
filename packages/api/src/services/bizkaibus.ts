@@ -1,4 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
+import { logger } from "../lib/logger";
 
 const API_BASE = "http://apps.bizkaia.eus/BBOA000M/rest/BBOA";
 const SIRI_VEHICLES = "https://ctb-siri.s3.eu-south-2.amazonaws.com/bizkaibus-vehicle-positions.xml";
@@ -28,7 +29,7 @@ async function fetchJson(path: string): Promise<XmlDoc | null> {
         const text = await res.text();
         return parser.parse(text) as XmlDoc;
     } catch (e) {
-        console.error("Fetch error:", url, e);
+        logger.error(e as Error, "Fetch error: %s", url);
         return null;
     }
 }
