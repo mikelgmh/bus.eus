@@ -11,7 +11,5 @@ const app = new Elysia()
     .listen(3000);
 
 startCronJobs();
-
 console.log(`🦊 API running at http://localhost:3000`);
-
 export type App = typeof app;

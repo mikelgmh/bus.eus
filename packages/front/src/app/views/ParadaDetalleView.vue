@@ -1,38 +1,101 @@
 <script setup lang="ts">
-import { api, type VehiclePos } from "../api";
+import { api } from "../api";
+import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 
 const route = useRoute();
 const code = route.params.code as string;
-const vehicles = ref<VehiclePos[]>([]);
 const stopName = ref("Parada " + code);
+const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
+const timesLoading = ref(false);
+const isFav = ref(false);
+const favLines = ref<string[]>([]);
+const stopCoords = ref<{ lat: number; lon: number } | null>(null);
+let stopMap: L.Map | null = null;
 
-function timeAgo(iso: string): string {
-    const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
+async function toggleFav() {
+    const lines = stopTimes.value.map((t) => t.line).filter(Boolean);
+    isFav.value = await toggleFavoriteStop({ code, name: stopName.value, lines });
 }
 
-function getLineColor(code: string | null): string {
-    if (!code) return "#6B7280";
-    const map: Record<string, string> = {
-        A3336: "#E11D48", A3911: "#059669", A3517: "#2563EB",
-        A3115: "#4F46E5", A3136: "#7C3AED", A3515: "#D97706",
-        A3915: "#DC2626", A3512: "#0891B2", A0651: "#EA580C",
-    };
-    return map[code] ?? `hsl(${Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 55%, 50%)`;
+function initStopMap(lat: number, lon: number) {
+    if (stopMap) stopMap.remove();
+    stopMap = L.map("stop-map", { center: [lat, lon], zoom: 16, zoomControl: false, attributionControl: false });
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(stopMap);
+    L.circleMarker([lat, lon], { radius: 8, fillColor: "#005bb7", color: "#ffffff", weight: 3, fillOpacity: 0.9 }).addTo(stopMap);
 }
 
 onMounted(async () => {
-    const [all, stop] = await Promise.all([
-        api<VehiclePos[]>("/api/vehicles"),
-        api<{ name: string }>(`/api/stops/${code}`),
-    ]);
-    if (all) vehicles.value = all.filter((v) => v.stopPointRef === code).slice(0, 10);
+    const stop = await api<{ name: string; latitude?: string; longitude?: string }>(`/api/stops/${code}`);
+    if (stop) {
+        stopName.value = stop.name;
+        if (stop.latitude && stop.longitude) {
+            stopCoords.value = { lat: parseFloat(stop.latitude), lon: parseFloat(stop.longitude) };
+            nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
+        }
+    }
+    const coords = await api<{ latitude: string; longitude: string }>(`/api/stops/${code}/coordinates`);
+    if (coords && !stopCoords.value) {
+        stopCoords.value = { lat: parseFloat(coords.latitude), lon: parseFloat(coords.longitude) };
+        nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
+    }
+    isFav.value = await isFavoriteStop(code);
+    fetchTimes();
+});
+
+onUnmounted(() => { if (stopMap) { stopMap.remove(); stopMap = null; } });
+
+const lineColors: Record<string, string> = {
+    A3336: "#E11D48", A3911: "#059669", A3517: "#2563EB",
+    A3115: "#4F46E5", A3136: "#7C3AED", A3515: "#D97706",
+    A3915: "#DC2626", A3512: "#0891B2", A0651: "#EA580C",
+};
+
+function getLineColor(code: string | null): string {
+    if (!code) return "#6B7280";
+    return lineColors[code] ?? `hsl(${Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 55%, 50%)`;
+}
+
+function statusClass(min: number): string {
+    if (min <= 0) return "text-green-600";
+    if (min <= 3) return "text-green-600";
+    return "text-slate-900";
+}
+
+function statusText(min: number): string {
+    if (min <= 0) return "Ahora";
+    if (min <= 3) return `${min} min`;
+    return `${min} min`;
+}
+
+function statusLabel(min: number): string {
+    if (min <= 0) return "En Parada";
+    if (min <= 3) return "Llegando";
+    return "Próximo";
+}
+
+function formatTime(minutes: number): string {
+    const d = new Date(Date.now() + minutes * 60000);
+    return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+}
+
+async function fetchTimes() {
+    timesLoading.value = true;
+    const data = await fetch(`/api/stops-times/${code}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
+    if (data) stopTimes.value = data;
+    timesLoading.value = false;
+}
+
+onMounted(async () => {
+    const stop = await api<{ name: string }>(`/api/stops/${code}`);
     if (stop) stopName.value = stop.name;
+    fetchTimes();
 });
 </script>
 
 <template>
-    <div class="flex flex-col min-h-screen bg-white">
+    <div class="font-display bg-slate-50 min-h-screen flex flex-col max-w-[430px]">
         <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 pb-3 justify-between sticky top-0 z-20">
             <router-link to="/lineas" class="text-slate-900 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-slate-100 transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>
@@ -42,57 +105,78 @@ onMounted(async () => {
                 <h2 class="text-slate-900 text-lg font-extrabold leading-tight tracking-tight text-center truncate w-full">{{ stopName }}</h2>
             </div>
             <div class="flex size-10 items-center justify-center">
-                <button class="flex items-center justify-center rounded-full size-10 text-rose-500 active:scale-95 transition-transform">
-                    <span class="material-symbols-outlined text-[24px] icon-filled">favorite</span>
+                <button @click="toggleFav" class="flex items-center justify-center rounded-full size-10 active:scale-95 transition-transform" :class="isFav ? 'text-rose-500' : 'text-slate-300'">
+                    <span class="material-symbols-outlined text-[24px]" :class="isFav ? 'icon-filled' : ''">favorite</span>
                 </button>
             </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto no-scrollbar pb-32">
+        <div class="flex-1 overflow-y-auto hide-scrollbar pb-32">
+            <div class="px-4 py-2">
+                <div id="stop-map" class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100"></div>
+            </div>
+
             <div class="px-5 pt-6 pb-2 flex justify-between items-end">
                 <div>
-                    <h1 class="text-slate-900 text-[22px] font-black leading-tight tracking-tight">Vehículos en ruta</h1>
+                    <h1 class="text-slate-900 text-[22px] font-black leading-tight tracking-tight">Próximas salidas</h1>
                     <p class="text-slate-500 text-xs font-medium mt-1 flex items-center gap-1">
-                        <span class="material-symbols-outlined text-[14px]">directions_bus</span>
-                        {{ vehicles.length }} vehículo{{ vehicles.length !== 1 ? "s" : "" }}
+                        <span class="material-symbols-outlined text-[14px]">history</span>
+                        Actualizado hace unos segundos
                     </p>
                 </div>
             </div>
 
-            <div v-for="v in vehicles" :key="v.vehicleRef" class="mx-4 my-3 p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)]">
-                <div class="flex items-center justify-between mb-3">
-                    <router-link :to="`/lineas/${v.lineCode}`" class="flex items-center gap-3 overflow-hidden">
-                        <div class="flex h-11 px-2 shrink-0 items-center justify-center rounded-xl text-white font-black text-lg" :style="{ backgroundColor: getLineColor(v.lineCode) }">
-                            {{ v.lineCode ?? "?" }}
+            <div v-if="timesLoading" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">Cargando tiempos...</div>
+            <div v-else-if="stopTimes.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
+            <div v-else>
+                <div v-for="t in stopTimes" :key="t.line + t.destiny" class="mx-4 my-3 p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)]">
+                    <div class="flex items-center justify-between mb-3">
+                        <router-link :to="`/lineas/${t.line}`" class="flex items-center gap-3 overflow-hidden">
+                            <div class="flex h-11 px-2 shrink-0 items-center justify-center rounded-xl text-white font-black text-lg" :style="{ backgroundColor: getLineColor(t.line) }">{{ t.line }}</div>
+                            <div class="flex flex-col truncate">
+                                <span class="text-slate-900 text-base font-bold leading-tight truncate tracking-tight">{{ t.destiny }}</span>
+                                <span class="text-slate-500 text-xs truncate">Línea {{ t.line }}</span>
+                            </div>
+                        </router-link>
+                        <div class="shrink-0 flex items-center text-primary">
+                            <span class="material-symbols-outlined text-[20px]">rss_feed</span>
                         </div>
-                        <div class="flex flex-col truncate">
-                            <span class="text-slate-900 text-base font-bold leading-tight truncate tracking-tight">Bus {{ v.vehicleRef }}</span>
-                            <span class="text-slate-500 text-xs truncate">Hace {{ timeAgo(v.recordedAt) }}</span>
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-50">
+                        <div class="flex flex-col">
+                            <span :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">{{ statusText(t.minutes[0]) }}</span>
+                            <span :class="['text-[10px] font-bold uppercase', t.minutes[0] <= 0 ? 'text-green-600/70' : 'text-primary/70']">{{ statusLabel(t.minutes[0]) }}</span>
                         </div>
-                    </router-link>
-                    <div class="shrink-0 flex items-center text-primary">
-                        <span class="material-symbols-outlined text-[20px]">rss_feed</span>
-                    </div>
-                </div>
-                <div class="flex items-center justify-between pt-2 border-t border-slate-50">
-                    <div class="flex flex-col">
-                        <span class="text-primary text-xl font-black tracking-tight">{{ timeAgo(v.recordedAt) }}</span>
-                        <span class="text-[10px] font-bold uppercase text-primary/70">Tiempo real</span>
-                    </div>
-                    <div class="text-right">
-                        <span class="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Línea</span>
-                        <span class="text-sm font-medium text-slate-900">{{ v.lineCode ?? "?" }}</span>
+                        <div class="text-right">
+                            <span class="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Siguientes salidas</span>
+                            <span class="text-sm font-medium text-slate-900">
+                                <template v-if="t.minutes[1] > 0">{{ formatTime(t.minutes[1]) }}</template>
+                                <template v-else>---</template>
+                            </span>
+                        </div>
                     </div>
                 </div>
             </div>
-
-            <div v-if="vehicles.length === 0" class="mx-4 my-6 p-8 bg-slate-50 rounded-2xl border border-dashed border-slate-200 flex flex-col items-center text-center">
-                <span class="material-symbols-outlined text-slate-300 text-4xl mb-3">search</span>
-                <p class="text-slate-500 font-medium">No hay vehículos cerca de esta parada</p>
-                <router-link to="/lineas" class="mt-4 text-sm font-semibold text-primary">Explorar líneas</router-link>
-            </div>
-
-            <div class="h-20"></div>
         </div>
+
+        <div class="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-8 pt-3 px-8 flex justify-between items-center z-30">
+            <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[26px]">map</span>
+                <span class="text-[10px] font-bold uppercase tracking-tight">Mapa</span>
+            </router-link>
+            <router-link to="/lineas" class="flex flex-col items-center gap-1 text-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[26px]" style="font-variation-settings:'FILL'1">directions_bus</span>
+                <span class="text-[10px] font-bold uppercase tracking-tight">Paradas</span>
+            </router-link>
+            <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[26px]">favorite</span>
+                <span class="text-[10px] font-bold uppercase tracking-tight">Favoritos</span>
+            </router-link>
+            <div class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
+                <span class="material-symbols-outlined text-[26px]">settings</span>
+                <span class="text-[10px] font-bold uppercase tracking-tight">Ajustes</span>
+            </div>
+        </div>
+        <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40 max-w-[430px]"></div>
     </div>
 </template>

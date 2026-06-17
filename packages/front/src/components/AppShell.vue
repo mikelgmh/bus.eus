@@ -26,6 +26,11 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../app/views/ParadaDetalleView.vue"),
     },
     {
+        path: "/favoritos",
+        name: "favoritos",
+        component: () => import("../app/views/FavoritosView.vue"),
+    },
+    {
         path: "/:pathMatch(.*)*",
         name: "catch-all",
         redirect: "/",
@@ -44,7 +49,7 @@ app.use(createPinia());
 const route = useRoute();
 const showNav = computed(() => {
     const name = route.name as string;
-    return name === "mapa" || name === "lineas";
+    return name === "mapa" || name === "lineas" || name === "favoritos";
 });
 </script>
 

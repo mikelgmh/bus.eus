@@ -1,45 +1,52 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from "vue";
+import { ref, computed, onMounted, onUnmounted } from "vue";
+
+const props = withDefaults(defineProps<{ startOpen?: boolean }>(), { startOpen: false });
 
 const sheet = ref<HTMLElement | null>(null);
 
-const translateY = ref(250);
+const sheetHeight = ref(250);
 const isDragging = ref(false);
 const startY = ref(0);
-const startTranslate = ref(0);
-const state = ref<"open" | "partial" | "closed">("partial");
+const startHeight = ref(0);
 
+let snapMin = 44;
 let snapPartial = 200;
-let snapClosed = 500;
+let snapMax = 500;
+
+const snapState = computed(() => {
+    if (sheetHeight.value <= snapMin + 10) return "closed";
+    if (sheetHeight.value >= snapMax - 10) return "open";
+    return "partial";
+});
 
 function updateSnaps() {
     const vh = window.innerHeight;
-    const maxSheet = vh * 0.85;
-    snapPartial = maxSheet * 0.35;
-    snapClosed = maxSheet - 44;
+    snapMax = vh * 0.85;
+    snapPartial = snapMax * 0.65;
+    snapMin = 44;
 }
 
 function onStart(clientY: number) {
     isDragging.value = true;
     startY.value = clientY;
-    startTranslate.value = translateY.value;
+    startHeight.value = sheetHeight.value;
 }
 
 function onMove(clientY: number) {
     if (!isDragging.value) return;
-    const delta = clientY - startY.value;
-    translateY.value = Math.max(-20, Math.min(snapClosed + 20, startTranslate.value + delta));
+    const delta = startY.value - clientY;
+    sheetHeight.value = Math.max(snapMin, Math.min(snapMax, startHeight.value + delta));
 }
 
 function onEnd() {
     if (!isDragging.value) return;
     isDragging.value = false;
-    const snaps = [0, snapPartial, snapClosed];
+    const snaps = [snapMin, snapPartial, snapMax];
     const nearest = snaps.reduce((a, b) =>
-        Math.abs(b - translateY.value) < Math.abs(a - translateY.value) ? b : a
+        Math.abs(b - sheetHeight.value) < Math.abs(a - sheetHeight.value) ? b : a
     );
-    translateY.value = nearest;
-    state.value = nearest === 0 ? "open" : nearest === snapClosed ? "closed" : "partial";
+    sheetHeight.value = nearest;
 }
 
 function onMouseDown(e: MouseEvent) {
@@ -69,7 +76,7 @@ function onTouchEnd() {
 
 onMounted(() => {
     updateSnaps();
-    translateY.value = snapPartial;
+    sheetHeight.value = props.startOpen ? snapMax : snapPartial;
     window.addEventListener("resize", updateSnaps);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
@@ -87,17 +94,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="absolute inset-0 z-30 flex flex-col justify-end pointer-events-none">
+    <div class="absolute inset-0 z-30 flex flex-col justify-end pointer-events-none overflow-hidden">
         <div
             ref="sheet"
-            class="w-full bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto flex flex-col max-h-[85vh] will-change-transform"
+            class="w-full bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto flex flex-col"
             :style="{
-                transform: `translateY(${translateY}px)`,
-                transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
+                maxHeight: `${sheetHeight}px`,
+                transition: isDragging ? 'none' : 'max-height 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
             }"
         >
             <div
-                class="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing"
+                class="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing shrink-0"
                 @mousedown="onMouseDown"
                 @touchstart="onTouchStart"
             >

@@ -12,7 +12,26 @@ const alerts = ref<Alert[]>([]);
 const routeData = ref<RouteData | null>(null);
 const activeDirection = ref<"ida" | "vuelta">("ida");
 
-const stops = computed(() => activeDirection.value === "ida" ? (line.value?.paradasIda ?? []) : (line.value?.paradasVuelta ?? []));
+const stops = computed(() => {
+    const s = activeDirection.value === "ida" ? (line.value?.paradasIda ?? []) : (line.value?.paradasVuelta ?? []);
+    const rev = [...s].reverse();
+    const route = activeRoute.value;
+    if (route?.length && rev.length) {
+        const withDist = rev.map((st) => {
+            if (!st.coordinates) return { stop: st, dist: -1 };
+            const snap = snapToRoute(st.coordinates.latitude, st.coordinates.longitude, route);
+            return { stop: st, dist: snap.cumKm };
+        });
+        withDist.sort((a, b) => {
+            if (a.dist === -1 && b.dist === -1) return 0;
+            if (a.dist === -1) return 1;
+            if (b.dist === -1) return -1;
+            return a.dist - b.dist;
+        });
+        return withDist.map((x) => x.stop);
+    }
+    return rev;
+});
 const destination = computed(() => line.value?.name?.split(" - ").pop() ?? "");
 const origin = computed(() => line.value?.name?.split(" - ")[0] ?? "");
 
@@ -28,37 +47,212 @@ function lineColor(code: string): string {
 const activeColor = computed(() => lineColor(code));
 
 let map: L.Map | null = null;
+let refreshInterval: ReturnType<typeof setInterval> | null = null;
 
 function normalizeCode(c: string): string {
     return String(parseInt(c, 10));
 }
 
-const activeStopIndex = computed(() => {
-    if (!vehicles.value.length) return -1;
-    const ref = vehicles.value[0].stopPointRef;
-    if (!ref) return -1;
-    const normRef = normalizeCode(ref);
-    return stops.value.findIndex((s) => normalizeCode(s.code) === normRef);
+
+
+const stopsWithVehicles = computed(() => {
+    const vehAtStops = new Map<number, VehiclePos[]>();
+    for (const v of vehiclesOnActiveRoute.value) {
+        if (!v.stopPointRef) continue;
+        const normRef = normalizeCode(v.stopPointRef);
+        const idx = stops.value.findIndex((s) => normalizeCode(s.code) === normRef);
+        if (idx >= 0) {
+            const arr = vehAtStops.get(idx) ?? [];
+            arr.push(v);
+            vehAtStops.set(idx, arr);
+        }
+    }
+    return vehAtStops;
 });
 
-const activeVehicle = computed(() => vehicles.value[0] ?? null);
+const stopIndicesWithVehicles = computed(() => new Set(Array.from(stopsWithVehicles.value.keys())));
 
-function calcETA(fromIdx: number, stop: Stop): number | null {
-    if (!activeVehicle.value || fromIdx < 0) return null;
-    const vLat = parseFloat(activeVehicle.value.latitude);
-    const vLon = parseFloat(activeVehicle.value.longitude);
-    const R = 6371;
-    const dLat = (stop.coordinates.latitude - vLat) * Math.PI / 180;
-    const dLon = (stop.coordinates.longitude - vLon) * Math.PI / 180;
-    const a = Math.sin(dLat / 2) ** 2 + Math.cos(vLat * Math.PI / 180) * Math.cos(stop.coordinates.latitude * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
-    const km = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    if (km < 0.1) return 0;
-    return Math.round((km / 25) * 60);
+const stopDotsTop = ref<number[]>([]);
+const expandedStopCode = ref<string | null>(null);
+const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
+const timesLoading = ref(false);
+let timesAbort: AbortController | null = null;
+
+async function fetchStopTimes(stopCode: string) {
+    timesLoading.value = true;
+    stopTimes.value = [];
+    const data = await fetch(`/api/stops-times/${stopCode}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
+    if (data) stopTimes.value = data;
+    timesLoading.value = false;
 }
 
-function timeAgo(iso: string): string {
-    const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
+function toggleStopTimes(code: string) {
+    if (expandedStopCode.value === code) {
+        expandedStopCode.value = null;
+        stopTimes.value = [];
+        return;
+    }
+    expandedStopCode.value = code;
+    fetchStopTimes(code);
+}
+
+function measureStopDots() {
+    const tops: number[] = [];
+    const el = document.querySelector('[data-stop-list] > .relative');
+    if (!el) return;
+    const items = (el as HTMLElement).querySelectorAll('[data-stop-code]');
+    for (const item of items) {
+        const dot = (item as HTMLElement).querySelector('.stop-dot');
+        tops.push(dot ? (dot as HTMLElement).offsetTop : 0);
+    }
+    stopDotsTop.value = tops;
+    console.log('[measure] dots:', tops.length, 'tops:', tops.slice(0, 3), '...');
+}
+
+const vehiclePositions = computed(() => {
+    const positions: Array<{ top: number; color: string; label: string }> = [];
+    const route = activeRoute.value;
+    const stopPosMap = stopRoutePositions.value;
+    const dotTops = stopDotsTop.value;
+    const allStops = stops.value;
+    if (!route?.length || !stopPosMap.size || !dotTops.length || !allStops.length) return positions;
+    for (const v of vehiclesOnActiveRoute.value) {
+        const vLat = parseFloat(v.latitude), vLon = parseFloat(v.longitude);
+        const stopIdx = v.stopPointRef ? allStops.findIndex((s) => normalizeCode(s.code) === normalizeCode(v.stopPointRef)) : -1;
+        if (!vLat || !vLon) {
+            if (stopIdx >= 0) {
+                positions.push({ top: dotTops[stopIdx] ?? 0, color: activeColor.value, label: v.vehicleRef });
+            }
+            continue;
+        }
+        const vPos = snapToRoute(vLat, vLon, route);
+        const firstKm = stopPosMap.get(allStops[0]?.code)?.cumKm ?? 0;
+        const lastKm = stopPosMap.get(allStops[allStops.length - 1]?.code)?.cumKm ?? 0;
+        if (vPos.cumKm < firstKm - 0.5 || vPos.cumKm > lastKm + 0.5) {
+            if (stopIdx >= 0) positions.push({ top: dotTops[stopIdx] ?? 0, color: activeColor.value, label: v.vehicleRef });
+            continue;
+        }
+        let segIdx = -1;
+        let segProgress = 0;
+        for (let i = 1; i < allStops.length; i++) {
+            const prev = stopPosMap.get(allStops[i - 1]?.code);
+            const curr = stopPosMap.get(allStops[i]?.code);
+            if (!prev || !curr) continue;
+            if (vPos.cumKm >= prev.cumKm && vPos.cumKm <= curr.cumKm) {
+                segIdx = i;
+                const segKm = curr.cumKm - prev.cumKm;
+                segProgress = segKm > 0 ? (vPos.cumKm - prev.cumKm) / segKm : 0;
+                break;
+            }
+        }
+        if (segIdx < 0) continue;
+        let top: number;
+        if (segIdx >= 1 && segIdx < dotTops.length) {
+            const prevTop = dotTops[segIdx - 1];
+            const currTop = dotTops[segIdx];
+            top = prevTop + (currTop - prevTop) * segProgress;
+        } else if (vPos.cumKm < firstKm) {
+            top = dotTops[0] ?? 0;
+        } else {
+            top = dotTops[dotTops.length - 1] ?? 0;
+        }
+        positions.push({ top, color: activeColor.value, label: v.vehicleRef });
+    }
+    return positions;
+});
+
+const SPEED_KMH = 20;
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+function snapToRoute(lat: number, lon: number, route: [number, number][]): { idx: number; cumKm: number } {
+    let bestIdx = 0, bestDist = Infinity;
+    for (let i = 0; i < route.length; i++) {
+        const d = haversineKm(lat, lon, route[i][0], route[i][1]);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+    }
+    let cumKm = 0;
+    for (let i = 0; i < bestIdx; i++) {
+        cumKm += haversineKm(route[i][0], route[i][1], route[i + 1][0], route[i + 1][1]);
+    }
+    return { idx: bestIdx, cumKm };
+}
+
+const vehiclesOnActiveRoute = computed(() => {
+    const idaCoords = (routeData.value?.routeIda?.coordinates ?? []) as [number, number][];
+    const vueltaCoords = (routeData.value?.routeVuelta?.coordinates ?? []) as [number, number][];
+    return vehicles.value.filter((v) => {
+        const lat = parseFloat(v.latitude), lon = parseFloat(v.longitude);
+        if (!lat || !lon) return false;
+        const dActive = snapDistKm(lat, lon, activeRoute.value);
+        const dOther = activeDirection.value === "ida"
+            ? (vueltaCoords.length ? snapDistKm(lat, lon, vueltaCoords) : Infinity)
+            : (idaCoords.length ? snapDistKm(lat, lon, idaCoords) : Infinity);
+        return dActive <= dOther;
+    });
+});
+
+function snapDistKm(lat: number, lon: number, route: [number, number][]): number {
+    let bestDist = Infinity;
+    for (let i = 0; i < route.length; i++) {
+        const d = haversineKm(lat, lon, route[i][0], route[i][1]);
+        if (d < bestDist) bestDist = d;
+    }
+    return bestDist;
+}
+
+const activeRoute = computed((): [number, number][] => {
+    const r = activeDirection.value === "ida" ? routeData.value?.routeIda : routeData.value?.routeVuelta;
+    return (r?.coordinates ?? []) as [number, number][];
+});
+
+const stopRoutePositions = computed((): Map<string, { idx: number; cumKm: number }> => {
+    const route = activeRoute.value;
+    if (!route.length || !stops.value.length) return new Map();
+    const map = new Map<string, { idx: number; cumKm: number }>();
+    for (const s of stops.value) {
+        if (!s.coordinates) continue;
+        map.set(s.code, snapToRoute(s.coordinates.latitude, s.coordinates.longitude, route));
+    }
+    return map;
+});
+
+function minETAForStop(stop: Stop, vehicleList: VehiclePos[]): { eta: number | null; vehicle: VehiclePos | null } {
+    const route = activeRoute.value;
+    const stopPos = stopRoutePositions.value.get(stop.code);
+    let best: { eta: number | null; vehicle: VehiclePos | null } = { eta: null, vehicle: null };
+    for (const v of vehicleList) {
+        const vLat = parseFloat(v.latitude), vLon = parseFloat(v.longitude);
+        if (!vLat || !vLon) continue;
+        let eta: number | null = null;
+        const normStopRef = v.stopPointRef ? normalizeCode(v.stopPointRef) : null;
+        const normStopCode = normalizeCode(stop.code);
+        if (normStopRef === normStopCode) {
+            eta = 0;
+        } else if (stopPos && route.length) {
+            const vPos = snapToRoute(vLat, vLon, route);
+            const diffKm = stopPos.cumKm - vPos.cumKm;
+            if (diffKm > -0.3 && diffKm < 50) {
+                eta = Math.max(1, Math.round((Math.max(0, diffKm) / SPEED_KMH) * 60));
+            }
+        }
+        if (eta === null && (!stopPos || !route.length)) {
+            if (!stop.coordinates) continue;
+            const km = haversineKm(vLat, vLon, stop.coordinates.latitude, stop.coordinates.longitude);
+            if (km < 50) eta = Math.max(1, Math.round((km / SPEED_KMH) * 60));
+        }
+        if (eta === null) continue;
+        if (best.eta === null || eta < best.eta) {
+            best = { eta, vehicle: v };
+        }
+    }
+    return best;
 }
 
 function initMap() {
@@ -89,19 +283,21 @@ function initMap() {
     for (const s of allStops) {
         L.circleMarker([s.coordinates.latitude, s.coordinates.longitude], {
             radius: 4, fillColor: color, color: "#ffffff", weight: 2, fillOpacity: 0.7,
-        }).addTo(map).bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
+        }).addTo(map).bindTooltip(s.name, { direction: "top", className: "stop-tooltip" })
+        .on("click", () => scrollToStop(s.code));
     }
 
-    if (vehicles.value.length) {
-        const icon = L.divIcon({
+    const activeVeh = vehiclesOnActiveRoute.value;
+    if (activeVeh.length) {
+        const leafletIcon = L.divIcon({
             html: `<div style="background:${color};width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3)"><span class="material-symbols-outlined" style="color:white;font-size:16px">directions_bus</span></div>`,
             className: "", iconSize: [28, 28], iconAnchor: [14, 14],
         });
-        for (const v of vehicles.value) {
+        for (const v of activeVeh) {
             const lat = parseFloat(v.latitude);
             const lon = parseFloat(v.longitude);
             if (lat && lon) {
-                L.marker([lat, lon], { icon }).addTo(map).bindTooltip("Bus " + v.vehicleRef, { className: "bus-tooltip" });
+                L.marker([lat, lon], { icon: leafletIcon }).addTo(map).bindTooltip("Bus " + v.vehicleRef, { className: "bus-tooltip" });
             }
         }
     }
@@ -110,9 +306,68 @@ function initMap() {
     if (allPts.length > 1) map.fitBounds(allPts, { padding: [40, 40], maxZoom: 14 });
 }
 
+let tooltip: L.Tooltip | null = null;
+
+function goToStop(code: string) {
+    useRouter().push('/paradas/' + code);
+}
+
+function focusMapOnStop(code: string) {
+    const stop = stops.value.find((s) => s.code === code);
+    if (!stop?.coordinates || !map) return;
+    const latlng = L.latLng(stop.coordinates.latitude, stop.coordinates.longitude);
+    map.setView(latlng, Math.max(map.getZoom(), 15), { animate: false });
+    if (tooltip) map.removeLayer(tooltip);
+    tooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -8), className: "stop-tooltip-click" })
+        .setLatLng(latlng)
+        .setContent(stop.name)
+        .addTo(map);
+    setTimeout(() => { if (tooltip) { map.removeLayer(tooltip); tooltip = null; } }, 3000);
+    const sheetEl = document.querySelector('[data-stop-list]');
+    if (sheetEl) {
+        const sheetTop = sheetEl.getBoundingClientRect().top;
+        const headerH = document.querySelector('header')?.getBoundingClientRect().height ?? 56;
+        const visibleCenterY = headerH + (sheetTop - headerH) / 2;
+        const point = map.latLngToContainerPoint(latlng);
+        const offset = point.y - (visibleCenterY - headerH);
+        if (Math.abs(offset) > 2) map.panBy([0, offset], { animate: true, duration: 0.35 });
+    }
+}
+
 function switchDirection(dir: "ida" | "vuelta") {
     activeDirection.value = dir;
-    nextTick(() => initMap());
+    nextTick(() => { initMap(); setTimeout(measureStopDots, 100); });
+}
+
+function stopClickHandler(e: MouseEvent) {
+    const target = (e.target as HTMLElement).closest('[data-stop-code]');
+    if (target) {
+        const code = target.getAttribute('data-stop-code');
+        if (code) {
+            e.preventDefault();
+            e.stopPropagation();
+            focusMapOnStop(code);
+            toggleStopTimes(code);
+        }
+    }
+}
+
+onMounted(() => {
+    document.addEventListener('click', stopClickHandler);
+});
+
+onUnmounted(() => {
+    document.removeEventListener('click', stopClickHandler);
+});
+
+async function refreshVehicles() {
+    console.log('[refresh] fetching vehicles and alerts...');
+    const [v, a] = await Promise.all([
+        api<VehiclePos[]>(`/api/vehicles/${code}`),
+        api<Alert[]>(`/api/alerts/${code}`),
+    ]);
+    if (v) { vehicles.value = v; console.log('[refresh] vehicles updated:', v.length); }
+    if (a) alerts.value = a;
 }
 
 onMounted(async () => {
@@ -127,19 +382,24 @@ onMounted(async () => {
     if (a) alerts.value = a;
     if (r) routeData.value = r;
 
-    nextTick(() => initMap());
+    nextTick(() => { initMap(); setTimeout(measureStopDots, 100); });
+
+    refreshInterval = setInterval(refreshVehicles, 30000);
 });
+
+watch(stops, () => nextTick(() => setTimeout(measureStopDots, 50)));
 
 onUnmounted(() => {
     if (map) {
         map.remove();
         map = null;
     }
+    if (refreshInterval) clearInterval(refreshInterval);
 });
 </script>
 
 <template>
-    <div class="w-full h-screen overflow-hidden bg-white flex flex-col">
+    <div class="w-full h-dvh bg-white flex flex-col overflow-hidden">
         <header class="flex items-center justify-between px-4 py-3 z-10 shrink-0">
             <router-link to="/lineas" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined">arrow_back</span>
@@ -156,80 +416,122 @@ onUnmounted(() => {
         <div class="relative flex-1 min-h-0">
             <div id="line-map" class="absolute inset-0 z-0"></div>
             <div class="pointer-events-none absolute bottom-0 w-full h-32 bg-gradient-to-t from-white to-transparent z-10"></div>
-
-            <div class="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 flex gap-1 bg-white/90 backdrop-blur-md rounded-full p-1 shadow-lg border border-slate-200/60">
-                <button @click="switchDirection('ida')" :class="['px-4 py-1.5 rounded-full text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-primary text-white shadow-sm' : 'text-slate-600']">
-                    {{ destination || "Ida" }}
-                </button>
-                <button @click="switchDirection('vuelta')" :class="['px-4 py-1.5 rounded-full text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-primary text-white shadow-sm' : 'text-slate-600']">
-                    {{ origin || "Vuelta" }}
-                </button>
-            </div>
         </div>
 
         <BottomSheet>
-
-                <div class="px-4 pb-4 border-b border-slate-100 flex flex-col gap-2">
-                    <div v-if="vehicles.length" class="flex items-center gap-2 text-xs text-slate-500 mt-2">
-                        <span class="material-symbols-outlined text-[16px]">directions_bus</span>
-                        <span>{{ vehicles.length }} vehículo{{ vehicles.length !== 1 ? "s" : "" }} activo{{ vehicles.length !== 1 ? "s" : "" }} en ruta</span>
-                    </div>
-                </div>
-
-                <div v-if="alerts.length" class="px-4 py-2 space-y-2">
-                    <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
-                        <div class="flex items-start gap-2">
-                            <span class="material-symbols-outlined text-amber-600 text-[18px] mt-0.5">warning</span>
-                            <div>
-                                <p class="font-semibold text-amber-800 text-xs uppercase tracking-wide">Aviso</p>
-                                <p class="text-amber-900 mt-0.5">{{ a.descriptionEs }}</p>
+            <div class="px-4 pb-3 border-b border-slate-100 shrink-0">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-3">
+                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>
+                        <div class="marquee-container marquee-fade">
+                            <div class="marquee">
+                                <div class="marquee-track">
+                                    <div class="marquee-item">{{ line?.name ?? code }}</div>
+                                </div>
+                                <div class="marquee-track" aria-hidden="true">
+                                    <div class="marquee-item">{{ line?.name ?? code }}</div>
+                                </div>
                             </div>
                         </div>
                     </div>
+                    <div v-if="vehicles.length" class="flex items-center gap-1.5">
+                        <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-green-600">{{ vehicles.length }} activo{{ vehicles.length !== 1 ? "s" : "" }}</span>
+                    </div>
                 </div>
+                <div class="bg-slate-50 p-1 rounded-xl flex">
+                    <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                        Hacia {{ destination || "Ida" }}
+                    </button>
+                    <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                        Hacia {{ origin || "Vuelta" }}
+                    </button>
+                </div>
+            </div>
 
-                <div class="flex-1 overflow-y-auto px-4 py-2 no-scrollbar">
+            <div v-if="alerts.length" class="px-4 py-2 space-y-2 shrink-0">
+                <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                    <div class="flex items-start gap-2">
+                        <span class="material-symbols-outlined text-amber-600 text-[18px] mt-0.5">warning</span>
+                        <div>
+                            <p class="font-semibold text-amber-800 text-xs uppercase tracking-wide">Aviso</p>
+                            <p class="text-amber-900 mt-0.5">{{ a.descriptionEs }}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div data-stop-list class="flex-1 overflow-y-auto px-4 py-2 no-scrollbar">
+                <div class="relative">
                     <div v-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
                         <span class="material-symbols-outlined text-4xl mb-3">route</span>
                         <p class="text-base font-medium">No hay datos de paradas</p>
                     </div>
 
-                    <template v-for="(stop, i) in stops" :key="stop.code">
-                        <div :class="['relative flex items-start gap-4 py-2', { 'opacity-50': activeStopIndex >= 0 && i < activeStopIndex }]">
-                            <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: (activeStopIndex >= 0 && i >= activeStopIndex) || i === activeStopIndex ? activeColor : '#e0e3e5' }"></div>
-                            <div :class="['relative z-10 w-8 h-8 rounded-full flex items-center justify-center border-2 mt-0.5 flex-shrink-0',
-                                i === activeStopIndex ? 'bg-primary border-white shadow-sm' : (activeStopIndex >= 0 && i < activeStopIndex) ? 'bg-slate-100 border-slate-300' : 'bg-white border-slate-300'
+                    <div v-for="vp in vehiclePositions" :key="vp.label" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
+                        <div class="relative flex items-center justify-center w-5 h-5 rounded-full shadow-md border-2 border-white bus-live" :style="{ backgroundColor: vp.color, '--bus-color': vp.color }">
+                            <span class="material-symbols-outlined text-white text-[14px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
+                        </div>
+                    </div>
+
+                    <div v-for="(stop, i) in stops" :key="stop.code">
+                        <div :data-stop-code="stop.code" class="flex items-start gap-4 py-3 cursor-pointer">
+                            <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
+
+                            <div :class="['relative z-10 w-8 h-8 rounded-full flex items-center justify-center border-2 mt-0.5 flex-shrink-0 stop-dot',
+                                stopIndicesWithVehicles.has(i) ? 'bg-primary border-white shadow-sm' : 'bg-white border-slate-300'
                             ]">
-                                <span v-if="i === activeStopIndex" class="material-symbols-outlined text-white text-[18px] icon-filled">directions_bus</span>
-                                <span v-else-if="i === 0 || i === stops.length - 1" class="material-symbols-outlined text-slate-400 text-[16px]">location_on</span>
-                                <span v-else :class="['w-2.5 h-2.5 rounded-full', (activeStopIndex >= 0 && i < activeStopIndex) ? 'bg-slate-400' : 'bg-slate-300']"></span>
+                                <span v-if="i === 0 || i === stops.length - 1" class="material-symbols-outlined text-slate-400 text-[16px]">location_on</span>
+                                <span v-else class="w-2.5 h-2.5 rounded-full" :class="stopIndicesWithVehicles.has(i) ? 'bg-white' : 'bg-slate-300'"></span>
                             </div>
                             <div class="flex-1 pb-1 min-w-0">
                                 <div class="flex items-baseline justify-between gap-2">
-                                    <h3 :class="['text-base font-bold leading-tight truncate', i === activeStopIndex ? 'text-primary' : (activeStopIndex >= 0 && i < activeStopIndex) ? 'text-slate-400' : 'text-slate-900']">
+                                    <h3 :class="['text-base font-bold leading-tight truncate', stopIndicesWithVehicles.has(i) ? 'text-primary' : 'text-slate-900']">
                                         {{ stop.name }}
                                         <span v-if="i === 0" class="text-slate-500 text-xs font-medium ml-1">(Origen)</span>
                                         <span v-if="i === stops.length - 1" class="text-slate-500 text-xs font-medium ml-1">(Destino)</span>
                                     </h3>
                                 </div>
                                 <div class="flex items-center justify-between mt-1">
-                                    <span v-if="activeStopIndex >= 0 && i > activeStopIndex" class="text-sm font-bold text-primary">
-                                        {{ calcETA(activeStopIndex, stop) ?? "" }} min
-                                    </span>
-                                    <span v-else-if="activeStopIndex >= 0 && i < activeStopIndex" class="text-sm text-slate-400">Efectuado</span>
-                                    <span v-else-if="i === 0" class="text-sm text-slate-500">Salida</span>
-                                    <span v-else class="text-sm text-slate-500">&nbsp;</span>
-                                    <router-link :to="`/paradas/${stop.code}`" class="text-sm text-slate-500 hover:text-primary transition-colors">#{{ stop.code }}</router-link>
+                                <span v-if="stopIndicesWithVehicles.has(i)" class="text-sm font-bold text-green-600">Llegando</span>
+                                <span v-else-if="i === 0" class="text-sm text-slate-500">Salida</span>
+                                <span v-else class="text-sm font-bold text-primary">
+                                    {{ minETAForStop(stop, vehiclesOnActiveRoute).eta ?? "" }}<span v-if="minETAForStop(stop, vehiclesOnActiveRoute).eta !== null"> min</span>
+                                </span>
+                                <!-- stop code: #{{ stop.code }} -->
                                 </div>
                             </div>
                         </div>
-                    </template>
+                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
+                            <div class="ml-12 mr-2 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                                <div v-if="timesLoading" class="text-sm text-slate-500 text-center py-2">Cargando tiempos...</div>
+                                <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                                <div v-else>
+                                    <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+                                        <div class="flex items-center gap-2">
+                                            <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
+                                            <span class="text-sm text-slate-600">{{ t.destiny }}</span>
+                                        </div>
+                                        <div class="text-right">
+                                            <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
+                                            <span v-else class="text-sm font-bold text-primary">{{ t.minutes[0] }}'</span>
+                                            <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
+                                        </div>
+                                    </div>
+                                    <div class="mt-2 text-center">
+                                        <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
+            </div>
 
-                <div class="shrink-0 border-t border-slate-100 bg-white px-4 py-2 text-center text-[10px] text-slate-400">
-                    {{ activeVehicle ? `Bus ${activeVehicle.vehicleRef} · ${vehicles.length} vehículo${vehicles.length !== 1 ? "s" : ""} en ruta` : "Sin datos en tiempo real" }}
-                </div>
-            </BottomSheet>
+            <div class="shrink-0 border-t border-slate-100 bg-white px-4 py-3 text-center text-xs text-slate-400">
+                {{ vehicles.length ? `${vehicles.length} vehículo${vehicles.length !== 1 ? "s" : ""} en ruta · actualizado cada 30s` : "Sin datos en tiempo real" }}
+            </div>
+        </BottomSheet>
     </div>
 </template>
 
@@ -237,4 +539,63 @@ onUnmounted(() => {
 #line-map { width: 100%; height: 100%; }
 :deep(.stop-tooltip) { font-size: 10px; font-weight: 600; padding: 2px 6px; border: none; border-radius: 6px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+:deep(.stop-tooltip-click) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
+
+.marquee-container {
+    overflow: hidden;
+    width: 100%;
+    white-space: nowrap;
+}
+.marquee {
+    display: flex;
+    width: max-content;
+    animation: marquee-scroll 8s linear infinite;
+}
+.marquee-track {
+    display: flex;
+    gap: 0;
+    padding-right: 32px;
+}
+.marquee-item {
+    white-space: nowrap;
+}
+.marquee-fade {
+    position: relative;
+}
+.marquee-fade::before,
+.marquee-fade::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    z-index: 2;
+    pointer-events: none;
+}
+.marquee-fade::before {
+    left: 0;
+    background: linear-gradient(90deg, white, transparent);
+}
+.marquee-fade::after {
+    right: 0;
+    background: linear-gradient(-90deg, white, transparent);
+}
+@keyframes marquee-scroll {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+}
+
+.bus-live::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+    border: 2px solid var(--bus-color, #6366f1);
+    animation: bus-ripple 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    pointer-events: none;
+}
+@keyframes bus-ripple {
+    0% { transform: scale(0.8); opacity: 0.6; }
+    100% { transform: scale(2.5); opacity: 0; }
+}
 </style>

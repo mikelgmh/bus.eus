@@ -4,7 +4,7 @@ const activePage = computed(() => {
     const name = route.name as string;
     if (name === "mapa") return "mapa";
     if (name === "lineas" || name === "linea-detalle") return "lineas";
-    if (name === "parada-detalle") return "lineas";
+    if (name === "favoritos") return "favoritos";
     return "mapa";
 });
 
@@ -23,9 +23,9 @@ function isActive(page: string) {
             <span :class="['material-symbols-outlined text-2xl', isActive('lineas') ? 'icon-filled text-primary' : 'text-gray-400 group-hover:text-gray-600']">directions_bus</span>
             <span :class="isActive('lineas') ? 'text-primary' : 'text-gray-400 group-hover:text-gray-600'">Líneas</span>
         </router-link>
-        <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer group">
-            <span :class="['material-symbols-outlined text-2xl', 'text-gray-400 group-hover:text-gray-600']">star</span>
-            <span class="text-gray-400 group-hover:text-gray-600">Favoritos</span>
+        <router-link to="/favoritos" class="flex flex-col items-center gap-1 cursor-pointer group">
+            <span :class="['material-symbols-outlined text-2xl', isActive('favoritos') ? 'icon-filled text-red-500' : 'text-gray-400 group-hover:text-gray-600']">favorite</span>
+            <span :class="isActive('favoritos') ? 'text-red-500' : 'text-gray-400 group-hover:text-gray-600'">Favoritos</span>
         </router-link>
         <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer group">
             <span :class="['material-symbols-outlined text-2xl', 'text-gray-400 group-hover:text-gray-600']">person</span>

@@ -11,7 +11,7 @@ import {
 } from "../db/schema";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
-import { readFileSync, existsSync } from "fs";
+import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 
 const LINES_DATA_DIR = join(import.meta.dir, "..", "data", "lines");
@@ -24,8 +24,59 @@ try {
     console.warn("[routes] Could not load stops coordinates");
 }
 
-export const apiRoutes = new Elysia({ prefix: "/api" })
-    .get("/lines", async () => {
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// Build stop name and lines map from line JSON files
+const stopNames = new Map<string, string>();
+const stopLines = new Map<string, string[]>();
+try {
+    const files = readdirSync(LINES_DATA_DIR).filter((f) => f.endsWith(".json"));
+    for (const file of files) {
+        const data = JSON.parse(readFileSync(join(LINES_DATA_DIR, file), "utf-8"));
+        const lineCode = data.code;
+        if (!lineCode) continue;
+        for (const key of ["paradasIda", "paradasVuelta"]) {
+            for (const s of data[key] || []) {
+                if (s.code) {
+                    const stripped = String(parseInt(s.code, 10));
+                    if (s.name && !stopNames.has(stripped)) stopNames.set(stripped, s.name);
+                    if (!stopLines.has(stripped)) stopLines.set(stripped, []);
+                    const arr = stopLines.get(stripped)!;
+                    if (!arr.includes(lineCode)) arr.push(lineCode);
+                }
+            }
+        }
+    }
+} catch {}
+console.log(`[routes] Loaded ${stopNames.size} stop names`);
+
+export const apiRoutes = new Elysia()
+    .get("/api/stops-nearby", async ({ query }) => {
+        const lat = parseFloat(query.lat as string);
+        const lon = parseFloat(query.lon as string);
+        const radius = parseFloat(query.radius as string) || 2;
+        if (isNaN(lat) || isNaN(lon)) return [];
+        const seen = new Set<string>();
+        const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }> = [];
+        for (const s of stopsCoordinates) {
+            if (seen.has(s.code)) continue;
+            seen.add(s.code);
+            const slat = parseFloat(s.coordinates.latitude);
+            const slon = parseFloat(s.coordinates.longitude);
+            if (isNaN(slat) || isNaN(slon)) continue;
+            const d = haversineKm(lat, lon, slat, slon);
+            if (d <= radius) nearby.push({ code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, lines: stopLines.get(s.code) || [], latitude: slat, longitude: slon, distance: d });
+        }
+        nearby.sort((a, b) => a.distance - b.distance);
+        return nearby.slice(0, 50);
+    })
+    .get("/api/lines", async () => {
         return db
             .select({
                 code: lines.code,
@@ -37,7 +88,7 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
             .from(lines)
             .leftJoin(operators, eq(operators.code, lines.operatorCode));
     })
-    .get("/lines/:code", async ({ params: { code } }) => {
+    .get("/api/lines/:code", async ({ params: { code } }) => {
         const [line] = await db
             .select()
             .from(lines)
@@ -47,14 +98,14 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
         if (!line) return new Response("Not found", { status: 404 });
         return line;
     })
-    .get("/lines/:code/schedules", async ({ params: { code } }) => {
+    .get("/api/lines/:code/schedules", async ({ params: { code } }) => {
         return db
             .select()
             .from(schedules)
             .where(eq(schedules.lineCode, code))
             .orderBy(schedules.periodFrom);
     })
-    .get("/stops", async ({ query }) => {
+    .get("/api/stops", async ({ query }) => {
         const qb = db.select().from(stops);
 
         if (query.bbox) {
@@ -78,12 +129,17 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
 
         return qb.limit(100);
     })
-    .get("/stops/:code", async ({ params: { code } }) => {
+    .get("/api/stops/:code", async ({ params: { code } }) => {
         const [stop] = await db.select().from(stops).where(eq(stops.code, code)).limit(1);
         if (!stop) return new Response("Not found", { status: 404 });
         return stop;
     })
-    .get("/vehicles", async () => {
+    .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
+        const found = stopsCoordinates.find((s) => s.code === code);
+        if (!found) return new Response("Not found", { status: 404 });
+        return found.coordinates;
+    })
+    .get("/api/vehicles", async () => {
         let positions = cache.get("vehiclePositions");
         if (!positions) {
             positions = await db
@@ -95,7 +151,7 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
         }
         return positions;
     })
-    .get("/vehicles/:lineCode", async ({ params: { lineCode } }) => {
+    .get("/api/vehicles/:lineCode", async ({ params: { lineCode } }) => {
         const positions = await db
             .select()
             .from(vehiclePositions)
@@ -104,10 +160,10 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
             .limit(50);
         return positions;
     })
-    .get("/fares", async () => {
+    .get("/api/fares", async () => {
         return db.select().from(fares);
     })
-    .get("/fares/:code", async ({ params: { code } }) => {
+    .get("/api/fares/:code", async ({ params: { code } }) => {
         const [fare] = await db.select().from(fares).where(eq(fares.code, code)).limit(1);
         if (!fare) return new Response("Not found", { status: 404 });
 
@@ -118,38 +174,38 @@ export const apiRoutes = new Elysia({ prefix: "/api" })
 
         return { ...fare, prices };
     })
-    .get("/lines/:code/stops", async ({ params: { code } }) => {
+    .get("/api/lines/:code/stops", async ({ params: { code } }) => {
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
         if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
         const data = JSON.parse(readFileSync(filePath, "utf-8"));
         return data;
     })
-    .get("/stops/:code/coordinates", async ({ params: { code } }) => {
+    .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
         if (!found) return new Response("Not found", { status: 404 });
         return found.coordinates;
     })
-    .get("/alerts", async () => {
+    .get("/api/alerts", async () => {
         const alerts = cache.get("serviceAlerts");
         if (!alerts) return [];
         return alerts;
     })
-    .get("/alerts/:lineCode", async ({ params: { lineCode } }) => {
+    .get("/api/alerts/:lineCode", async ({ params: { lineCode } }) => {
         const alerts = cache.get("serviceAlerts") as Array<{ affectedLines: string[] }> | null;
         if (!alerts) return [];
         return alerts.filter((a) => a.affectedLines.includes(lineCode));
     })
-    .get("/trip-updates", async () => {
+    .get("/api/trip-updates", async () => {
         const updates = cache.get("tripUpdates");
         if (!updates) return [];
         return updates;
     })
-    .get("/trip-updates/:lineCode", async ({ params: { lineCode } }) => {
+    .get("/api/trip-updates/:lineCode", async ({ params: { lineCode } }) => {
         const updates = cache.get("tripUpdates") as Array<{ lineCode: string }> | null;
         if (!updates) return [];
         return updates.filter((u) => u.lineCode === lineCode);
     })
-    .get("/lines/:code/route", async ({ params: { code } }) => {
+    .get("/api/lines/:code/route", async ({ params: { code } }) => {
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
         if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
         const data = JSON.parse(readFileSync(filePath, "utf-8"));
