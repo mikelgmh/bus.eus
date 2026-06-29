@@ -12,6 +12,8 @@ import { cache } from "./cache";
 import { eq, sql } from "drizzle-orm";
 import * as bizkaibus from "./bizkaibus";
 import { logger } from "../lib/logger";
+import { readFileSync, readdirSync, existsSync } from "fs";
+import { join } from "path";
 
 export async function syncAll() {
     logger.info("Starting data sync...");
@@ -156,35 +158,60 @@ export async function syncTripUpdates() {
 }
 
 export async function syncStops() {
-    const data = await bizkaibus.fetchStops();
-    if (!data.length) {
-        logger.warn("No stops data received");
-        return;
+    const DATA_DIR = join(import.meta.dir, "..", "data");
+    const LINES_DIR = join(DATA_DIR, "lines");
+    const COORDS_PATH = join(DATA_DIR, "stops-coordinates.json");
+
+    // Build stop map from line JSON files (has names + coords)
+    const stopMap = new Map<string, { name: string; coordinates?: { latitude: string; longitude: string } }>();
+    const files = existsSync(LINES_DIR) ? readdirSync(LINES_DIR).filter((f) => f.endsWith(".json")) : [];
+    for (const file of files) {
+        const data = JSON.parse(readFileSync(join(LINES_DIR, file), "utf-8"));
+        for (const key of ["paradasIda", "paradasVuelta"]) {
+            for (const s of data[key] || []) {
+                if (s.code) {
+                    const code = String(parseInt(s.code, 10));
+                    if (code && !stopMap.has(code)) {
+                        stopMap.set(code, { name: s.name || "Parada " + code, coordinates: s.coordinates });
+                    }
+                }
+            }
+        }
     }
 
-    const seen = new Set<string>();
+    // Load coordinates file for stops not in line files (no names, just coords)
+    const coordsMap = new Map<string, { latitude: string; longitude: string }>();
+    try {
+        const raw: Array<{ code: string; coordinates: { latitude: string; longitude: string } }> = JSON.parse(readFileSync(COORDS_PATH, "utf-8"));
+        for (const s of raw) {
+            const code = String(parseInt(s.code, 10));
+            if (code && !coordsMap.has(code)) {
+                coordsMap.set(code, s.coordinates);
+            }
+        }
+    } catch {}
+
+    // Merge: all unique codes
+    const allCodes = new Set([...stopMap.keys(), ...coordsMap.keys()]);
     let inserted = 0;
-    for (const s of data) {
-        const code = String(parseInt(s.code, 10));
-        if (!code || seen.has(code)) continue;
-        seen.add(code);
+    for (const code of allCodes) {
+        const entry = stopMap.get(code);
+        const coords = entry?.coordinates || coordsMap.get(code);
         try {
             await db
                 .insert(stops)
                 .values({
                     code,
-                    name: s.name || "Parada " + code,
-                    municipality: s.municipality || null,
-                    longitude: s.longitude || null,
-                    latitude: s.latitude || null,
+                    name: entry?.name || "Parada " + code,
+                    longitude: coords?.longitude || null,
+                    latitude: coords?.latitude || null,
                 })
                 .onConflictDoUpdate({
                     target: stops.code,
                     set: {
-                        name: s.name || "Parada " + code,
-                        municipality: s.municipality || null,
-                        longitude: s.longitude || null,
-                        latitude: s.latitude || null,
+                        name: entry?.name || "Parada " + code,
+                        longitude: coords?.longitude || null,
+                        latitude: coords?.latitude || null,
                     },
                 });
             inserted++;
@@ -192,5 +219,5 @@ export async function syncStops() {
             logger.error(e, "Error syncing stop %s", code);
         }
     }
-    logger.info({ total: seen.size, inserted }, "Synced stops");
+    logger.info({ total: allCodes.size, inserted, withName: stopMap.size, withCoords: coordsMap.size }, "Synced stops");
 }
