@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted, nextTick, provide } from "vue";
+import { ref, computed, onMounted, onUnmounted, nextTick, provide, watch } from "vue";
 
 const props = withDefaults(defineProps<{ startOpen?: boolean }>(), { startOpen: false });
 
 const contentEl = ref<HTMLElement | null>(null);
+const scrollArea = ref<HTMLElement | null>(null);
 
 const visibleHeight = ref(250);
 const isDragging = ref(false);
@@ -16,7 +17,7 @@ let snapPartial = 200;
 let snapMax = 500;
 let resizeObserver: ResizeObserver | null = null;
 
-const translateY = computed(() => Math.max(0, contentHeight.value - visibleHeight.value));
+const clampedHeight = computed(() => Math.min(visibleHeight.value, contentHeight.value));
 
 function updateSnaps() {
     const vh = window.innerHeight;
@@ -32,6 +33,11 @@ function measureContent() {
     }
 }
 
+function clampVisible(v: number): number {
+    const max = Math.min(snapMax, contentHeight.value);
+    return Math.max(snapMin, Math.min(max, v));
+}
+
 function onStart(clientY: number) {
     measureContent();
     isDragging.value = true;
@@ -42,16 +48,15 @@ function onStart(clientY: number) {
 function onMove(clientY: number) {
     if (!isDragging.value) return;
     const delta = startY.value - clientY;
-    const max = contentHeight.value;
-    visibleHeight.value = Math.max(snapMin, Math.min(max, startVisible.value + delta));
+    visibleHeight.value = clampVisible(startVisible.value + delta);
 }
 
 function onEnd() {
     if (!isDragging.value) return;
     isDragging.value = false;
-    const max = contentHeight.value;
+    const max = Math.min(snapMax, contentHeight.value);
     const snaps = [snapMin, snapPartial, snapMax].filter(s => s <= max);
-    if (snaps.length === 0) snaps.push(Math.min(snapMax, max));
+    if (snaps.length === 0) snaps.push(max);
     const nearest = snaps.reduce((a, b) =>
         Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
     );
@@ -95,6 +100,12 @@ onMounted(() => {
     window.addEventListener("touchend", onTouchEnd);
 });
 
+watch(contentHeight, (h) => {
+    if (h > 0 && visibleHeight.value > Math.min(snapMax, h)) {
+        visibleHeight.value = Math.min(snapMax, h);
+    }
+});
+
 onUnmounted(() => {
     if (resizeObserver) resizeObserver.disconnect();
     window.removeEventListener("resize", updateSnaps);
@@ -106,14 +117,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="absolute inset-0 z-30 pointer-events-none overflow-hidden">
+    <div class="absolute inset-0 z-30 pointer-events-none">
         <div
             ref="contentEl"
             class="absolute bottom-0 left-0 right-0 w-full pointer-events-auto bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex flex-col"
             :style="{
-                maxHeight: snapMax + 'px',
-                transform: `translateY(${translateY}px)`,
-                transition: isDragging ? 'none' : 'transform 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
+                height: clampedHeight + 'px',
+                transition: isDragging ? 'none' : 'height 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
             }"
         >
             <div
