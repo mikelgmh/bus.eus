@@ -145,7 +145,7 @@ export function parseTqwResponse(text: string): Array<{ code: string; name: stri
         municipality: s["DESCRIPCION_MUNICIPIO"] ?? "",
         longitude: s["LONGITUD"] ?? null,
         latitude: s["LATITUD"] ?? null,
-    })).filter((s: { code: string }) => s.code);
+    })).filter((s: { code: string; name: string }) => s.code && s.name);
 }
 
 export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }>> {
