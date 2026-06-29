@@ -8,6 +8,9 @@ const linesMap = ref<Record<string, string>>({});
 const nearbyStops = ref<Array<{ code: string; name: string; distance: number; latitude: number; longitude: number; lines: string[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
+const expandedStopCode = ref<string | null>(null);
+const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
+const timesLoading = ref(false);
 
 let map: L.Map | null = null;
 let userMarker: L.Marker | null = null;
@@ -74,7 +77,7 @@ function initMap(center: [number, number]) {
         for (const s of filtered) {
             const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
             m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => goToStop(s.code));
+            m.on("click", () => toggleStopTimes(s.code));
             stopMarkers.push(m);
         }
     });
@@ -110,6 +113,24 @@ const router = useRouter();
 
 function goToStop(code: string) {
     router.push("/paradas/" + code);
+}
+
+async function fetchStopTimes(stopCode: string) {
+    timesLoading.value = true;
+    stopTimes.value = [];
+    const data = await fetch(`/api/stops-times/${stopCode}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
+    if (data) stopTimes.value = data;
+    timesLoading.value = false;
+}
+
+function toggleStopTimes(code: string) {
+    if (expandedStopCode.value === code) {
+        expandedStopCode.value = null;
+        stopTimes.value = [];
+        return;
+    }
+    expandedStopCode.value = code;
+    fetchStopTimes(code);
 }
 
 function requestLocation() {
@@ -164,25 +185,49 @@ onMounted(requestLocation);
             </div>
 
             <div class="flex flex-col gap-3 px-4">
-                <div v-for="s in nearbyStops" :key="s.code" @click="goToStop(s.code)" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 active:bg-gray-50 transition-colors cursor-pointer">
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="flex items-center gap-3 overflow-hidden">
-                            <div class="flex-shrink-0 size-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                <span class="material-symbols-outlined text-primary text-[20px]">location_on</span>
+                <div v-for="s in nearbyStops" :key="s.code">
+                    <div @click="toggleStopTimes(s.code)" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 active:bg-gray-50 transition-colors cursor-pointer">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-3 overflow-hidden">
+                                <div class="flex-shrink-0 size-10 rounded-full bg-primary/10 flex items-center justify-center">
+                                    <span class="material-symbols-outlined text-primary text-[20px]">location_on</span>
+                                </div>
+                                <div class="flex flex-col min-w-0">
+                                    <h3 class="font-bold text-gray-900 truncate text-base">{{ s.name }}</h3>
+                                    <p class="text-sm text-gray-500 truncate mt-0.5 flex items-center gap-1">
+                                        <span class="material-symbols-outlined text-[12px]">straighten</span>
+                                        {{ s.distance < 1 ? Math.round(s.distance * 1000) + 'm' : s.distance.toFixed(1) + 'km' }}
+                                    </p>
+                                </div>
                             </div>
-                            <div class="flex flex-col min-w-0">
-                                <h3 class="font-bold text-gray-900 truncate text-base">{{ s.name }}</h3>
-                                <p class="text-sm text-gray-500 truncate mt-0.5 flex items-center gap-1">
-                                    <span class="material-symbols-outlined text-[12px]">straighten</span>
-                                    {{ s.distance < 1 ? Math.round(s.distance * 1000) + 'm' : s.distance.toFixed(1) + 'km' }}
-                                </p>
+                            <span class="material-symbols-outlined text-gray-300">{{ expandedStopCode === s.code ? 'expand_less' : 'chevron_right' }}</span>
+                        </div>
+                        <div v-if="s.lines?.length" class="flex gap-1.5 flex-wrap">
+                            <span v-for="line in s.lines.slice(0, 5)" :key="line" class="text-xs font-bold px-2 py-0.5 rounded bg-primary/10 text-primary">{{ line }}</span>
+                            <span v-if="s.lines.length > 5" class="text-xs text-gray-400">+{{ s.lines.length - 5 }}</span>
+                        </div>
+                    </div>
+                    <div v-if="expandedStopCode === s.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
+                        <div class="mx-1 mt-1 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                            <div v-if="timesLoading" class="text-sm text-slate-500 text-center py-2">Cargando tiempos...</div>
+                            <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                            <div v-else>
+                                <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
+                                        <span class="text-sm text-slate-600">{{ t.destiny }}</span>
+                                    </div>
+                                    <div class="text-right">
+                                        <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
+                                        <span v-else class="text-sm font-bold text-primary">{{ t.minutes[0] }}'</span>
+                                        <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
+                                    </div>
+                                </div>
+                                <div class="mt-2 text-center">
+                                    <span @click.stop="goToStop(s.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                </div>
                             </div>
                         </div>
-                        <span class="material-symbols-outlined text-gray-300">chevron_right</span>
-                    </div>
-                    <div v-if="s.lines?.length" class="flex gap-1.5 flex-wrap">
-                        <span v-for="line in s.lines.slice(0, 5)" :key="line" class="text-xs font-bold px-2 py-0.5 rounded bg-primary/10 text-primary">{{ line }}</span>
-                        <span v-if="s.lines.length > 5" class="text-xs text-gray-400">+{{ s.lines.length - 5 }}</span>
                     </div>
                 </div>
 
