@@ -17,6 +17,9 @@ function getLineColor(code: string): string {
     return lineColors[code] ?? `hsl(${Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 360}, 55%, 50%)`;
 }
 
+const route = useRoute();
+const router = useRouter();
+
 const filteredLines = computed(() => {
     let result = lines.value;
     if (activeFilter.value === "favoritas") {
@@ -29,12 +32,18 @@ const filteredLines = computed(() => {
     return result;
 });
 
+function goToLine(code: string) {
+    const filter = activeFilter.value !== "todas" ? activeFilter.value : undefined;
+    router.push({ path: `/lineas/${code}`, query: filter ? { filter } : undefined });
+}
+
 async function loadFavorites() {
     const faves = await getAllFavoriteLines();
     favoriteCodes.value = new Set(faves.map((f) => f.code));
 }
 
 onMounted(async () => {
+    if (route.query.filter === "favoritas") activeFilter.value = "favoritas";
     const [data] = await Promise.all([
         api<Line[]>("/api/lines"),
         loadFavorites(),
@@ -77,7 +86,7 @@ onMounted(async () => {
             <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Líneas ({{ filteredLines.length }})</h3>
         </div>
 
-        <router-link v-for="line in filteredLines" :key="line.code" :to="`/lineas/${line.code}`" class="group flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
+        <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
             <div class="shrink-0 flex items-center justify-center size-12 rounded-lg text-white shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
                 <span class="text-sm font-bold leading-none">{{ line.code }}</span>
             </div>
@@ -86,7 +95,7 @@ onMounted(async () => {
                 <p class="text-slate-500 text-sm font-medium truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
             </div>
             <span class="material-symbols-outlined text-slate-300">chevron_right</span>
-        </router-link>
+        </div>
 
         <div v-if="lines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
             <span class="material-symbols-outlined text-5xl mb-4">directions_bus_off</span>

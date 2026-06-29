@@ -449,9 +449,9 @@ onUnmounted(() => {
 <template>
     <div class="w-full h-dvh bg-white flex flex-col overflow-hidden">
         <header class="flex items-center justify-between px-4 py-3 z-10 shrink-0">
-            <router-link to="/lineas" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
+            <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined">arrow_back</span>
-            </router-link>
+            </button>
             <div class="flex items-center gap-3 flex-1 min-w-0">
                 <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
                 <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">{{ line?.name ?? code }}</h1>
