@@ -42,6 +42,10 @@ async function loadFavorites() {
     favoriteCodes.value = new Set(faves.map((f) => f.code));
 }
 
+watch(activeFilter, (val) => {
+    router.replace({ query: val !== "todas" ? { filter: val } : undefined });
+});
+
 onMounted(async () => {
     if (route.query.filter === "favoritas") activeFilter.value = "favoritas";
     const [data] = await Promise.all([
