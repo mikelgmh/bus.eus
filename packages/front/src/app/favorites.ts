@@ -25,6 +25,10 @@ class FavoritesDB extends Dexie {
             stops: "code, addedAt",
             lines: "code",
         });
+        this.version(2).stores({
+            stops: "code, addedAt",
+            lines: "code, addedAt",
+        });
     }
 }
 
@@ -78,7 +82,7 @@ export async function isFavoriteLine(code: string): Promise<boolean> {
 }
 
 export async function getAllFavoriteLines(): Promise<FavoriteLine[]> {
-    return db.lines.orderBy("addedAt").reverse().toArray();
+    return db.lines.toArray();
 }
 
 export async function removeFavoriteLine(code: string) {
