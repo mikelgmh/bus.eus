@@ -278,7 +278,7 @@ export async function syncStops() {
         const arr = [...codes];
         if (arr.length > 0) {
             const result = await db.execute(
-                sql`DELETE FROM "stops" WHERE code != ALL(${sql(arr)})`
+                sql`DELETE FROM "stops" WHERE code NOT IN (${sql.join(arr.map(c => sql`${c}`), sql`,`)})`
             );
             if (result?.rowCount && result.rowCount > 0) logger.info({ deleted: result.rowCount }, "Removed stale stops not in API source");
         }
