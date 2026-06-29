@@ -14,6 +14,7 @@ import { cache } from "../services/cache";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { logger } from "../lib/logger";
+import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, syncStops } from "../services/sync";
 
 const LINES_DATA_DIR = join(import.meta.dir, "..", "data", "lines");
 const COORDS_PATH = join(import.meta.dir, "..", "data", "stops-coordinates.json");
@@ -224,4 +225,31 @@ export const apiRoutes = new Elysia()
             routeIda: data.routeIda || null,
             routeVuelta: data.routeVuelta || null,
         };
+    })
+    .post("/api/admin/sync", async ({ body }) => {
+        const target = (body as { target?: string })?.target || "all";
+        logger.info({ target }, "Manual sync triggered");
+        switch (target) {
+            case "vehicles":
+                await syncVehiclePositions();
+                break;
+            case "alerts":
+                await syncAlerts();
+                break;
+            case "trips":
+                await syncTripUpdates();
+                break;
+            case "stops":
+                await syncStops();
+                break;
+            case "all":
+            default:
+                await syncAll();
+                await syncVehiclePositions();
+                await syncAlerts();
+                await syncTripUpdates();
+                break;
+        }
+        logger.info({ target }, "Manual sync finished");
+        return { success: true, target };
     });

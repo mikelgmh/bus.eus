@@ -157,12 +157,47 @@ export async function syncTripUpdates() {
     logger.info({ count: data.length }, "Cached trip updates");
 }
 
-export async function syncStops() {
+async function syncStopsFromApi(): Promise<boolean> {
+    try {
+        const data = await bizkaibus.fetchStops();
+        if (!data.length) return false;
+        const seen = new Set<string>();
+        for (const s of data) {
+            const code = String(parseInt(s.code, 10));
+            if (!code || seen.has(code)) continue;
+            seen.add(code);
+            await db
+                .insert(stops)
+                .values({
+                    code,
+                    name: s.name || "Parada " + code,
+                    municipality: s.municipality || null,
+                    latitude: s.latitude || null,
+                    longitude: s.longitude || null,
+                })
+                .onConflictDoUpdate({
+                    target: stops.code,
+                    set: {
+                        name: s.name || "Parada " + code,
+                        municipality: s.municipality || null,
+                        latitude: s.latitude || null,
+                        longitude: s.longitude || null,
+                    },
+                });
+        }
+        logger.info({ total: seen.size }, "Synced stops from API");
+        return true;
+    } catch (e) {
+        logger.warn(e, "API sync failed, falling back to local files");
+        return false;
+    }
+}
+
+async function syncStopsFromFiles() {
     const DATA_DIR = join(import.meta.dir, "..", "data");
     const LINES_DIR = join(DATA_DIR, "lines");
     const COORDS_PATH = join(DATA_DIR, "stops-coordinates.json");
 
-    // Build stop map from line JSON files (has names + coords)
     const stopMap = new Map<string, { name: string; coordinates?: { latitude: string; longitude: string } }>();
     const files = existsSync(LINES_DIR) ? readdirSync(LINES_DIR).filter((f) => f.endsWith(".json")) : [];
     for (const file of files) {
@@ -179,7 +214,6 @@ export async function syncStops() {
         }
     }
 
-    // Load coordinates file for stops not in line files (no names, just coords)
     const coordsMap = new Map<string, { latitude: string; longitude: string }>();
     try {
         const raw: Array<{ code: string; coordinates: { latitude: string; longitude: string } }> = JSON.parse(readFileSync(COORDS_PATH, "utf-8"));
@@ -191,7 +225,6 @@ export async function syncStops() {
         }
     } catch {}
 
-    // Merge: all unique codes
     const allCodes = new Set([...stopMap.keys(), ...coordsMap.keys()]);
     let inserted = 0;
     for (const code of allCodes) {
@@ -219,5 +252,10 @@ export async function syncStops() {
             logger.error(e, "Error syncing stop %s", code);
         }
     }
-    logger.info({ total: allCodes.size, inserted, withName: stopMap.size, withCoords: coordsMap.size }, "Synced stops");
+    logger.info({ total: allCodes.size, inserted, withName: stopMap.size, withCoords: coordsMap.size }, "Synced stops from files");
+}
+
+export async function syncStops() {
+    const ok = await syncStopsFromApi();
+    if (!ok) await syncStopsFromFiles();
 }
