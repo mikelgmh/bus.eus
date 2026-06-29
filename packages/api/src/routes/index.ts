@@ -64,7 +64,8 @@ try {
 } catch (e) {
     logger.warn(e, "Could not load stop names from line files");
 }
-logger.info({ stopNames: stopNames.size, lineFiles: stopLines.size }, "Loaded stop data");
+stopsCoordinates = stopsCoordinates.filter(s => stopNames.has(s.code));
+logger.info({ stopNames: stopNames.size, lineFiles: stopLines.size, coordsWithName: stopsCoordinates.length }, "Loaded stop data");
 
 export const apiRoutes = new Elysia()
     .get("/api/stops-nearby", async ({ query }) => {
