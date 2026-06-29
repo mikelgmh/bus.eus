@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "test": "bun test",
         "dev": "bun --watch src/index.ts",
         "build": "bun build src/index.ts --outdir ./dist --target bun",
         "generate": "drizzle-kit generate",
@@ -19,6 +20,7 @@
         "proj4": "^2.20.9"
     },
     "devDependencies": {
+        "@types/node": "^26.0.1",
         "bun-types": "latest",
         "drizzle-kit": "^0.31.0",
         "pino-pretty": "^13.1.3"

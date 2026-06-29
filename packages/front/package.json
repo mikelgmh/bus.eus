@@ -4,6 +4,7 @@
     "private": true,
     "type": "module",
     "scripts": {
+        "test": "bun test",
         "dev": "astro dev",
         "build": "astro build",
         "preview": "astro preview"
@@ -23,10 +24,13 @@
     },
     "devDependencies": {
         "@tailwindcss/vite": "^4.0.0",
-        "tailwindcss": "^4.0.0",
+        "@vue/test-utils": "^2.4.11",
         "daisyui": "^5.0.0",
-        "unplugin-vue-components": "^28.0.0",
+        "fake-indexeddb": "^6.2.5",
+        "happy-dom": "^20.10.6",
+        "tailwindcss": "^4.0.0",
+        "typescript": "^5.7.0",
         "unplugin-auto-import": "^19.0.0",
-        "typescript": "^5.7.0"
+        "unplugin-vue-components": "^28.0.0"
     }
 }
