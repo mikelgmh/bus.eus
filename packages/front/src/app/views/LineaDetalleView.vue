@@ -427,6 +427,7 @@ onMounted(async () => {
 });
 
 watch(stops, () => nextTick(() => setTimeout(measureStopDots, 50)));
+watch(line, () => nextTick(() => setTimeout(checkNameOverflow, 50)));
 
 onUnmounted(() => {
     if (map) {
@@ -462,18 +463,15 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-3">
                         <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                        <div :class="['overflow-hidden whitespace-nowrap', nameOverflows ? 'relative' : '']">
-                            <div v-if="nameOverflows" class="marquee-fade relative">
-                                <div class="marquee">
-                                    <div class="marquee-track">
-                                        <div ref="nameEl" class="marquee-item font-bold text-base">{{ line?.name ?? code }}</div>
-                                    </div>
-                                    <div class="marquee-track" aria-hidden="true">
-                                        <div class="marquee-item font-bold text-base">{{ line?.name ?? code }}</div>
-                                    </div>
+                        <div class="overflow-hidden whitespace-nowrap relative" :class="nameOverflows ? 'marquee-fade' : ''">
+                            <div ref="nameEl" class="flex" :class="nameOverflows ? 'marquee' : 'overflow-hidden'">
+                                <div class="marquee-track shrink-0">
+                                    <div class="font-bold text-base">{{ line?.name ?? code }}</div>
+                                </div>
+                                <div v-if="nameOverflows" class="marquee-track shrink-0" aria-hidden="true">
+                                    <div class="font-bold text-base">{{ line?.name ?? code }}</div>
                                 </div>
                             </div>
-                            <div v-else ref="nameEl" class="font-bold text-base truncate">{{ line?.name ?? code }}</div>
                         </div>
                     </div>
                     <div v-if="vehicles.length" class="flex items-center gap-1.5">
@@ -583,7 +581,6 @@ onUnmounted(() => {
 :deep(.stop-tooltip-click) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 
 .marquee {
-    display: flex;
     width: max-content;
     animation: marquee-scroll 8s linear infinite;
 }
