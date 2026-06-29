@@ -118,6 +118,36 @@ export async function fetchStops() {
     }));
 }
 
+export function parseTqwResponse(text: string): Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }> {
+    const jsonMatch = text.match(/jsonp\((.*)\)/s);
+    if (!jsonMatch) return [];
+
+    // Convert Python repr (single quotes, None, True, False) to valid JSON
+    let raw = jsonMatch[1];
+    raw = raw.replace(/'/g, '"');
+    raw = raw.replace(/\bNone\b/g, 'null');
+    raw = raw.replace(/\bTrue\b/g, 'true');
+    raw = raw.replace(/\bFalse\b/g, 'false');
+
+    let parsed: any;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return [];
+    }
+
+    const paradas = parsed?.Consulta?.Paradas;
+    if (!Array.isArray(paradas)) return [];
+
+    return paradas.map((s: Record<string, string>) => ({
+        code: s["CODIGOREDUCIDOPARADA"] ?? "",
+        name: s["DENOMINACION"] ?? "",
+        municipality: s["DESCRIPCION_MUNICIPIO"] ?? "",
+        longitude: s["LONGITUD"] ?? null,
+        latitude: s["LATITUD"] ?? null,
+    })).filter((s: { code: string }) => s.code);
+}
+
 export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }>> {
     const url = `${TQW_BASE}/GetParadas_JSON?callback=jsonp`;
     try {
@@ -127,17 +157,7 @@ export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: s
         clearTimeout(id);
         if (!res.ok) return [];
         const text = await res.text();
-        const jsonMatch = text.match(/jsonp\((.*)\)/s);
-        if (!jsonMatch) return [];
-        const data = JSON.parse(jsonMatch[1]);
-        if (!Array.isArray(data)) return [];
-        return data.map((s: Record<string, string>) => ({
-            code: s["CODIGOREDUCIDOPARADA"] ?? "",
-            name: s["DENOMINACION"] ?? "",
-            municipality: s["DESCRIPCION_MUNICIPIO"] ?? "",
-            longitude: s["LONGITUD"] ?? null,
-            latitude: s["LATITUD"] ?? null,
-        })).filter((s: { code: string }) => s.code);
+        return parseTqwResponse(text);
     } catch (e) {
         logger.error(e, "TQW fetch failed");
         return [];
