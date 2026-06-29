@@ -194,15 +194,17 @@ async function syncStopsFromApi(): Promise<Set<string> | null> {
         logger.info("Trying TQW API...");
         const tqwData = await bizkaibus.fetchStopsFromTQW();
         if (tqwData.length) {
+            await db.delete(stops);
             const codes = await upsertStops(tqwData);
-            logger.info({ total: codes.size }, "Synced stops from TQW API");
+            logger.info({ total: codes.size }, "Synced and replaced stops from TQW API");
             return codes;
         }
         logger.warn("TQW returned no data, trying BBOA API...");
         const bboaData = await bizkaibus.fetchStops();
         if (bboaData.length) {
+            await db.delete(stops);
             const codes = await upsertStops(bboaData);
-            logger.info({ total: codes.size }, "Synced stops from BBOA API");
+            logger.info({ total: codes.size }, "Synced and replaced stops from BBOA API");
             return codes;
         }
         return null;
@@ -274,15 +276,8 @@ async function syncStopsFromFiles() {
 
 export async function syncStops() {
     const codes = await syncStopsFromApi();
-    if (codes) {
-        const arr = [...codes];
-        if (arr.length > 0) {
-            const result = await db.execute(
-                sql`DELETE FROM "stops" WHERE code NOT IN (${sql.join(arr.map(c => sql`${c}`), sql`,`)})`
-            );
-            if (result?.rowCount && result.rowCount > 0) logger.info({ deleted: result.rowCount }, "Removed stale stops not in API source");
-        }
-    } else {
+    if (!codes) {
+        await db.delete(stops);
         await syncStopsFromFiles();
     }
 }
