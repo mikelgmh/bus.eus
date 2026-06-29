@@ -157,9 +157,8 @@ export async function syncTripUpdates() {
     logger.info({ count: data.length }, "Cached trip updates");
 }
 
-async function upsertStops(stopsList: Array<{ code: string; name: string; municipality?: string | null; latitude?: string | null; longitude?: string | null }>): Promise<number> {
+async function upsertStops(stopsList: Array<{ code: string; name: string; municipality?: string | null; latitude?: string | null; longitude?: string | null }>): Promise<Set<string>> {
     const seen = new Set<string>();
-    let count = 0;
     for (const s of stopsList) {
         const code = String(parseInt(s.code, 10));
         if (!code || seen.has(code)) continue;
@@ -183,34 +182,33 @@ async function upsertStops(stopsList: Array<{ code: string; name: string; munici
                         longitude: s.longitude || null,
                     },
                 });
-            count++;
         } catch (e) {
             logger.error(e, "Error syncing stop %s", code);
         }
     }
-    return count;
+    return seen;
 }
 
-async function syncStopsFromApi(): Promise<boolean> {
+async function syncStopsFromApi(): Promise<Set<string> | null> {
     try {
         logger.info("Trying TQW API...");
         const tqwData = await bizkaibus.fetchStopsFromTQW();
         if (tqwData.length) {
-            const count = await upsertStops(tqwData);
-            logger.info({ total: tqwData.length, inserted: count }, "Synced stops from TQW API");
-            return true;
+            const codes = await upsertStops(tqwData);
+            logger.info({ total: codes.size }, "Synced stops from TQW API");
+            return codes;
         }
         logger.warn("TQW returned no data, trying BBOA API...");
         const bboaData = await bizkaibus.fetchStops();
         if (bboaData.length) {
-            const count = await upsertStops(bboaData);
-            logger.info({ total: bboaData.length, inserted: count }, "Synced stops from BBOA API");
-            return true;
+            const codes = await upsertStops(bboaData);
+            logger.info({ total: codes.size }, "Synced stops from BBOA API");
+            return codes;
         }
-        return false;
+        return null;
     } catch (e) {
         logger.warn(e, "All API syncs failed, falling back to local files");
-        return false;
+        return null;
     }
 }
 
@@ -275,6 +273,11 @@ async function syncStopsFromFiles() {
 }
 
 export async function syncStops() {
-    const ok = await syncStopsFromApi();
-    if (!ok) await syncStopsFromFiles();
+    const codes = await syncStopsFromApi();
+    if (codes) {
+        const deleted = await db.delete(stops).where(sql`code NOT IN ${sql([...codes])}`);
+        if (deleted?.rowCount && deleted.rowCount > 0) logger.info({ deleted: deleted.rowCount }, "Removed stale stops not in API source");
+    } else {
+        await syncStopsFromFiles();
+    }
 }
