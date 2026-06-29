@@ -77,7 +77,7 @@ function initMap(center: [number, number]) {
         for (const s of filtered) {
             const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
             m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => toggleStopTimes(s.code));
+            m.on("click", () => scrollToStop(s.code));
             stopMarkers.push(m);
         }
     });
@@ -121,6 +121,16 @@ async function fetchStopTimes(stopCode: string) {
     const data = await fetch(`/api/stops-times/${stopCode}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
     if (data) stopTimes.value = data;
     timesLoading.value = false;
+}
+
+function scrollToStop(code: string) {
+    const el = document.querySelector(`[data-stop-code="${code}"]`);
+    if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (expandedStopCode.value !== code) {
+        toggleStopTimes(code);
+    }
 }
 
 function toggleStopTimes(code: string) {
@@ -186,7 +196,7 @@ onMounted(requestLocation);
 
             <div class="flex flex-col gap-3 px-4">
                 <div v-for="s in nearbyStops" :key="s.code">
-                    <div @click="toggleStopTimes(s.code)" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 active:bg-gray-50 transition-colors cursor-pointer">
+                    <div :data-stop-code="s.code" @click="toggleStopTimes(s.code)" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 active:bg-gray-50 transition-colors cursor-pointer">
                         <div class="flex items-center justify-between mb-2">
                             <div class="flex items-center gap-3 overflow-hidden">
                                 <div class="flex-shrink-0 size-10 rounded-full bg-primary/10 flex items-center justify-center">
