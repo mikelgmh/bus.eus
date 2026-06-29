@@ -275,8 +275,13 @@ async function syncStopsFromFiles() {
 export async function syncStops() {
     const codes = await syncStopsFromApi();
     if (codes) {
-        const deleted = await db.delete(stops).where(sql`code NOT IN ${sql([...codes])}`);
-        if (deleted?.rowCount && deleted.rowCount > 0) logger.info({ deleted: deleted.rowCount }, "Removed stale stops not in API source");
+        const arr = [...codes];
+        if (arr.length > 0) {
+            const result = await db.execute(
+                sql`DELETE FROM "stops" WHERE code != ALL(${sql(arr)})`
+            );
+            if (result?.rowCount && result.rowCount > 0) logger.info({ deleted: result.rowCount }, "Removed stale stops not in API source");
+        }
     } else {
         await syncStopsFromFiles();
     }
