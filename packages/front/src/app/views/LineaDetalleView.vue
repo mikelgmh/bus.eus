@@ -86,12 +86,13 @@ const stopsWithVehicles = computed(() => {
 const stopIndicesWithVehicles = computed(() => new Set(Array.from(stopsWithVehicles.value.keys())));
 
 const stopDotsTop = ref<number[]>([]);
-const nameEl = ref<HTMLElement | null>(null);
+const nameWrapper = ref<HTMLElement | null>(null);
+const nameText = ref<HTMLElement | null>(null);
 const nameOverflows = ref(false);
 
 function checkNameOverflow() {
-    if (nameEl.value) {
-        nameOverflows.value = nameEl.value.scrollWidth > nameEl.value.clientWidth;
+    if (nameWrapper.value && nameText.value) {
+        nameOverflows.value = nameText.value.scrollWidth > nameWrapper.value.clientWidth;
     }
 }
 const expandedStopCode = ref<string | null>(null);
@@ -444,9 +445,9 @@ onUnmounted(() => {
             <router-link to="/lineas" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined">arrow_back</span>
             </router-link>
-            <div class="flex items-center gap-3">
-                <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate max-w-[180px]">{{ line?.name ?? code }}</h1>
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+                <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
+                <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">{{ line?.name ?? code }}</h1>
             </div>
             <button class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined">search</span>
@@ -461,12 +462,12 @@ onUnmounted(() => {
         <BottomSheet>
             <div class="px-4 pb-3 border-b border-slate-100 shrink-0 cursor-grab active:cursor-grabbing" @mousedown="sheetDragStart" @touchstart="sheetDragStart">
                 <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-3">
-                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                        <div class="overflow-hidden whitespace-nowrap relative" :class="nameOverflows ? 'marquee-fade' : ''">
-                            <div ref="nameEl" class="flex" :class="nameOverflows ? 'marquee' : 'overflow-hidden'">
+                    <div class="flex items-center gap-3 flex-1 min-w-0">
+                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
+                        <div ref="nameWrapper" class="overflow-hidden whitespace-nowrap relative min-w-0" :class="nameOverflows ? 'marquee-fade' : ''">
+                            <div class="flex" :class="nameOverflows ? 'marquee' : ''">
                                 <div class="marquee-track shrink-0">
-                                    <div class="font-bold text-base">{{ line?.name ?? code }}</div>
+                                    <div ref="nameText" class="font-bold text-base">{{ line?.name ?? code }}</div>
                                 </div>
                                 <div v-if="nameOverflows" class="marquee-track shrink-0" aria-hidden="true">
                                     <div class="font-bold text-base">{{ line?.name ?? code }}</div>
