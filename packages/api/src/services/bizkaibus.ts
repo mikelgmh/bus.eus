@@ -120,9 +120,11 @@ export async function fetchStops() {
 
 export function parseTqwResponse(text: string): Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }> {
     const jsonMatch = text.match(/jsonp\((.*)\)/s);
-    if (!jsonMatch) return [];
+    if (!jsonMatch) {
+        logger.warn({ textLen: text.length, preview: text.slice(0, 100) }, "TQW parse: no JSONP match");
+        return [];
+    }
 
-    // Convert Python repr (single quotes, None, True, False) to valid JSON
     let raw = jsonMatch[1];
     raw = raw.replace(/'/g, '"');
     raw = raw.replace(/\bNone\b/g, 'null');
@@ -132,34 +134,50 @@ export function parseTqwResponse(text: string): Array<{ code: string; name: stri
     let parsed: any;
     try {
         parsed = JSON.parse(raw);
-    } catch {
+    } catch (e) {
+        logger.warn(e, "TQW parse: JSON parse failed");
         return [];
     }
 
     const paradas = parsed?.Consulta?.Paradas;
-    if (!Array.isArray(paradas)) return [];
+    if (!Array.isArray(paradas)) {
+        logger.warn({ keys: Object.keys(parsed || {}) }, "TQW parse: no Paradas array");
+        return [];
+    }
 
-    return paradas.map((s: Record<string, string>) => ({
+    const result = paradas.map((s: Record<string, string>) => ({
         code: s["CODIGOREDUCIDOPARADA"] ?? "",
         name: s["DENOMINACION"] ?? "",
         municipality: s["DESCRIPCION_MUNICIPIO"] ?? "",
         longitude: s["LONGITUD"] ?? null,
         latitude: s["LATITUD"] ?? null,
-    })).filter((s: { code: string; name: string }) => s.code && s.name);
+    })).filter((s: { code: string; name: string }) => {
+        if (!s.code) logger.warn({ name: s.name }, "TQW filter: stop without code");
+        if (!s.name) logger.warn({ code: s.code }, "TQW filter: stop without name");
+        return s.code && s.name;
+    });
+
+    logger.info({ rawLen: raw.length, paradasInResponse: Array.isArray(paradas) ? paradas.length : 0, parsedOk: result.length }, "TQW parse result");
+    return result;
 }
 
 export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }>> {
     const url = `${TQW_BASE}/GetParadas_JSON?callback=jsonp`;
     try {
+        logger.info("TQW fetch: starting request to %s", TQW_BASE);
         const controller = new AbortController();
         const id = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
         const res = await fetch(url, { signal: controller.signal });
         clearTimeout(id);
-        if (!res.ok) return [];
+        if (!res.ok) {
+            logger.warn({ status: res.status }, "TQW fetch: HTTP error");
+            return [];
+        }
         const text = await res.text();
+        logger.info({ byteLen: text.length }, "TQW fetch: response received");
         return parseTqwResponse(text);
     } catch (e) {
-        logger.error(e, "TQW fetch failed");
+        logger.error({ err: e }, "TQW fetch: failed with exception");
         return [];
     }
 }
