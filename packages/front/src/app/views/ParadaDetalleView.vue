@@ -100,8 +100,8 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col max-w-[430px]">
-        <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 pb-3 justify-between sticky top-0 z-20">
+    <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col max-w-[430px] md:max-w-full mx-auto">
+        <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 md:pt-4 pb-3 justify-between sticky top-0 z-20">
             <button @click="goBack" class="text-slate-900 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-slate-100 transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>
             </button>
@@ -164,7 +164,7 @@ onMounted(async () => {
             </div>
         </div>
 
-        <div class="fixed bottom-0 left-0 right-0 max-w-[430px] mx-auto bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-8 pt-3 px-8 flex justify-between items-center z-30">
+        <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 px-8 flex justify-between items-center z-30 max-w-[430px] md:max-w-full mx-auto">
             <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
                 <span class="material-symbols-outlined text-[26px]">map</span>
                 <span class="text-[10px] font-bold uppercase tracking-tight">Mapa</span>
@@ -182,6 +182,6 @@ onMounted(async () => {
                 <span class="text-[10px] font-bold uppercase tracking-tight">Ajustes</span>
             </div>
         </div>
-        <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40 max-w-[430px]"></div>
+        <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40"></div>
     </div>
 </template>
