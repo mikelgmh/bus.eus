@@ -100,7 +100,7 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col max-w-[430px] md:max-w-full mx-auto">
+    <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col">
         <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 md:pt-4 pb-3 justify-between sticky top-0 z-20">
             <button @click="goBack" class="text-slate-900 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-slate-100 transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>
@@ -116,7 +116,7 @@ onMounted(async () => {
             </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto hide-scrollbar pb-32">
+        <div class="flex-1 overflow-y-auto hide-scrollbar pb-32 md:pb-4">
             <div class="px-4 py-2">
                 <div id="stop-map" class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100"></div>
             </div>
@@ -164,7 +164,7 @@ onMounted(async () => {
             </div>
         </div>
 
-        <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 px-8 flex justify-between items-center z-30 max-w-[430px] md:max-w-full mx-auto">
+        <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 px-8 flex justify-between items-center z-30">
             <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
                 <span class="material-symbols-outlined text-[26px]">map</span>
                 <span class="text-[10px] font-bold uppercase tracking-tight">Mapa</span>
