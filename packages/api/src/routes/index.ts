@@ -226,29 +226,17 @@ export const apiRoutes = new Elysia()
             routeVuelta: data.routeVuelta || null,
         };
     })
-    .post("/api/admin/sync", async ({ body }) => {
-        const target = (body as { target?: string })?.target || "all";
+    .get("/api/admin/sync", async ({ query: { target = "all" } }) => {
         logger.info({ target }, "Manual sync triggered");
-        switch (target) {
-            case "vehicles":
-                await syncVehiclePositions();
-                break;
-            case "alerts":
-                await syncAlerts();
-                break;
-            case "trips":
-                await syncTripUpdates();
-                break;
-            case "stops":
-                await syncStops();
-                break;
-            case "all":
-            default:
-                await syncAll();
-                await syncVehiclePositions();
-                await syncAlerts();
-                await syncTripUpdates();
-                break;
+        if (target === "vehicles") await syncVehiclePositions();
+        else if (target === "alerts") await syncAlerts();
+        else if (target === "trips") await syncTripUpdates();
+        else if (target === "stops") await syncStops();
+        else {
+            await syncAll();
+            await syncVehiclePositions();
+            await syncAlerts();
+            await syncTripUpdates();
         }
         logger.info({ target }, "Manual sync finished");
         return { success: true, target };
