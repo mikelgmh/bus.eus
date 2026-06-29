@@ -3,6 +3,7 @@ import { api, type LineDetail, type VehiclePos, type Alert, type RouteData, type
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { inject } from "vue";
+import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 
 const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
@@ -58,6 +59,11 @@ function lineColor(code: string): string {
 }
 
 const activeColor = computed(() => lineColor(code));
+const isLineFav = ref(false);
+
+async function toggleLineFav() {
+    isLineFav.value = await toggleFavoriteLine({ code, name: line.value?.name });
+}
 
 let map: L.Map | null = null;
 let refreshInterval: ReturnType<typeof setInterval> | null = null;
@@ -413,6 +419,7 @@ onMounted(async () => {
     if (v) vehicles.value = v;
     if (a) alerts.value = a;
     if (r) routeData.value = r;
+    isLineFav.value = await isFavoriteLine(code);
 
     nextTick(() => {
         initMap();
@@ -449,8 +456,8 @@ onUnmounted(() => {
                 <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
                 <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">{{ line?.name ?? code }}</h1>
             </div>
-            <button class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
-                <span class="material-symbols-outlined">search</span>
+            <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-slate-100" :class="isLineFav ? 'text-rose-500' : 'text-slate-300'">
+                <span class="material-symbols-outlined" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
             </button>
         </header>
 

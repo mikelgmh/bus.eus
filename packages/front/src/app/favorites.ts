@@ -58,3 +58,29 @@ export async function getAllFavoriteStops(): Promise<FavoriteStop[]> {
 export async function removeFavoriteStop(code: string) {
     await db.stops.delete(code);
 }
+
+export async function toggleFavoriteLine(line: { code: string; name?: string }) {
+    const existing = await db.lines.get(line.code);
+    if (existing) {
+        await db.lines.delete(line.code);
+        return false;
+    }
+    await db.lines.put({
+        code: line.code,
+        name: line.name || line.code,
+        addedAt: new Date(),
+    });
+    return true;
+}
+
+export async function isFavoriteLine(code: string): Promise<boolean> {
+    return !!(await db.lines.get(code));
+}
+
+export async function getAllFavoriteLines(): Promise<FavoriteLine[]> {
+    return db.lines.orderBy("addedAt").reverse().toArray();
+}
+
+export async function removeFavoriteLine(code: string) {
+    await db.lines.delete(code);
+}

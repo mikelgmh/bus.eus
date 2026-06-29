@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { api, type Line } from "../api";
+import { getAllFavoriteLines } from "../favorites";
 
 const lines = ref<Line[]>([]);
 const search = ref("");
+const favoriteCodes = ref<Set<string>>(new Set());
+const activeFilter = ref<"todas" | "favoritas">("todas");
 
 const lineColors: Record<string, string> = {
     A3336: "#E11D48", A3911: "#059669", A3517: "#2563EB",
@@ -15,13 +18,27 @@ function getLineColor(code: string): string {
 }
 
 const filteredLines = computed(() => {
-    if (!search.value) return lines.value;
-    const q = search.value.toLowerCase();
-    return lines.value.filter((l) => l.code.toLowerCase().includes(q) || l.description.toLowerCase().includes(q));
+    let result = lines.value;
+    if (activeFilter.value === "favoritas") {
+        result = result.filter((l) => favoriteCodes.value.has(l.code));
+    }
+    if (search.value) {
+        const q = search.value.toLowerCase();
+        result = result.filter((l) => l.code.toLowerCase().includes(q) || l.description.toLowerCase().includes(q));
+    }
+    return result;
 });
 
+async function loadFavorites() {
+    const faves = await getAllFavoriteLines();
+    favoriteCodes.value = new Set(faves.map((f) => f.code));
+}
+
 onMounted(async () => {
-    const data = await api<Line[]>("/api/lines");
+    const [data] = await Promise.all([
+        api<Line[]>("/api/lines"),
+        loadFavorites(),
+    ]);
     if (data) lines.value = data;
 });
 </script>
@@ -45,18 +62,12 @@ onMounted(async () => {
             <input v-model="search" class="block w-full rounded-xl border-none bg-slate-200/60 py-2.5 pl-10 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none transition-all" placeholder="Buscar por número o destino..." type="text" />
         </div>
 
-        <div class="flex gap-2.5 mt-4 overflow-x-auto no-scrollbar pb-1">
-            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-primary text-white px-4 shadow-sm active:scale-95 transition-transform">
+        <div class="flex gap-2.5 mt-4 pb-1">
+            <button @click="activeFilter = 'todas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'todas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
                 <span class="text-sm font-semibold">Todas</span>
             </button>
-            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
-                <span class="text-slate-700 text-sm font-medium">Favoritas</span>
-            </button>
-            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
-                <span class="text-slate-700 text-sm font-medium">Urbanas</span>
-            </button>
-            <button class="flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full bg-white px-4 border border-slate-200 active:scale-95 transition-transform">
-                <span class="text-slate-700 text-sm font-medium">Interurbanas</span>
+            <button @click="activeFilter = 'favoritas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'favoritas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
+                <span class="text-sm font-medium">Favoritas</span>
             </button>
         </div>
     </header>
