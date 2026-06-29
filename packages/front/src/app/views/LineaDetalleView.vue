@@ -7,6 +7,7 @@ import { inject } from "vue";
 const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
 const route = useRoute();
+const router = useRouter();
 const code = route.params.code as string;
 
 const line = ref<LineDetail | null>(null);
@@ -320,7 +321,7 @@ function initMap() {
 let tooltip: L.Tooltip | null = null;
 
 function goToStop(code: string) {
-    useRouter().push('/paradas/' + code);
+    router.push('/paradas/' + code);
 }
 
 function scrollToStop(code: string) {
