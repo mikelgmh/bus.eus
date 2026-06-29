@@ -276,7 +276,46 @@ async function syncStopsFromFiles() {
     logger.info({ total: allCodes.size, inserted, withName: stopMap.size, withCoords: coordsMap.size }, "Synced stops from files");
 }
 
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function fillMissingNamesFromProximity() {
+    const all = await db.select({ code: stops.code, name: stops.name, latitude: stops.latitude, longitude: stops.longitude }).from(stops);
+    const unnamed = all.filter(s => s.name && s.name.startsWith("Parada ") && s.latitude && s.longitude);
+    const named = all.filter(s => s.name && !s.name.startsWith("Parada ") && s.latitude && s.longitude);
+
+    if (!unnamed.length || !named.length) return;
+
+    let filled = 0;
+    for (const u of unnamed) {
+        const uLat = Number(u.latitude);
+        const uLon = Number(u.longitude);
+        if (isNaN(uLat) || isNaN(uLon)) continue;
+
+        let best = { name: "", dist: Infinity };
+        for (const n of named) {
+            const nLat = Number(n.latitude);
+            const nLon = Number(n.longitude);
+            if (isNaN(nLat) || isNaN(nLon)) continue;
+            const d = haversineKm(uLat, uLon, nLat, nLon);
+            if (d < best.dist) { best = { name: n.name, dist: d }; }
+        }
+
+        if (best.dist < 0.05) { // within 50 meters
+            await db.update(stops).set({ name: best.name }).where(eq(stops.code, u.code));
+            filled++;
+        }
+    }
+    if (filled > 0) logger.info({ filled }, "Filled missing stop names by proximity");
+}
+
 export async function syncStops() {
     const ok = await syncStopsFromApi();
     if (!ok) await syncStopsFromFiles();
+    await fillMissingNamesFromProximity();
 }
