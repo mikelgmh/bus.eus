@@ -323,6 +323,16 @@ function goToStop(code: string) {
     useRouter().push('/paradas/' + code);
 }
 
+function scrollToStop(code: string) {
+    const el = document.querySelector(`[data-stop-code="${code}"]`);
+    if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    if (expandedStopCode.value !== code) {
+        toggleStopTimes(code);
+    }
+}
+
 function focusMapOnStop(code: string) {
     const stop = stops.value.find((s) => s.code === code);
     if (!stop?.coordinates || !map) return;
