@@ -86,6 +86,14 @@ const stopsWithVehicles = computed(() => {
 const stopIndicesWithVehicles = computed(() => new Set(Array.from(stopsWithVehicles.value.keys())));
 
 const stopDotsTop = ref<number[]>([]);
+const nameEl = ref<HTMLElement | null>(null);
+const nameOverflows = ref(false);
+
+function checkNameOverflow() {
+    if (nameEl.value) {
+        nameOverflows.value = nameEl.value.scrollWidth > nameEl.value.clientWidth;
+    }
+}
 const expandedStopCode = ref<string | null>(null);
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
 const timesLoading = ref(false);
@@ -376,10 +384,12 @@ function stopClickHandler(e: MouseEvent) {
 
 onMounted(() => {
     document.addEventListener('click', stopClickHandler);
+    window.addEventListener('resize', checkNameOverflow);
 });
 
 onUnmounted(() => {
     document.removeEventListener('click', stopClickHandler);
+    window.removeEventListener('resize', checkNameOverflow);
 });
 
 async function refreshVehicles() {
@@ -406,6 +416,7 @@ onMounted(async () => {
     nextTick(() => {
         initMap();
         setTimeout(measureStopDots, 100);
+        setTimeout(checkNameOverflow, 200);
         if (window.location.hash?.startsWith('#stop-')) {
             scrollToStop(window.location.hash.replace('#stop-', ''));
             history.replaceState(null, '', window.location.pathname);
@@ -451,15 +462,18 @@ onUnmounted(() => {
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-3">
                         <div class="font-black text-lg px-3 py-1 rounded-lg text-white" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                        <div class="marquee-container marquee-fade">
-                            <div class="marquee">
-                                <div class="marquee-track">
-                                    <div class="marquee-item">{{ line?.name ?? code }}</div>
-                                </div>
-                                <div class="marquee-track" aria-hidden="true">
-                                    <div class="marquee-item">{{ line?.name ?? code }}</div>
+                        <div :class="['overflow-hidden whitespace-nowrap', nameOverflows ? 'relative' : '']">
+                            <div v-if="nameOverflows" class="marquee-fade relative">
+                                <div class="marquee">
+                                    <div class="marquee-track">
+                                        <div ref="nameEl" class="marquee-item font-bold text-base">{{ line?.name ?? code }}</div>
+                                    </div>
+                                    <div class="marquee-track" aria-hidden="true">
+                                        <div class="marquee-item font-bold text-base">{{ line?.name ?? code }}</div>
+                                    </div>
                                 </div>
                             </div>
+                            <div v-else ref="nameEl" class="font-bold text-base truncate">{{ line?.name ?? code }}</div>
                         </div>
                     </div>
                     <div v-if="vehicles.length" class="flex items-center gap-1.5">
@@ -568,11 +582,6 @@ onUnmounted(() => {
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-tooltip-click) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 
-.marquee-container {
-    overflow: hidden;
-    width: 100%;
-    white-space: nowrap;
-}
 .marquee {
     display: flex;
     width: max-content;
