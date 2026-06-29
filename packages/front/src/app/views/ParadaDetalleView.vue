@@ -25,7 +25,9 @@ function goBack() {
 }
 
 async function toggleFav() {
-    const lines = stopTimes.value.map((t) => t.line).filter(Boolean);
+    const apiLines = await api<string[]>(`/api/stops/${code}/lines`);
+    const timesLines = stopTimes.value.map((t) => t.line).filter(Boolean);
+    const lines = [...new Set([...(apiLines || []), ...timesLines])];
     isFav.value = await toggleFavoriteStop({ code, name: stopName.value, lines });
 }
 

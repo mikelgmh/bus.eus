@@ -150,6 +150,10 @@ export const apiRoutes = new Elysia()
         if (!found) return new Response("Not found", { status: 404 });
         return found.coordinates;
     })
+    .get("/api/stops/:code/lines", async ({ params: { code } }) => {
+        const normalized = String(parseInt(code, 10));
+        return stopLines.get(normalized) || [];
+    })
     .get("/api/vehicles", async () => {
         let positions = cache.get("vehiclePositions");
         if (!positions) {

@@ -1,11 +1,18 @@
 <script setup lang="ts">
 import { getAllFavoriteStops, removeFavoriteStop, type FavoriteStop } from "../favorites";
+import { api } from "../api";
 
 const favorites = ref<FavoriteStop[]>([]);
 const activeTab = ref<"stops" | "lines">("stops");
 
 async function loadFavorites() {
-    favorites.value = await getAllFavoriteStops();
+    const stops = await getAllFavoriteStops();
+    // Fetch fresh lines from API for each stop (stored lines may be stale)
+    await Promise.all(stops.map(async (s) => {
+        const apiLines = await api<string[]>(`/api/stops/${s.code}/lines`);
+        if (apiLines && apiLines.length > 0) s.lines = apiLines;
+    }));
+    favorites.value = stops;
 }
 
 function removeStop(code: string) {
