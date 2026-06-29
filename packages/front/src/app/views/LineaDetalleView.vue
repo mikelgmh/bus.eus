@@ -321,7 +321,7 @@ function initMap() {
 let tooltip: L.Tooltip | null = null;
 
 function goToStop(code: string) {
-    router.push('/paradas/' + code);
+    router.push({ path: `/paradas/${code}`, query: { line: route.params.code as string } });
 }
 
 function scrollToStop(code: string) {
@@ -403,7 +403,14 @@ onMounted(async () => {
     if (a) alerts.value = a;
     if (r) routeData.value = r;
 
-    nextTick(() => { initMap(); setTimeout(measureStopDots, 100); });
+    nextTick(() => {
+        initMap();
+        setTimeout(measureStopDots, 100);
+        if (window.location.hash?.startsWith('#stop-')) {
+            scrollToStop(window.location.hash.replace('#stop-', ''));
+            history.replaceState(null, '', window.location.pathname);
+        }
+    });
 
     refreshInterval = setInterval(refreshVehicles, 30000);
 });

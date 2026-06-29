@@ -16,7 +16,12 @@ const stopCoords = ref<{ lat: number; lon: number } | null>(null);
 let stopMap: L.Map | null = null;
 
 function goBack() {
-    router.back();
+    const line = route.query.line as string | undefined;
+    if (line) {
+        router.push({ path: `/lineas/${line}`, hash: `#stop-${code}` });
+    } else {
+        router.back();
+    }
 }
 
 async function toggleFav() {
