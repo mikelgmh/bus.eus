@@ -20,7 +20,14 @@ const COORDS_PATH = join(import.meta.dir, "..", "data", "stops-coordinates.json"
 
 let stopsCoordinates: Array<{ code: string; coordinates: { latitude: string; longitude: string } }> = [];
 try {
-    stopsCoordinates = JSON.parse(readFileSync(COORDS_PATH, "utf-8"));
+    const raw: Array<{ code: string; coordinates: { latitude: string; longitude: string } }> = JSON.parse(readFileSync(COORDS_PATH, "utf-8"));
+    const seen = new Set<string>();
+    for (const s of raw) {
+        const code = String(parseInt(s.code, 10));
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        stopsCoordinates.push({ code, coordinates: s.coordinates });
+    }
 } catch {
     logger.warn("Could not load stops coordinates");
 }

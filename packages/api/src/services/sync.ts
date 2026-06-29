@@ -5,6 +5,7 @@ import {
     fares,
     farePrices,
     stopFares,
+    stops,
     vehiclePositions,
 } from "../db/schema";
 import { cache } from "./cache";
@@ -16,6 +17,7 @@ export async function syncAll() {
     logger.info("Starting data sync...");
     await syncOperatorsAndLines();
     await syncFares();
+    await syncStops();
     logger.info("Data sync complete");
 }
 
@@ -151,4 +153,44 @@ export async function syncTripUpdates() {
     if (!data.length) return;
     cache.set("tripUpdates", data, 120_000);
     logger.info({ count: data.length }, "Cached trip updates");
+}
+
+export async function syncStops() {
+    const data = await bizkaibus.fetchStops();
+    if (!data.length) {
+        logger.warn("No stops data received");
+        return;
+    }
+
+    const seen = new Set<string>();
+    let inserted = 0;
+    for (const s of data) {
+        const code = String(parseInt(s.code, 10));
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        try {
+            await db
+                .insert(stops)
+                .values({
+                    code,
+                    name: s.name || "Parada " + code,
+                    municipality: s.municipality || null,
+                    longitude: s.longitude || null,
+                    latitude: s.latitude || null,
+                })
+                .onConflictDoUpdate({
+                    target: stops.code,
+                    set: {
+                        name: s.name || "Parada " + code,
+                        municipality: s.municipality || null,
+                        longitude: s.longitude || null,
+                        latitude: s.latitude || null,
+                    },
+                });
+            inserted++;
+        } catch (e) {
+            logger.error(e, "Error syncing stop %s", code);
+        }
+    }
+    logger.info({ total: seen.size, inserted }, "Synced stops");
 }
