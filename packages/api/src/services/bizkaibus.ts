@@ -6,6 +6,7 @@ const SIRI_VEHICLES = "https://ctb-siri.s3.eu-south-2.amazonaws.com/bizkaibus-ve
 const SIRI_ALERTS = "https://ctb-siri.s3.eu-south-2.amazonaws.com/bizkaibus-service-alerts.xml";
 const SIRI_TRIP_UPDATES = "https://ctb-siri.s3.eu-south-2.amazonaws.com/bizkaibus-trip-updates.xml";
 const FETCH_TIMEOUT = 120_000;
+const TQW_BASE = "https://apli.bizkaia.net/APPS/DANOK/TQWS/TQ.ASMX";
 
 const parser = new XMLParser({
     ignoreAttributes: false,
@@ -115,6 +116,32 @@ export async function fetchStops() {
         longitude: s["LONGITUDEA-LONGITUD"] ?? null,
         latitude: s["LATITUDEA-LATITUD"] ?? null,
     }));
+}
+
+export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: string; municipality: string; longitude: string; latitude: string }>> {
+    const url = `${TQW_BASE}/GetParadas_JSON?callback=jsonp`;
+    try {
+        const controller = new AbortController();
+        const id = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+        const res = await fetch(url, { signal: controller.signal });
+        clearTimeout(id);
+        if (!res.ok) return [];
+        const text = await res.text();
+        const jsonMatch = text.match(/jsonp\((.*)\)/s);
+        if (!jsonMatch) return [];
+        const data = JSON.parse(jsonMatch[1]);
+        if (!Array.isArray(data)) return [];
+        return data.map((s: Record<string, string>) => ({
+            code: s["CODIGOREDUCIDOPARADA"] ?? "",
+            name: s["DENOMINACION"] ?? "",
+            municipality: s["DESCRIPCION_MUNICIPIO"] ?? "",
+            longitude: s["LONGITUD"] ?? null,
+            latitude: s["LATITUD"] ?? null,
+        })).filter((s: { code: string }) => s.code);
+    } catch (e) {
+        logger.error(e, "TQW fetch failed");
+        return [];
+    }
 }
 
 export async function fetchServiceAlerts() {

@@ -157,15 +157,14 @@ export async function syncTripUpdates() {
     logger.info({ count: data.length }, "Cached trip updates");
 }
 
-async function syncStopsFromApi(): Promise<boolean> {
-    try {
-        const data = await bizkaibus.fetchStops();
-        if (!data.length) return false;
-        const seen = new Set<string>();
-        for (const s of data) {
-            const code = String(parseInt(s.code, 10));
-            if (!code || seen.has(code)) continue;
-            seen.add(code);
+async function upsertStops(stopsList: Array<{ code: string; name: string; municipality?: string | null; latitude?: string | null; longitude?: string | null }>): Promise<number> {
+    const seen = new Set<string>();
+    let count = 0;
+    for (const s of stopsList) {
+        const code = String(parseInt(s.code, 10));
+        if (!code || seen.has(code)) continue;
+        seen.add(code);
+        try {
             await db
                 .insert(stops)
                 .values({
@@ -184,11 +183,33 @@ async function syncStopsFromApi(): Promise<boolean> {
                         longitude: s.longitude || null,
                     },
                 });
+            count++;
+        } catch (e) {
+            logger.error(e, "Error syncing stop %s", code);
         }
-        logger.info({ total: seen.size }, "Synced stops from API");
-        return true;
+    }
+    return count;
+}
+
+async function syncStopsFromApi(): Promise<boolean> {
+    try {
+        logger.info("Trying TQW API...");
+        const tqwData = await bizkaibus.fetchStopsFromTQW();
+        if (tqwData.length) {
+            const count = await upsertStops(tqwData);
+            logger.info({ total: tqwData.length, inserted: count }, "Synced stops from TQW API");
+            return true;
+        }
+        logger.warn("TQW returned no data, trying BBOA API...");
+        const bboaData = await bizkaibus.fetchStops();
+        if (bboaData.length) {
+            const count = await upsertStops(bboaData);
+            logger.info({ total: bboaData.length, inserted: count }, "Synced stops from BBOA API");
+            return true;
+        }
+        return false;
     } catch (e) {
-        logger.warn(e, "API sync failed, falling back to local files");
+        logger.warn(e, "All API syncs failed, falling back to local files");
         return false;
     }
 }
