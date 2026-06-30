@@ -333,11 +333,12 @@ function initMap() {
 
     const allPts = [...allCoords, ...routeCoords, ...otherCoords];
     if (allPts.length > 1) {
-        map.fitBounds(allPts, { padding: [40, 40], maxZoom: 14 });
-        const sheetH = window.innerHeight * 0.65;
-        const mapH = document.getElementById("line-map")?.clientHeight ?? window.innerHeight;
-        const offset = (sheetH / mapH) * mapH / 2;
-        setTimeout(() => map?.panBy([0, -offset], { animate: true, duration: 0.3 }), 100);
+        const sheetH = Math.round(window.innerHeight * 0.65);
+        map.fitBounds(allPts, {
+            paddingTopLeft: L.point(30, 30),
+            paddingBottomRight: L.point(30, sheetH + 30),
+            maxZoom: 14,
+        });
     }
 }
 
