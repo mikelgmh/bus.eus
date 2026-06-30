@@ -8,6 +8,7 @@ import {
     farePrices,
     vehiclePositions,
     schedules,
+    lineStops,
 } from "../db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
@@ -202,10 +203,34 @@ export const apiRoutes = new Elysia()
         return { ...fare, prices };
     })
     .get("/api/lines/:code/stops", async ({ params: { code } }) => {
+        // Try Bizkaibus JSON files first
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
-        if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
-        const data = JSON.parse(readFileSync(filePath, "utf-8"));
-        return data;
+        if (existsSync(filePath)) {
+            const data = JSON.parse(readFileSync(filePath, "utf-8"));
+            return data;
+        }
+        // Fall back to DB line_stops + stops (used by Bilbobus and other providers)
+        const stopRows = await db
+            .select({
+                code: stops.code,
+                name: stops.name,
+                latitude: stops.latitude,
+                longitude: stops.longitude,
+                orderIndex: lineStops.orderIndex,
+                direction: lineStops.direction,
+            })
+            .from(lineStops)
+            .leftJoin(stops, eq(stops.code, lineStops.stopCode))
+            .where(eq(lineStops.lineCode, code))
+            .orderBy(lineStops.orderIndex);
+        if (!stopRows.length) return new Response("Not found", { status: 404 });
+        const paradasIda = stopRows.filter((r) => r.direction === "ida").map((r) => ({
+            code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
+        }));
+        const paradasVuelta = stopRows.filter((r) => r.direction !== "ida").map((r) => ({
+            code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
+        }));
+        return { code, name: code, paradasIda, paradasVuelta };
     })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
@@ -234,14 +259,17 @@ export const apiRoutes = new Elysia()
     })
     .get("/api/lines/:code/route", async ({ params: { code } }) => {
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
-        if (!existsSync(filePath)) return new Response("Not found", { status: 404 });
-        const data = JSON.parse(readFileSync(filePath, "utf-8"));
-        return {
-            code: data.code,
-            name: data.name,
-            routeIda: data.routeIda || null,
-            routeVuelta: data.routeVuelta || null,
-        };
+        if (existsSync(filePath)) {
+            const data = JSON.parse(readFileSync(filePath, "utf-8"));
+            return {
+                code: data.code,
+                name: data.name,
+                routeIda: data.routeIda || null,
+                routeVuelta: data.routeVuelta || null,
+            };
+        }
+        // For providers without route geometries (Bilbobus), return empty
+        return { code, name: code, routeIda: null, routeVuelta: null };
     })
     .get("/api/admin/sync", async ({ query: { target = "all" } }) => {
         logger.info({ target }, "Manual sync triggered");

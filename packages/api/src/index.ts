@@ -15,10 +15,11 @@ await downloadAndProcessNetex().catch((e) => logger.error(e, "NeTEx sync failed"
 logger.info("NeTEx sync complete, syncing routes...");
 await syncAllRoutes().catch((e) => logger.error(e, "WFS routes sync failed"));
 
-// Sync all transport providers
+// Sync all transport providers (Bizkaibus sync is handled by syncAll/syncStops above)
 for (const provider of getAllProviders()) {
     if (provider.id !== "bizkaibus") {
-        await provider.syncLines().catch((e) => logger.error(e, "%s sync failed", provider.id));
+        await provider.syncLines().catch((e) => logger.error(e, "%s lines sync failed", provider.id));
+        await provider.syncStops().catch((e) => logger.error(e, "%s stops sync failed", provider.id));
     }
 }
 logger.info("Initial data sync complete");

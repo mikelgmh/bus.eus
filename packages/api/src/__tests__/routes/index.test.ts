@@ -35,9 +35,12 @@ describe("API routes", () => {
         expect(res.status).toBe(404);
     });
 
-    it("GET /api/lines/:code/route returns 404 for unknown line", async () => {
+    it("GET /api/lines/:code/route returns 200 with null routes for unknown line", async () => {
         const res = await app.handle(new Request("http://test/api/lines/UNKNOWN/route"));
-        expect(res.status).toBe(404);
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data.routeIda).toBeNull();
+        expect(data.routeVuelta).toBeNull();
     });
 
     it("GET /api/lines/:code/stops returns 404 for unknown line", async () => {
