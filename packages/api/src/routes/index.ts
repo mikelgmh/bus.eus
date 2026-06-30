@@ -224,12 +224,19 @@ export const apiRoutes = new Elysia()
             .where(eq(lineStops.lineCode, code))
             .orderBy(lineStops.orderIndex);
         if (!stopRows.length) return new Response("Not found", { status: 404 });
-        const paradasIda = stopRows.filter((r) => r.direction === "ida").map((r) => ({
-            code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
-        }));
-        const paradasVuelta = stopRows.filter((r) => r.direction !== "ida").map((r) => ({
-            code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
-        }));
+        function dedupeStops(rows: typeof stopRows) {
+            const seen = new Set<string>();
+            return rows.filter((r) => {
+                const key = r.code;
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            }).map((r) => ({
+                code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
+            }));
+        }
+        const paradasIda = dedupeStops(stopRows.filter((r) => r.direction === "ida"));
+        const paradasVuelta = dedupeStops(stopRows.filter((r) => r.direction !== "ida"));
         return { code, name: code, paradasIda, paradasVuelta };
     })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {

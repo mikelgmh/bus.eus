@@ -18,13 +18,19 @@ async function fetchCsv(url: string): Promise<string> {
     return res.text();
 }
 
-function parseCsvLine(line: string): string[] {
+function detectDelimiter(header: string): string {
+    const semicolons = (header.match(/;/g) || []).length;
+    const commas = (header.match(/,/g) || []).length;
+    return semicolons >= commas ? ";" : ",";
+}
+
+function parseCsvLine(line: string, delimiter: string): string[] {
     const parts: string[] = [];
     let current = "";
     let inQuotes = false;
     for (const ch of line) {
         if (ch === '"') { inQuotes = !inQuotes; continue; }
-        if (ch === ";" && !inQuotes) { parts.push(current.trim()); current = ""; continue; }
+        if (ch === delimiter && !inQuotes) { parts.push(current.trim()); current = ""; continue; }
         current += ch;
     }
     parts.push(current.trim());
@@ -52,9 +58,10 @@ function readCsv(path: string): Array<Record<string, string>> {
     const text = readFileSync(path, "utf8");
     const rows = text.split("\n").map((r) => r.trim()).filter(Boolean);
     if (rows.length < 2) return [];
-    const headers = parseCsvLine(rows[0]);
+    const delimiter = detectDelimiter(rows[0]);
+    const headers = parseCsvLine(rows[0], delimiter);
     return rows.slice(1).map((r) => {
-        const vals = parseCsvLine(r);
+        const vals = parseCsvLine(r, delimiter);
         const obj: Record<string, string> = {};
         headers.forEach((h, i) => { obj[h] = vals[i] ?? ""; });
         return obj;
@@ -97,28 +104,29 @@ class BilbobusProvider implements TransportProvider {
             const dir = await downloadAndParseGtfs();
             const stopsData = readCsv(join(dir, "stops.txt"));
 
-            if (stopsData.length) {
-                let inserted = 0;
-                for (const s of stopsData) {
-                    const code = s.stop_code || s.stop_id;
-                    if (!code) continue;
-                    try {
-                        await db.insert(stops).values({
-                            code,
-                            name: s.stop_name || "Parada " + code,
-                            municipality: null,
-                            latitude: s.stop_lat || null,
-                            longitude: s.stop_lon || null,
-                            company: COMPANY,
-                        }).onConflictDoUpdate({
-                            target: stops.code,
-                            set: { name: s.stop_name || "Parada " + code, latitude: s.stop_lat || null, longitude: s.stop_lon || null, company: COMPANY },
-                        });
-                        inserted++;
-                    } catch (e) { logger.error(e, "Bilbobus: stop %s", code); }
-                }
-                logger.info({ total: stopsData.length, inserted }, "Bilbobus: stops synced");
+            // Build mapping from GTFS stop_id → public stop_code
+            const stopIdToCode = new Map<string, string>();
+            let stopsInserted = 0;
+            for (const s of stopsData) {
+                const code = s.stop_code || s.stop_id;
+                if (s.stop_id) stopIdToCode.set(s.stop_id, code);
+                if (!code) continue;
+                try {
+                    await db.insert(stops).values({
+                        code,
+                        name: s.stop_name || "Parada " + code,
+                        municipality: null,
+                        latitude: s.stop_lat || null,
+                        longitude: s.stop_lon || null,
+                        company: COMPANY,
+                    }).onConflictDoUpdate({
+                        target: stops.code,
+                        set: { name: s.stop_name || "Parada " + code, latitude: s.stop_lat || null, longitude: s.stop_lon || null, company: COMPANY },
+                    });
+                    stopsInserted++;
+                } catch (e) { logger.error(e, "Bilbobus: stop %s", code); }
             }
+            logger.info({ total: stopsData.length, inserted: stopsInserted }, "Bilbobus: stops synced");
 
             // Sync line-stops from trips + stop_times
             logger.info("Bilbobus: syncing line-stops from GTFS...");
@@ -126,13 +134,11 @@ class BilbobusProvider implements TransportProvider {
             const tripsData = readCsv(join(dir, "trips.txt"));
             const stopTimesData = readCsv(join(dir, "stop_times.txt"));
 
-            // Build route_id → line_code mapping
             const routeToLine = new Map<string, string>();
             for (const r of routesData) {
                 routeToLine.set(r.route_id, r.route_short_name || r.route_id);
             }
 
-            // Build trip_id → line_code + direction
             const tripInfo = new Map<string, { lineCode: string; direction: string }>();
             for (const t of tripsData) {
                 const lineCode = routeToLine.get(t.route_id) || t.route_id;
@@ -140,7 +146,7 @@ class BilbobusProvider implements TransportProvider {
                 tripInfo.set(t.trip_id, { lineCode, direction: dir });
             }
 
-            // Group stop_times by trip, collect ordered stops per line+direction
+            // Collect ordered stops per line+direction, using stop_code (not internal stop_id)
             const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number; direction: string }>>();
             for (const st of stopTimesData) {
                 const info = tripInfo.get(st.trip_id);
@@ -148,7 +154,8 @@ class BilbobusProvider implements TransportProvider {
                 const key = `${info.lineCode}:${info.direction}`;
                 if (!lineStopOrder.has(key)) lineStopOrder.set(key, []);
                 const arr = lineStopOrder.get(key)!;
-                arr.push({ stopCode: st.stop_id, order: parseInt(st.stop_sequence || "0"), direction: info.direction });
+                const publicCode = stopIdToCode.get(st.stop_id) || st.stop_id;
+                arr.push({ stopCode: publicCode, order: parseInt(st.stop_sequence || "0"), direction: info.direction });
             }
 
             // Batch insert line-stops
