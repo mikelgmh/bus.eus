@@ -94,7 +94,7 @@ onMounted(async () => {
         </div>
 
         <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
-            <div class="shrink-0 flex items-center justify-center size-10 rounded-lg text-white font-bold text-sm shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
+            <div class="shrink-0 flex items-center justify-center size-10 rounded-lg text-white font-extrabold text-[11px] tracking-tight shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
                 {{ line.code }}
             </div>
             <div class="flex flex-col flex-1 min-w-0">
