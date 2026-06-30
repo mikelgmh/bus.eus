@@ -453,9 +453,8 @@ onUnmounted(() => {
             <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined">arrow_back</span>
             </button>
-            <div class="flex items-center gap-3 flex-1 min-w-0">
-                <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">{{ line?.name ?? code }}</h1>
+            <div class="flex-1 text-center">
+                <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Detalle de línea</h1>
             </div>
             <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-amber-50">
                 <span class="material-symbols-outlined">warning</span>
