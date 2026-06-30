@@ -40,8 +40,8 @@ class BizkaibusProvider implements TransportProvider {
             if (!pasoMatch) return [];
             const result: ProviderStopTime[] = [];
             for (const block of pasoMatch) {
-                const e1 = block.match(/<e1><minutos>(\d+)<\/minutos><\/e1>/);
-                const e2 = block.match(/<e2><minutos>(\d+)<\/minutos><\/e2>/);
+                const e1 = block.match(/<e1><minutos>(\d+)<\/minutos>.*?<\/e1>/);
+                const e2 = block.match(/<e2><minutos>(\d+)<\/minutos>.*?<\/e2>/);
                 const ruta = block.match(/<ruta>([^<]*)<\/ruta>/);
                 const linea = block.match(/<linea>([^<]*)<\/linea>/);
                 if (e1 || e2) {
