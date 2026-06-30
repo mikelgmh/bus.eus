@@ -25,7 +25,7 @@ describe("API routes", () => {
         expect(data).toEqual([]);
     });
 
-    it.skip("GET /api/stops/:code returns 404 for unknown stop", async () => {
+    it("GET /api/stops/:code returns 404 for unknown stop", async () => {
         const res = await app.handle(new Request("http://test/api/stops/UNKNOWN"));
         expect(res.status).toBe(404);
     });
@@ -45,7 +45,7 @@ describe("API routes", () => {
         expect(res.status).toBe(404);
     });
 
-    it.skip("GET /api/vehicles returns empty array", async () => {
+    it("GET /api/vehicles returns empty array", async () => {
         const res = await app.handle(new Request("http://test/api/vehicles"));
         expect(res.status).toBe(200);
         const data = await res.json();
@@ -80,7 +80,7 @@ describe("API routes", () => {
         expect(Array.isArray(data)).toBe(true);
     });
 
-    it.skip("GET /api/lines/:code returns 404 for unknown line", async () => {
+    it("GET /api/lines/:code returns 404 for unknown line", async () => {
         const res = await app.handle(new Request("http://test/api/lines/FAKE"));
         expect(res.status).toBe(404);
     });
