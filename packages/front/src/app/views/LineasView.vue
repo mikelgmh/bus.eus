@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { api, type Line } from "../api";
+import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
 
 const lines = ref<Line[]>([]);
 const search = ref("");
 const favoriteCodes = ref<Set<string>>(new Set());
 const activeFilter = ref<"todas" | "favoritas">("todas");
+const alertLines = ref<Set<string>>(new Set());
 
 const lineColors: Record<string, string> = {
     A3336: "#E11D48", A3911: "#059669", A3517: "#2563EB",
@@ -48,11 +49,13 @@ watch(activeFilter, (val) => {
 
 onMounted(async () => {
     if (route.query.filter === "favoritas") activeFilter.value = "favoritas";
-    const [data] = await Promise.all([
+    const [data, alerts] = await Promise.all([
         api<Line[]>("/api/lines"),
+        api<Alert[]>("/api/alerts"),
         loadFavorites(),
     ]);
     if (data) lines.value = data;
+    if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
 });
 </script>
 
@@ -98,6 +101,7 @@ onMounted(async () => {
                 <p class="text-slate-900 text-base font-semibold truncate pr-2">{{ line.description }}</p>
                 <p class="text-slate-500 text-sm font-medium truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
             </div>
+            <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-xl">warning</span>
             <span class="material-symbols-outlined text-slate-300">chevron_right</span>
         </div>
 

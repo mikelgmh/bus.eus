@@ -16,6 +16,7 @@ const vehicles = ref<VehiclePos[]>([]);
 const alerts = ref<Alert[]>([]);
 const routeData = ref<RouteData | null>(null);
 const activeDirection = ref<"ida" | "vuelta">("ida");
+const showAlertModal = ref(false);
 
 const stops = computed(() => {
     const s = activeDirection.value === "ida" ? (line.value?.paradasIda ?? []) : (line.value?.paradasVuelta ?? []);
@@ -456,10 +457,33 @@ onUnmounted(() => {
                 <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
                 <h1 class="text-lg font-extrabold tracking-tight text-slate-900 truncate">{{ line?.name ?? code }}</h1>
             </div>
+            <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-amber-50">
+                <span class="material-symbols-outlined">warning</span>
+            </button>
             <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-slate-100" :class="isLineFav ? 'text-rose-500' : 'text-slate-300'">
                 <span class="material-symbols-outlined" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
             </button>
         </header>
+
+        <!-- Alert modal -->
+        <Teleport to="body">
+            <div v-if="showAlertModal" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click="showAlertModal = false">
+                <div class="mx-4 w-full max-w-md bg-white rounded-2xl p-6 shadow-xl" @click.stop>
+                    <div class="flex items-center gap-3 mb-4">
+                        <span class="material-symbols-outlined text-amber-500 text-[28px]">warning</span>
+                        <h2 class="text-lg font-extrabold text-slate-900">Avisos</h2>
+                    </div>
+                    <div class="space-y-3 max-h-60 overflow-y-auto">
+                        <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                            <p class="text-amber-900">{{ a.descriptionEs }}</p>
+                        </div>
+                    </div>
+                    <button @click="showAlertModal = false" class="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white active:scale-95 transition-transform">
+                        Cerrar
+                    </button>
+                </div>
+            </div>
+        </Teleport>
 
         <div class="relative flex-1 min-h-0">
             <div id="line-map" class="absolute inset-0 z-0"></div>
