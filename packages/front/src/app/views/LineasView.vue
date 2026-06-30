@@ -2,10 +2,10 @@
 import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
 
-const lines = ref<Line[]>([]);
+const allLines = ref<Line[]>([]);
 const search = ref("");
 const favoriteCodes = ref<Set<string>>(new Set());
-const activeFilter = ref<"todas" | "favoritas">("todas");
+const activeFilter = ref<string>("todas");
 const alertLines = ref<Set<string>>(new Set());
 
 function getLineColor(_code: string): string {
@@ -14,6 +14,13 @@ function getLineColor(_code: string): string {
 
 const route = useRoute();
 const router = useRouter();
+
+const companyQuery = computed(() => {
+    if (activeFilter.value === "bilbobus") return "bilbobus";
+    return undefined;
+});
+
+const lines = ref<Line[]>([]);
 
 const filteredLines = computed(() => {
     let result = lines.value;
@@ -32,19 +39,31 @@ function goToLine(code: string) {
     router.push({ path: `/lineas/${code}`, query: filter ? { filter } : undefined });
 }
 
+async function loadLines() {
+    const company = companyQuery.value;
+    const url = company ? `/api/lines?company=${company}` : "/api/lines";
+    const data = await api<Line[]>(url);
+    if (data) lines.value = data;
+}
+
 async function loadFavorites() {
     const faves = await getAllFavoriteLines();
     favoriteCodes.value = new Set(faves.map((f) => f.code));
 }
 
-watch(activeFilter, (val) => {
+watch(activeFilter, async (val) => {
     router.replace({ query: val !== "todas" ? { filter: val } : undefined });
+    await loadLines();
 });
 
 onMounted(async () => {
-    if (route.query.filter === "favoritas") activeFilter.value = "favoritas";
+    if (route.query.filter === "favoritas" || route.query.filter === "bilbobus") {
+        activeFilter.value = route.query.filter as string;
+    }
+    const company = companyQuery.value;
+    const url = company ? `/api/lines?company=${company}` : "/api/lines";
     const [data, alerts] = await Promise.all([
-        api<Line[]>("/api/lines"),
+        api<Line[]>(url),
         api<Alert[]>("/api/alerts"),
         loadFavorites(),
     ]);
@@ -72,9 +91,12 @@ onMounted(async () => {
             <input v-model="search" class="block w-full rounded-xl border-none bg-slate-200/60 py-2.5 pl-10 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none transition-all" placeholder="Buscar por número o destino..." type="text" />
         </div>
 
-        <div class="flex gap-2.5 mt-4 pb-1">
+        <div class="flex gap-2.5 mt-4 pb-1 overflow-x-auto no-scrollbar">
             <button @click="activeFilter = 'todas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'todas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
                 <span class="text-sm font-semibold">Todas</span>
+            </button>
+            <button @click="activeFilter = 'bilbobus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'bilbobus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
+                <span class="text-sm font-medium">Bilbobus</span>
             </button>
             <button @click="activeFilter = 'favoritas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'favoritas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
                 <span class="text-sm font-medium">Favoritas</span>

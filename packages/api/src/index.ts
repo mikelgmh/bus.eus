@@ -6,6 +6,7 @@ import { runMigrations } from "./db/migrate";
 import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
 import { logger } from "./lib/logger";
+import { getAllProviders } from "./providers/registry";
 
 await runMigrations();
 
@@ -13,6 +14,13 @@ logger.info("Starting initial data sync...");
 await downloadAndProcessNetex().catch((e) => logger.error(e, "NeTEx sync failed"));
 logger.info("NeTEx sync complete, syncing routes...");
 await syncAllRoutes().catch((e) => logger.error(e, "WFS routes sync failed"));
+
+// Sync all transport providers
+for (const provider of getAllProviders()) {
+    if (provider.id !== "bizkaibus") {
+        await provider.syncLines().catch((e) => logger.error(e, "%s sync failed", provider.id));
+    }
+}
 logger.info("Initial data sync complete");
 
 const app = new Elysia()
