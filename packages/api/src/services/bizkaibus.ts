@@ -190,7 +190,10 @@ export async function fetchServiceAlerts() {
         const validity = (s["ValidityPeriod"] ?? {}) as Record<string, string>;
         const affects = (s["Affects"] ?? {}) as Record<string, unknown>;
         const journeys = getArray(affects, "VehicleJourneys", "AffectedVehicleJourney");
-        const lines = journeys.map((j: Record<string, unknown>) => (j["LineRef"] as string) ?? "").filter(Boolean);
+        const lines = journeys.map((j: Record<string, unknown>) => {
+            const ref = (j["LineRef"] as string) ?? "";
+            return ref && /^\d+$/.test(ref) ? "A" + ref.padStart(4, "0") : ref;
+        }).filter(Boolean);
         const summaries = s["Summary"] ?? [];
         const descriptions = s["Description"] ?? [];
         const sumArr = Array.isArray(summaries) ? summaries : [summaries];
