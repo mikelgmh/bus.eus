@@ -237,7 +237,13 @@ export const apiRoutes = new Elysia()
         }
         const paradasIda = dedupeStops(stopRows.filter((r) => r.direction === "ida"));
         const paradasVuelta = dedupeStops(stopRows.filter((r) => r.direction !== "ida"));
-        return { code, name: code, paradasIda, paradasVuelta };
+        // Fetch line name from DB for non-Bizkaibus lines
+        let name = code;
+        try {
+            const [lineInfo] = await db.select({ description: lines.description }).from(lines).where(eq(lines.code, code)).limit(1);
+            if (lineInfo?.description) name = lineInfo.description;
+        } catch {}
+        return { code, name, paradasIda, paradasVuelta };
     })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
