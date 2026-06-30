@@ -521,18 +521,6 @@ onUnmounted(() => {
                 </div>
             </div>
 
-            <div v-if="alerts.length" class="px-4 py-2 space-y-2 shrink-0">
-                <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
-                    <div class="flex items-start gap-2">
-                        <span class="material-symbols-outlined text-amber-600 text-[18px] mt-0.5">warning</span>
-                        <div>
-                            <p class="font-semibold text-amber-800 text-xs uppercase tracking-wide">Aviso</p>
-                            <p class="text-amber-900 mt-0.5 whitespace-pre-line">{{ a.descriptionEs }}</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
             <div data-stop-list class="flex-1 overflow-y-auto px-4 py-2 no-scrollbar">
                 <div class="relative">
                     <div v-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
