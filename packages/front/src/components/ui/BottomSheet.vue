@@ -36,7 +36,7 @@ function onMove(clientY: number) {
 function onEnd() {
     if (!isDragging.value) return;
     isDragging.value = false;
-    const snaps = [snapMin, snapPartial, snapMax];
+    const snaps = [snapPartial, snapMax];
     const nearest = snaps.reduce((a, b) =>
         Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
     );

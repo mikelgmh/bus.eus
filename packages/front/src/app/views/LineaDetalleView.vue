@@ -17,6 +17,7 @@ const alerts = ref<Alert[]>([]);
 const routeData = ref<RouteData | null>(null);
 const activeDirection = ref<"ida" | "vuelta">("ida");
 const showAlertModal = ref(false);
+const liveBusesEnabled = import.meta.env.PUBLIC_LIVE_BUSES === "true";
 
 const stops = computed(() => {
     const s = activeDirection.value === "ida" ? (line.value?.paradasIda ?? []) : (line.value?.paradasVuelta ?? []);
@@ -527,7 +528,7 @@ onUnmounted(() => {
                         <p class="text-base font-medium">No hay datos de paradas</p>
                     </div>
 
-                    <div v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
+                    <div v-if="liveBusesEnabled" v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
                         <div class="relative flex items-center justify-center w-5 h-5 rounded-full shadow-md border-2 border-white bus-live" :style="{ backgroundColor: vp.color, '--bus-color': vp.color }">
                             <span class="material-symbols-outlined text-white text-[14px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
                         </div>
@@ -552,11 +553,17 @@ onUnmounted(() => {
                                     </h3>
                                 </div>
                                 <div class="flex items-center justify-between mt-1">
-                                <span v-if="stopIndicesWithVehicles.has(i)" class="text-sm font-bold text-green-600">Llegando</span>
-                                <span v-else-if="i === 0" class="text-sm text-slate-500">Salida</span>
-                                <span v-else class="text-sm font-bold text-primary">
-                                    {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
-                                </span>
+                                <template v-if="liveBusesEnabled && stopIndicesWithVehicles.has(i)">
+                                    <span class="text-sm font-bold text-green-600">Llegando</span>
+                                </template>
+                                <template v-else-if="i === 0">
+                                    <span class="text-sm text-slate-500">Salida</span>
+                                </template>
+                                <template v-else-if="liveBusesEnabled">
+                                    <span class="text-sm font-bold text-primary">
+                                        {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
+                                    </span>
+                                </template>
                                 </div>
                             </div>
                         </div>
