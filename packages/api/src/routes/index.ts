@@ -265,6 +265,7 @@ export const apiRoutes = new Elysia()
         return updates.filter((u) => u.lineCode === lineCode);
     })
     .get("/api/lines/:code/route", async ({ params: { code } }) => {
+        // Try Bizkaibus line JSON files first
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
         if (existsSync(filePath)) {
             const data = JSON.parse(readFileSync(filePath, "utf-8"));
@@ -275,7 +276,13 @@ export const apiRoutes = new Elysia()
                 routeVuelta: data.routeVuelta || null,
             };
         }
-        // For providers without route geometries (Bilbobus), return empty
+        // Try Bilbobus route geometries from shapes
+        const bbRoutesPath = join(import.meta.dir, "..", "data", "routes-bilbobus", "all.json");
+        if (existsSync(bbRoutesPath)) {
+            const allRoutes = JSON.parse(readFileSync(bbRoutesPath, "utf-8"));
+            const line = allRoutes[code];
+            if (line) return { code, name: code, routeIda: line.routeIda || null, routeVuelta: line.routeVuelta || null };
+        }
         return { code, name: code, routeIda: null, routeVuelta: null };
     })
     .get("/api/admin/sync", async ({ query: { target = "all" } }) => {
