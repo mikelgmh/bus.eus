@@ -281,22 +281,41 @@ export const apiRoutes = new Elysia()
         if (existsSync(bbRoutesPath)) {
             const allRoutes = JSON.parse(readFileSync(bbRoutesPath, "utf-8"));
             const line = allRoutes[code];
-            if (line) return { code, name: code, routeIda: line.routeIda || null, routeVuelta: line.routeVuelta || null };
+            if (line) return {
+                code, name: code,
+                routeIda: line.routeIda ? { coordinates: line.routeIda, routeName: code + " Ida", type: "Principal" } : null,
+                routeVuelta: line.routeVuelta ? { coordinates: line.routeVuelta, routeName: code + " Vuelta", type: "Principal" } : null,
+            };
         }
         return { code, name: code, routeIda: null, routeVuelta: null };
     })
-    .get("/api/admin/sync", async ({ query: { target = "all" } }) => {
-        logger.info({ target }, "Manual sync triggered");
-        if (target === "vehicles") await syncVehiclePositions();
-        else if (target === "alerts") await syncAlerts();
-        else if (target === "trips") await syncTripUpdates();
-        else if (target === "stops") await syncStops();
-        else {
-            await syncAll();
-            await syncVehiclePositions();
-            await syncAlerts();
-            await syncTripUpdates();
+    .get("/api/admin/sync", async ({ query: { target = "all", company } }) => {
+        logger.info({ target, company }, "Manual sync triggered");
+        if (company) {
+            const provider = getProvider(company);
+            if (!provider) return { error: `Unknown provider: ${company}` };
+            if (target === "lines") await provider.syncLines();
+            else if (target === "stops") await provider.syncStops();
+            else if (target === "vehicles") await provider.syncVehiclePositions();
+            else if (target === "alerts") await provider.syncAlerts();
+            else {
+                await provider.syncLines();
+                await provider.syncStops();
+                await provider.syncVehiclePositions();
+                await provider.syncAlerts();
+            }
+        } else {
+            if (target === "vehicles") await syncVehiclePositions();
+            else if (target === "alerts") await syncAlerts();
+            else if (target === "trips") await syncTripUpdates();
+            else if (target === "stops") await syncStops();
+            else {
+                await syncAll();
+                await syncVehiclePositions();
+                await syncAlerts();
+                await syncTripUpdates();
+            }
         }
-        logger.info({ target }, "Manual sync finished");
-        return { success: true, target };
+        logger.info({ target, company }, "Manual sync finished");
+        return { success: true, target, company: company || "all" };
     });
