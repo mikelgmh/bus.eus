@@ -11,9 +11,11 @@ describe("/api/stops-times/[code] endpoint", () => {
         globalThis.fetch = originalFetch;
     });
 
-    it("returns parsed stop times on success", async () => {
-        const jsonp = `jsonCallbackParadas({"STATUS":"OK","Resultado":"<PasoParada><linea>A3136</linea><ruta>Bilbao</ruta><e1><minutos>5</minutos></e1><e2><minutos>15</minutos></e2></PasoParada>"})`;
-        globalThis.fetch = mock(() => Promise.resolve(new Response(jsonp)));
+    it("returns parsed stop times from backend API", async () => {
+        const apiResponse = JSON.stringify([
+            { minutes: [5, 15], destiny: "Bilbao", line: "A3136" },
+        ]);
+        globalThis.fetch = mock(() => Promise.resolve(new Response(apiResponse)));
         const { GET } = await import("../../pages/api/stops-times/[code].ts");
         const res = await GET({ params: { code: "1000" } });
         expect(res.status).toBe(200);
@@ -22,13 +24,12 @@ describe("/api/stops-times/[code] endpoint", () => {
         expect(data[0].minutes[0]).toBe(5);
     });
 
-    it("returns empty array when JSON is malformed", async () => {
-        globalThis.fetch = mock(() => Promise.resolve(new Response("invalid response with { no json }")));
+    it("forwards backend API response as-is", async () => {
+        globalThis.fetch = mock(() => Promise.resolve(new Response("raw text", { status: 200 })));
         const { GET } = await import("../../pages/api/stops-times/[code].ts");
         const res = await GET({ params: { code: "2000" } });
-        expect(res.status).toBe(200);
-        const data = await res.json();
-        expect(data).toEqual([]);
+        const text = await res.text();
+        expect(text).toBe("raw text");
     });
 
     it("returns empty array on network failure", async () => {
