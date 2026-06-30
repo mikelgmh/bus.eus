@@ -91,7 +91,7 @@ const stopsWithVehicles = computed(() => {
     return vehAtStops;
 });
 
-const stopIndicesWithVehicles = computed(() => new Set(Array.from(stopsWithVehicles.value.keys())));
+const stopIndicesWithVehicles = computed(() => liveBusesEnabled ? new Set(Array.from(stopsWithVehicles.value.keys())) : new Set());
 
 const stopDotsTop = ref<number[]>([]);
 const nameWrapper = ref<HTMLElement | null>(null);
