@@ -506,10 +506,6 @@ onUnmounted(() => {
                             </div>
                         </div>
                     </div>
-                    <div v-if="vehicles.length" class="flex items-center gap-1.5">
-                        <span class="w-2 h-2 rounded-full bg-green-500"></span>
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-green-600">{{ vehicles.length }} activo{{ vehicles.length !== 1 ? "s" : "" }}</span>
-                    </div>
                 </div>
                 <div class="bg-slate-50 p-1 rounded-xl flex">
                     <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
