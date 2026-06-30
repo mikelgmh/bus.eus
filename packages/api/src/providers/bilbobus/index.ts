@@ -158,19 +158,24 @@ class BilbobusProvider implements TransportProvider {
                 arr.push({ stopCode: publicCode, order: parseInt(st.stop_sequence || "0"), direction: info.direction });
             }
 
-            // Batch insert line-stops
+            // Deduplicate and batch insert line-stops
             const allLineStops: Array<{ lineCode: string; stopCode: string; orderIndex: number; direction: string }> = [];
             for (const [key, _stops] of lineStopOrder) {
                 const [lineCode, direction] = key.split(":");
+                // Sort by order, then keep first occurrence of each stopCode (unique per direction)
                 _stops.sort((a, b) => a.order - b.order);
+                const seen = new Set<string>();
                 for (const s of _stops) {
+                    if (seen.has(s.stopCode)) continue;
+                    seen.add(s.stopCode);
                     allLineStops.push({ lineCode, stopCode: s.stopCode, orderIndex: s.order, direction });
                 }
             }
             let lineStopsInserted = 0;
             if (allLineStops.length) {
+                await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
                 for (let i = 0; i < allLineStops.length; i += 500) {
-                    await db.insert(lineStops).values(allLineStops.slice(i, i + 500)).onConflictDoNothing();
+                    await db.insert(lineStops).values(allLineStops.slice(i, i + 500));
                     lineStopsInserted += Math.min(500, allLineStops.length - i);
                 }
             }
