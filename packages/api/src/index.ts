@@ -1,6 +1,7 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { apiRoutes } from "./routes";
+import { timesRoutes } from "./routes/times";
 import { startCronJobs } from "./cron";
 import { runMigrations } from "./db/migrate";
 import { downloadAndProcessNetex } from "./services/netex-sync";
@@ -16,6 +17,7 @@ const app = new Elysia()
     .get("/", () => "Bus App API")
     .get("/health", () => ({ status: "ok", uptime: process.uptime() }))
     .use(apiRoutes)
+    .use(timesRoutes)
     .listen(3000);
 
 startCronJobs();

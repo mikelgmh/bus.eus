@@ -245,8 +245,33 @@ class BilbobusProvider implements TransportProvider {
         // TODO
     }
 
-    async fetchStopTimes(_stopCode: string): Promise<ProviderStopTime[]> {
-        return [];
+    async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        const url = "https://www.bilbao.eus/aytoonline/jsp/opendata/bilbobus/od_horarios.jsp?idioma=c&formato=csv&tipo=espera";
+        try {
+            const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+            if (!res.ok) return [];
+            const csv = await res.text();
+            const rows = csv.split("\n").map((r) => r.trim()).filter(Boolean);
+            if (rows.length < 2) return [];
+            const results: ProviderStopTime[] = [];
+            for (let i = 1; i < rows.length; i++) {
+                const parts = rows[i].split(";");
+                if (parts.length >= 5) {
+                    const lineCode = parts[0].trim();
+                    const description = parts[1].trim();
+                    const stopCodeCsv = parts[2].trim();
+                    const minutes = parseInt(parts[4].trim(), 10);
+                    if (stopCodeCsv === stopCode && !isNaN(minutes)) {
+                        const destiny = description.split(" - ").pop()?.trim() || "";
+                        results.push({ minutes: [minutes, 0], destiny, line: lineCode });
+                    }
+                }
+            }
+            return results;
+        } catch (e) {
+            logger.error(e, "Bilbobus: fetchStopTimes failed");
+            return [];
+        }
     }
 }
 
