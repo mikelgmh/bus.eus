@@ -8,14 +8,8 @@ const favoriteCodes = ref<Set<string>>(new Set());
 const activeFilter = ref<"todas" | "favoritas">("todas");
 const alertLines = ref<Set<string>>(new Set());
 
-const lineColors: Record<string, string> = {
-    A3336: "#059669", A3911: "#16a34a", A3517: "#15803d",
-    A3115: "#65a30d", A3136: "#0d9488", A3515: "#4d7c0f",
-    A3915: "#10b981", A3512: "#34d399", A0651: "#22c55e",
-};
-
-function getLineColor(code: string): string {
-    return lineColors[code] ?? `hsl(${120 + Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 60}, 50%, 40%)`;
+function getLineColor(_code: string): string {
+    return "#059669";
 }
 
 const route = useRoute();
