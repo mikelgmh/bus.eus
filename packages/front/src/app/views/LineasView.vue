@@ -93,16 +93,18 @@ onMounted(async () => {
             <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Líneas ({{ filteredLines.length }})</h3>
         </div>
 
-        <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-4 bg-white p-4 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
-            <div class="shrink-0 flex items-center justify-center size-12 rounded-lg text-white shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
-                <span class="text-sm font-bold leading-none">{{ line.code }}</span>
+        <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
+            <div class="shrink-0 flex items-center justify-center size-10 rounded-lg text-white font-bold text-sm shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
+                {{ line.code }}
             </div>
             <div class="flex flex-col flex-1 min-w-0">
-                <p class="text-slate-900 text-base font-semibold truncate pr-2">{{ line.description }}</p>
-                <p class="text-slate-500 text-sm font-medium truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
+                <p class="text-slate-900 text-sm font-semibold truncate">{{ line.description }}</p>
+                <p class="text-slate-500 text-xs truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
             </div>
-            <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-xl">warning</span>
-            <span class="material-symbols-outlined text-slate-300">chevron_right</span>
+            <div class="shrink-0 flex items-center gap-1">
+                <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-lg">warning</span>
+                <span class="material-symbols-outlined text-slate-300 text-xl">chevron_right</span>
+            </div>
         </div>
 
         <div v-if="lines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
