@@ -151,17 +151,20 @@ class BilbobusProvider implements TransportProvider {
                 arr.push({ stopCode: st.stop_id, order: parseInt(st.stop_sequence || "0"), direction: info.direction });
             }
 
-            let lineStopsInserted = 0;
+            // Batch insert line-stops
+            const allLineStops: Array<{ lineCode: string; stopCode: string; orderIndex: number; direction: string }> = [];
             for (const [key, _stops] of lineStopOrder) {
                 const [lineCode, direction] = key.split(":");
                 _stops.sort((a, b) => a.order - b.order);
                 for (const s of _stops) {
-                    try {
-                        await db.insert(lineStops).values({
-                            lineCode, stopCode: s.stopCode, orderIndex: s.order, direction,
-                        }).onConflictDoNothing();
-                        lineStopsInserted++;
-                    } catch (e) { /* ignore duplicates */ }
+                    allLineStops.push({ lineCode, stopCode: s.stopCode, orderIndex: s.order, direction });
+                }
+            }
+            let lineStopsInserted = 0;
+            if (allLineStops.length) {
+                for (let i = 0; i < allLineStops.length; i += 500) {
+                    await db.insert(lineStops).values(allLineStops.slice(i, i + 500)).onConflictDoNothing();
+                    lineStopsInserted += Math.min(500, allLineStops.length - i);
                 }
             }
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
