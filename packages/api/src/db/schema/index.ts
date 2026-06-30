@@ -12,6 +12,7 @@ import {
 export const operators = pgTable("operators", {
     code: varchar("code", { length: 255 }).primaryKey(),
     name: varchar("name", { length: 255 }).notNull(),
+    company: varchar("company", { length: 20 }).notNull().default("bizkaibus"),
 });
 
 export const lines = pgTable("lines", {
@@ -21,6 +22,7 @@ export const lines = pgTable("lines", {
     fareCode: varchar("fare_code", { length: 20 }),
     typeEu: varchar("type_eu", { length: 50 }),
     typeEs: varchar("type_es", { length: 50 }),
+    company: varchar("company", { length: 20 }).notNull().default("bizkaibus"),
     updatedAt: timestamp("updated_at").defaultNow(),
 });
 
@@ -72,6 +74,7 @@ export const stops = pgTable("stops", {
     municipality: varchar("municipality", { length: 255 }),
     longitude: decimal("longitude", { precision: 10, scale: 7 }),
     latitude: decimal("latitude", { precision: 10, scale: 7 }),
+    company: varchar("company", { length: 20 }).notNull().default("bizkaibus"),
     updatedAt: timestamp("updated_at").defaultNow(),
 });
 
@@ -104,6 +107,7 @@ export const vehiclePositions = pgTable("vehicle_positions", {
     longitude: decimal("longitude", { precision: 10, scale: 7 }).notNull(),
     latitude: decimal("latitude", { precision: 10, scale: 7 }).notNull(),
     stopPointRef: varchar("stop_point_ref", { length: 20 }),
+    company: varchar("company", { length: 20 }).notNull().default("bizkaibus"),
     recordedAt: timestamp("recorded_at").notNull(),
     createdAt: timestamp("created_at").defaultNow(),
 });

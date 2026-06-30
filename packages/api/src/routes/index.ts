@@ -9,12 +9,13 @@ import {
     vehiclePositions,
     schedules,
 } from "../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
 import { logger } from "../lib/logger";
 import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, syncStops } from "../services/sync";
+import { getProvider } from "../providers/registry";
 
 const LINES_DATA_DIR = join(import.meta.dir, "..", "data", "lines");
 const COORDS_PATH = join(import.meta.dir, "..", "data", "stops-coordinates.json");
@@ -67,6 +68,18 @@ try {
 stopsCoordinates = stopsCoordinates.filter(s => stopNames.has(s.code));
 logger.info({ stopNames: stopNames.size, lineFiles: stopLines.size, coordsWithName: stopsCoordinates.length }, "Loaded stop data");
 
+function companyFilter(company: string | undefined) {
+    return company && getProvider(company) ? eq(lines.company, company) : undefined;
+}
+
+function companyFilterStops(company: string | undefined) {
+    return company && getProvider(company) ? eq(stops.company, company) : undefined;
+}
+
+function withCompany<T>(base: T, filter: ReturnType<typeof companyFilter>): T | any[] {
+    return filter ? and(base as any, filter) : base;
+}
+
 export const apiRoutes = new Elysia()
     .get("/api/stops-nearby", async ({ query }) => {
         const lat = parseFloat(query.lat as string);
@@ -87,61 +100,60 @@ export const apiRoutes = new Elysia()
         nearby.sort((a, b) => a.distance - b.distance);
         return nearby.slice(0, 50);
     })
-    .get("/api/lines", async () => {
-        return db
+    .get("/api/lines", async ({ query: { company } }) => {
+        const q = db
             .select({
                 code: lines.code,
                 description: lines.description,
                 operator: operators.name,
                 fareCode: lines.fareCode,
                 type: lines.typeEs,
+                company: lines.company,
             })
             .from(lines)
             .leftJoin(operators, eq(operators.code, lines.operatorCode));
+        const f = companyFilter(company as string | undefined);
+        return f ? q.where(f) : q;
     })
-    .get("/api/lines/:code", async ({ params: { code } }) => {
+    .get("/api/lines/:code", async ({ params: { code }, query: { company } }) => {
+        const f = companyFilter(company as string | undefined);
+        const cond = f ? and(eq(lines.code, code), f) : eq(lines.code, code);
         const [line] = await db
             .select()
             .from(lines)
-            .where(eq(lines.code, code))
+            .where(cond)
             .leftJoin(operators, eq(operators.code, lines.operatorCode))
             .limit(1);
         if (!line) return new Response("Not found", { status: 404 });
         return line;
     })
-    .get("/api/lines/:code/schedules", async ({ params: { code } }) => {
-        return db
-            .select()
-            .from(schedules)
-            .where(eq(schedules.lineCode, code))
-            .orderBy(schedules.periodFrom);
+    .get("/api/lines/:code/schedules", async ({ params: { code }, query: { company } }) => {
+        const f = companyFilter(company as string | undefined);
+        const cond = f ? and(eq(schedules.lineCode, code), f) : eq(schedules.lineCode, code);
+        return db.select().from(schedules).where(cond).orderBy(schedules.periodFrom);
     })
     .get("/api/stops", async ({ query }) => {
-        const qb = db.select().from(stops);
+        const company = query.company as string | undefined;
+        const f = companyFilterStops(company);
 
         if (query.bbox) {
             const [south, west, north, east] = (query.bbox as string).split(",").map(Number);
-            return db
-                .select()
-                .from(stops)
-                .where(
-                    sql`CAST(latitude AS numeric) BETWEEN ${south} AND ${north} 
-                        AND CAST(longitude AS numeric) BETWEEN ${west} AND ${east}`
-                );
+            const bboxCond = sql`CAST(latitude AS numeric) BETWEEN ${south} AND ${north} AND CAST(longitude AS numeric) BETWEEN ${west} AND ${east}`;
+            return db.select().from(stops).where(f ? and(f, bboxCond) : bboxCond);
         }
 
         if (query.search) {
-            return db
-                .select()
-                .from(stops)
-                .where(sql`name ILIKE ${`%${query.search}%`}`)
-                .limit(50);
+            const searchCond = sql`name ILIKE ${`%${query.search}%`}`;
+            return db.select().from(stops).where(f ? and(f, searchCond) : searchCond).limit(50);
         }
 
-        return qb.limit(100);
+        const q = db.select().from(stops).limit(100);
+        return f ? q.where(f) : q;
     })
-    .get("/api/stops/:code", async ({ params: { code } }) => {
-        const [stop] = await db.select().from(stops).where(eq(stops.code, code)).limit(1);
+    .get("/api/stops/:code", async ({ params: { code }, query: { company } }) => {
+        const f = companyFilterStops(company as string | undefined);
+        const cond = f ? and(eq(stops.code, code), f) : eq(stops.code, code);
+        const [stop] = await db.select().from(stops).where(cond).limit(1);
         if (!stop) return new Response("Not found", { status: 404 });
         return stop;
     })
