@@ -475,7 +475,7 @@ onUnmounted(() => {
                     </div>
                     <div class="space-y-3 max-h-60 overflow-y-auto">
                         <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
-                            <p class="text-amber-900">{{ a.descriptionEs }}</p>
+                            <p class="text-amber-900 whitespace-pre-line">{{ a.descriptionEs }}</p>
                         </div>
                     </div>
                     <button @click="showAlertModal = false" class="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white active:scale-95 transition-transform">
@@ -527,7 +527,7 @@ onUnmounted(() => {
                         <span class="material-symbols-outlined text-amber-600 text-[18px] mt-0.5">warning</span>
                         <div>
                             <p class="font-semibold text-amber-800 text-xs uppercase tracking-wide">Aviso</p>
-                            <p class="text-amber-900 mt-0.5">{{ a.descriptionEs }}</p>
+                            <p class="text-amber-900 mt-0.5 whitespace-pre-line">{{ a.descriptionEs }}</p>
                         </div>
                     </div>
                 </div>
