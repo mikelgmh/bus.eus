@@ -191,7 +191,8 @@ export async function fetchServiceAlerts() {
         const affects = (s["Affects"] ?? {}) as Record<string, unknown>;
         const journeys = getArray(affects, "VehicleJourneys", "AffectedVehicleJourney");
         const lines = journeys.map((j: Record<string, unknown>) => {
-            const ref = (j["LineRef"] as string) ?? "";
+            const raw = j["LineRef"];
+            const ref = Array.isArray(raw) ? String(raw[0] ?? "") : String(raw ?? "");
             return ref && /^\d+$/.test(ref) ? "A" + ref.padStart(4, "0") : ref;
         }).filter(Boolean);
         const summaries = s["Summary"] ?? [];
