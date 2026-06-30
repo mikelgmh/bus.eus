@@ -277,7 +277,7 @@ export const apiRoutes = new Elysia()
             };
         }
         // Try Bilbobus route geometries from shapes
-        const bbRoutesPath = join(import.meta.dir, "..", "data", "routes-bilbobus", "all.json");
+        const bbRoutesPath = join(process.cwd(), "src", "data", "routes-bilbobus", "all.json");
         if (existsSync(bbRoutesPath)) {
             const allRoutes = JSON.parse(readFileSync(bbRoutesPath, "utf-8"));
             const line = allRoutes[code];

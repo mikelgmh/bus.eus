@@ -194,7 +194,7 @@ async function syncStopsFromApi(): Promise<Set<string> | null> {
         logger.info("Trying TQW API...");
         const tqwData = await bizkaibus.fetchStopsFromTQW();
         if (tqwData.length) {
-            await db.delete(stops);
+            await db.delete(stops).where(eq(stops.company, "bizkaibus"));
             const codes = await upsertStops(tqwData);
             logger.info({ total: codes.size }, "Synced and replaced stops from TQW API");
             return codes;
@@ -202,7 +202,7 @@ async function syncStopsFromApi(): Promise<Set<string> | null> {
         logger.warn("TQW returned no data, trying BBOA API...");
         const bboaData = await bizkaibus.fetchStops();
         if (bboaData.length) {
-            await db.delete(stops);
+            await db.delete(stops).where(eq(stops.company, "bizkaibus"));
             const codes = await upsertStops(bboaData);
             logger.info({ total: codes.size }, "Synced and replaced stops from BBOA API");
             return codes;
@@ -277,7 +277,7 @@ async function syncStopsFromFiles() {
 export async function syncStops() {
     const codes = await syncStopsFromApi();
     if (!codes) {
-        await db.delete(stops);
+        await db.delete(stops).where(eq(stops.company, "bizkaibus"));
         await syncStopsFromFiles();
     }
 }

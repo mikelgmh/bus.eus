@@ -221,7 +221,7 @@ class BilbobusProvider implements TransportProvider {
                 }
 
                 // Save to file
-                const routesDir = join(import.meta.dir, "..", "..", "data", "routes-bilbobus");
+                const routesDir = join(process.cwd(), "src", "data", "routes-bilbobus");
                 mkdirSync(routesDir, { recursive: true });
                 writeFileSync(join(routesDir, "all.json"), JSON.stringify(routeGeoms));
                 logger.info({ lines: Object.keys(routeGeoms).length }, "Bilbobus: route geometries saved");
