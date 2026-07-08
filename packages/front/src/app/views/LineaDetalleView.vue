@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { inject } from "vue";
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
+import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 
 const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
@@ -587,7 +588,10 @@ onUnmounted(() => {
                                         </div>
                                         <div class="text-right">
                                             <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
-                                            <span v-else class="text-sm font-bold text-primary">{{ t.minutes[0] }}'</span>
+                                            <span v-else class="text-sm font-bold text-primary flex items-baseline gap-0.5">
+                                                <OdometerNumber :value="t.minutes[0]" :duration="600" />
+                                                <span>'</span>
+                                            </span>
                                             <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
                                         </div>
                                     </div>

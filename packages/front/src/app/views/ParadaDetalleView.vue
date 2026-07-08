@@ -4,6 +4,7 @@ import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favo
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
+import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -157,7 +158,11 @@ function fetchTimes() {
                     </div>
                     <div class="flex items-center justify-between pt-2 border-t border-slate-50">
                         <div class="flex flex-col">
-                            <span :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">{{ statusText(t.minutes[0]) }}</span>
+                            <span v-if="t.minutes[0] <= 0" :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">Ahora</span>
+                            <span v-else :class="['text-xl font-black tracking-tight flex items-baseline gap-0.5', statusClass(t.minutes[0])]">
+                                <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-xl font-black tracking-tight" />
+                                <span class="text-base font-bold">min</span>
+                            </span>
                             <span :class="['text-[10px] font-bold uppercase', t.minutes[0] <= 0 ? 'text-green-600/70' : 'text-primary/70']">{{ statusLabel(t.minutes[0]) }}</span>
                         </div>
                         <div class="text-right">

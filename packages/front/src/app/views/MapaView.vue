@@ -3,6 +3,7 @@ import { api, type VehiclePos, type Line } from "../api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
+import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -258,7 +259,10 @@ onUnmounted(() => {
                                 <div class="flex-shrink-0 ml-3 text-right min-w-[48px]">
                                     <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
                                     <div v-else-if="entry.times?.length" class="text-white">
-                                        <div class="text-2xl font-black leading-none">{{ entry.times[0].minutes[0] }}<span class="text-sm font-bold">'</span></div>
+                                        <div class="text-2xl font-black leading-none flex items-baseline gap-0.5">
+                                            <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                            <span class="text-sm font-bold">'</span>
+                                        </div>
                                         <div class="text-[10px] text-white/70 font-semibold mt-0.5">{{ entry.times[0].destiny }}</div>
                                     </div>
                                     <div v-else class="text-white/50 text-xs">--</div>
