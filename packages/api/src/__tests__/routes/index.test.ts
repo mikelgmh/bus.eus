@@ -9,8 +9,6 @@ describe("API routes", () => {
         app = new Elysia().use(apiRoutes);
     });
 
-
-
     it("GET /api/stops-nearby returns array (empty)", async () => {
         const res = await app.handle(new Request("http://test/api/stops-nearby?lat=43.26&lon=-2.93&radius=1"));
         expect(res.status).toBe(200);
@@ -23,6 +21,67 @@ describe("API routes", () => {
         expect(res.status).toBe(200);
         const data = await res.json();
         expect(data).toEqual([]);
+    });
+
+    it("GET /api/lines-nearby returns array with entries for valid coords", async () => {
+        const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=1"));
+        expect(res.status).toBe(200);
+        const data = await res.json() as any[];
+        expect(Array.isArray(data)).toBe(true);
+        if (data.length > 0) {
+            const line = data[0];
+            expect(line).toHaveProperty("line");
+            expect(line).toHaveProperty("lineName");
+            expect(line).toHaveProperty("entries");
+            expect(Array.isArray(line.entries)).toBe(true);
+            if (line.entries.length > 0) {
+                const entry = line.entries[0];
+                expect(entry).toHaveProperty("direction");
+                expect(entry).toHaveProperty("destination");
+                expect(entry).toHaveProperty("stop");
+                expect(entry.stop).toHaveProperty("code");
+                expect(entry.stop).toHaveProperty("name");
+                expect(entry.stop).toHaveProperty("distance");
+                expect(entry.stop).toHaveProperty("latitude");
+                expect(entry.stop).toHaveProperty("longitude");
+            }
+        }
+    });
+
+    it("GET /api/lines-nearby returns [] for invalid coords", async () => {
+        const res = await app.handle(new Request("http://test/api/lines-nearby?lat=abc&lon=def"));
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data).toEqual([]);
+    });
+
+    it("GET /api/lines-nearby returns [] for remote coords with tiny radius", async () => {
+        const res = await app.handle(new Request("http://test/api/lines-nearby?lat=0&lon=0&radius=0.01"));
+        expect(res.status).toBe(200);
+        const data = await res.json();
+        expect(data).toEqual([]);
+    });
+
+    it("GET /api/lines-nearby returns lines sorted by closest stop distance", async () => {
+        const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=0.5"));
+        expect(res.status).toBe(200);
+        const data = await res.json() as any[];
+        expect(Array.isArray(data)).toBe(true);
+        for (let i = 1; i < data.length; i++) {
+            const prevMin = Math.min(...data[i - 1].entries.map((e: any) => e.stop.distance));
+            const currMin = Math.min(...data[i].entries.map((e: any) => e.stop.distance));
+            expect(prevMin).toBeLessThanOrEqual(currMin);
+        }
+    });
+
+    it("GET /api/lines-nearby entries have IDA or VUELTA direction", async () => {
+        const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=0.5"));
+        const data = await res.json() as any[];
+        for (const line of data) {
+            for (const entry of line.entries) {
+                expect(["IDA", "VUELTA"]).toContain(entry.direction);
+            }
+        }
     });
 
     it("GET /api/stops/:code returns 404 for unknown stop", async () => {
