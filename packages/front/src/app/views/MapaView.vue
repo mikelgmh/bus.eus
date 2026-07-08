@@ -2,6 +2,7 @@
 import { api, type VehiclePos, type Line } from "../api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useWebSocket } from "../../composables/useWebSocket";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -9,6 +10,7 @@ type NearbyLineEntry = { direction: string; destination: string; stop: { code: s
 const nearbyLines = ref<Array<{ line: string; lineName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
+const cleanupFns: Array<() => void> = [];
 
 let map: L.Map | null = null;
 let userMarker: L.Marker | null = null;
@@ -93,32 +95,24 @@ function initMap(center: [number, number]) {
             stopMarkers.push(m);
         }
 
-        // Fetch times for each entry's stop (deduplicated by stop code)
+        // Subscribe to times via WebSocket for each unique stop
+        const { fetchTimesWithFallback } = useWebSocket();
         const timesFetched = new Set<string>();
         for (const nl of nearbyLines.value) {
             for (const entry of nl.entries) {
                 if (timesFetched.has(entry.stop.code)) continue;
                 timesFetched.add(entry.stop.code);
-                fetch(`/api/stops-times/${entry.stop.code}`).then(r => r.json()).then((data) => {
-                    const times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+                const unsub = fetchTimesWithFallback(entry.stop.code, (data: any) => {
                     for (const nl2 of nearbyLines.value) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === entry.stop.code) {
-                                e.times = times;
-                                e.timesLoading = false;
-                            }
-                        }
-                    }
-                }).catch(() => {
-                    for (const nl2 of nearbyLines.value) {
-                        for (const e of nl2.entries) {
-                            if (e.stop.code === entry.stop.code) {
-                                e.times = [];
+                                e.times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
                                 e.timesLoading = false;
                             }
                         }
                     }
                 });
+                cleanupFns.push(unsub);
             }
         }
     });
@@ -211,6 +205,9 @@ function requestLocation() {
 }
 
 onMounted(requestLocation);
+onUnmounted(() => {
+    for (const fn of cleanupFns) fn();
+});
 </script>
 
 <template>

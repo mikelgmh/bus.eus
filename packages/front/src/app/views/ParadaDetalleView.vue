@@ -3,6 +3,7 @@ import { api } from "../api";
 import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { useWebSocket } from "../../composables/useWebSocket";
 
 const route = useRoute();
 const router = useRouter();
@@ -10,6 +11,7 @@ const code = route.params.code as string;
 const stopName = ref("Parada " + code);
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
 const timesLoading = ref(false);
+let unsubTimes: (() => void) | null = null;
 const isFav = ref(false);
 const favLines = ref<string[]>([]);
 const stopCoords = ref<{ lat: number; lon: number } | null>(null);
@@ -56,7 +58,10 @@ onMounted(async () => {
     fetchTimes();
 });
 
-onUnmounted(() => { if (stopMap) { stopMap.remove(); stopMap = null; } });
+onUnmounted(() => {
+    if (stopMap) { stopMap.remove(); stopMap = null; }
+    if (unsubTimes) unsubTimes();
+});
 
 const lineColors: Record<string, string> = {
     A3336: "#059669", A3911: "#16a34a", A3517: "#15803d",
@@ -92,18 +97,14 @@ function formatTime(minutes: number): string {
     return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 }
 
-async function fetchTimes() {
+function fetchTimes() {
     timesLoading.value = true;
-    const data = await fetch(`/api/stops-times/${code}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
-    if (data) stopTimes.value = data;
-    timesLoading.value = false;
+    const { fetchTimesWithFallback } = useWebSocket();
+    unsubTimes = fetchTimesWithFallback(code, (data: any) => {
+        stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+        timesLoading.value = false;
+    });
 }
-
-onMounted(async () => {
-    const stop = await api<{ name: string }>(`/api/stops/${code}`);
-    if (stop) stopName.value = stop.name;
-    fetchTimes();
-});
 </script>
 
 <template>

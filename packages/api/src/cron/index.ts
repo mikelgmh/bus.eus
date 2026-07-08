@@ -1,14 +1,31 @@
 import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates } from "../services/sync";
 import { syncAllRoutes } from "../services/wfs-routes";
+import { getCachedStopTimes } from "../routes/times";
+import { getTopicsWithSubscribers } from "../routes/ws";
 import { logger } from "../lib/logger";
 
 const VEHICLE_INTERVAL = 30_000;
 const FULL_SYNC_INTERVAL = 3_600_000;
 const ALERTS_INTERVAL = 120_000;
+const STOP_TIMES_INTERVAL = 30_000;
 
 let fullSyncTimer: ReturnType<typeof setInterval> | null = null;
 let vehicleTimer: ReturnType<typeof setInterval> | null = null;
 let alertsTimer: ReturnType<typeof setInterval> | null = null;
+let stopTimesTimer: ReturnType<typeof setInterval> | null = null;
+
+async function refreshPopularStops() {
+    const topics = getTopicsWithSubscribers();
+    for (const topic of topics) {
+        if (!topic.startsWith("stop-times:")) continue;
+        const code = topic.replace("stop-times:", "");
+        try {
+            await getCachedStopTimes(code);
+        } catch (e) {
+            logger.error(e, "Failed to refresh stop times for %s", code);
+        }
+    }
+}
 
 export function startCronJobs() {
     logger.info("Starting scheduled jobs");
@@ -32,10 +49,13 @@ export function startCronJobs() {
             syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
         ]);
     }, ALERTS_INTERVAL);
+
+    stopTimesTimer = setInterval(refreshPopularStops, STOP_TIMES_INTERVAL);
 }
 
 export function stopCronJobs() {
     if (fullSyncTimer) clearInterval(fullSyncTimer);
     if (vehicleTimer) clearInterval(vehicleTimer);
     if (alertsTimer) clearInterval(alertsTimer);
+    if (stopTimesTimer) clearInterval(stopTimesTimer);
 }

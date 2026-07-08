@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { inject } from "vue";
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
+import { useWebSocket } from "../../composables/useWebSocket";
 
 const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
@@ -106,20 +107,23 @@ function checkNameOverflow() {
 const expandedStopCode = ref<string | null>(null);
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
 const timesLoading = ref(false);
-let timesAbort: AbortController | null = null;
+let unsubTimes: (() => void) | null = null;
 
-async function fetchStopTimes(stopCode: string) {
+function fetchStopTimes(stopCode: string) {
     timesLoading.value = true;
     stopTimes.value = [];
-    const data = await fetch(`/api/stops-times/${stopCode}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
-    if (data) stopTimes.value = data;
-    timesLoading.value = false;
+    const { fetchTimesWithFallback } = useWebSocket();
+    unsubTimes = fetchTimesWithFallback(stopCode, (data: any) => {
+        stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+        timesLoading.value = false;
+    });
 }
 
 function toggleStopTimes(code: string) {
     if (expandedStopCode.value === code) {
         expandedStopCode.value = null;
         stopTimes.value = [];
+        if (unsubTimes) { unsubTimes(); unsubTimes = null; }
         return;
     }
     expandedStopCode.value = code;
@@ -452,6 +456,7 @@ onUnmounted(() => {
         map = null;
     }
     if (refreshInterval) clearInterval(refreshInterval);
+    if (unsubTimes) unsubTimes();
 });
 </script>
 
