@@ -192,9 +192,6 @@ function focusStop(lat: number, lon: number, name: string) {
         .setLatLng(latlng)
         .setContent(name)
         .addTo(map);
-    setTimeout(() => {
-        if (focusTooltip) { map.removeLayer(focusTooltip); focusTooltip = null; }
-    }, 3000);
 }
 
 function requestLocation() {
