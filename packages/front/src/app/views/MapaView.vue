@@ -152,12 +152,15 @@ function initMap(center: [number, number]) {
 
 const router = useRouter();
 let carouselThrottle: ReturnType<typeof setTimeout> | null = null;
+let lastCarouselIdx = -1;
 
 function onCarouselScroll(e: Event, nl: { entries: NearbyLineEntry[] }) {
     if (carouselThrottle) return;
-    carouselThrottle = setTimeout(() => { carouselThrottle = null; }, 200);
+    carouselThrottle = setTimeout(() => { carouselThrottle = null; }, 400);
     const el = e.currentTarget as HTMLElement;
     const idx = Math.round(el.scrollLeft / el.clientWidth);
+    if (idx === lastCarouselIdx) return;
+    lastCarouselIdx = idx;
     const entry = nl.entries[idx];
     if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
 }
