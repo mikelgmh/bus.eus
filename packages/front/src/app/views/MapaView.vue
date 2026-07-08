@@ -168,14 +168,25 @@ function onCarouselScroll(e: Event, nl: { entries: NearbyLineEntry[] }) {
 function focusStop(lat: number, lon: number, name: string) {
     if (!map) return;
     const latlng = L.latLng(lat, lon);
-    map.setView(latlng, Math.max(map.getZoom(), 15), { animate: false });
     const vh = window.innerHeight;
     const headerH = 56;
     const sheetH = vh * 0.55;
     const visibleCenterY = headerH + (vh - headerH - sheetH) / 2;
-    const point = map.latLngToContainerPoint(latlng);
-    const offset = point.y - (visibleCenterY - headerH);
-    if (Math.abs(offset) > 2) map.panBy([0, offset], { animate: true, duration: 0.35 });
+
+    function adjustForSheet() {
+        const pt = map!.latLngToContainerPoint(latlng);
+        const offset = pt.y - (visibleCenterY - headerH);
+        if (Math.abs(offset) > 2) map!.panBy([0, offset], { animate: true, duration: 0.3 });
+    }
+
+    const zoomChanged = map.getZoom() < 15;
+    if (zoomChanged) {
+        map.once("moveend", adjustForSheet);
+        map.panTo(latlng, { animate: true, duration: 0.35 });
+    } else {
+        adjustForSheet();
+    }
+
     if (focusTooltip) map.removeLayer(focusTooltip);
     focusTooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -10), className: "stop-focus-tooltip" })
         .setLatLng(latlng)
