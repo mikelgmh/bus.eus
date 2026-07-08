@@ -5,17 +5,16 @@ import "leaflet/dist/leaflet.css";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
-const nearbyStops = ref<Array<{ code: string; name: string; distance: number; latitude: number; longitude: number; lines: string[] }>>([]);
+type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
+const nearbyLines = ref<Array<{ line: string; lineName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
-const expandedStopCode = ref<string | null>(null);
-const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
-const timesLoading = ref(false);
 
 let map: L.Map | null = null;
 let userMarker: L.Marker | null = null;
 let stopMarkers: L.Marker[] = [];
 let vehicleMarkers: L.Marker[] = [];
+let focusTooltip: L.Tooltip | null = null;
 
 const lineColors: Record<string, string> = {
     A3336: "#059669", A3911: "#16a34a", A3517: "#15803d",
@@ -68,17 +67,59 @@ function initMap(center: [number, number]) {
         className: "", iconSize: [22, 22], iconAnchor: [11, 11],
     });
 
-    // Nearby stops from API
-    api<Array<{ code: string; name: string; lines: string[]; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${center[0]}&lon=${center[1]}&radius=5`).then((stops) => {
-        if (!stops) return;
-        const filtered = stops.slice(0, 20);
-        nearbyStops.value = filtered;
+    // Nearby lines from API
+    api<Array<{ line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>>(`/api/lines-nearby?lat=${center[0]}&lon=${center[1]}&radius=5`).then((data) => {
+        if (!data) return;
+        nearbyLines.value = data.map((l) => ({
+            ...l,
+            entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
+        }));
 
-        for (const s of filtered) {
+        const stopMap = new Map<string, { name: string; latitude: number; longitude: number }>();
+        for (const l of data) {
+            for (const e of l.entries) {
+                if (!stopMap.has(e.stop.code)) {
+                    stopMap.set(e.stop.code, { name: e.stop.name, latitude: e.stop.latitude, longitude: e.stop.longitude });
+                }
+            }
+        }
+        for (const [code, s] of stopMap) {
             const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
             m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => scrollToStop(s.code));
+            m.on("click", () => {
+                const nl = nearbyLines.value.find((l) => l.entries.some((e) => e.stop.code === code));
+                if (nl) router.push("/lineas/" + nl.line);
+            });
             stopMarkers.push(m);
+        }
+
+        // Fetch times for each entry's stop (deduplicated by stop code)
+        const timesFetched = new Set<string>();
+        for (const nl of nearbyLines.value) {
+            for (const entry of nl.entries) {
+                if (timesFetched.has(entry.stop.code)) continue;
+                timesFetched.add(entry.stop.code);
+                fetch(`/api/stops-times/${entry.stop.code}`).then(r => r.json()).then((data) => {
+                    const times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+                    for (const nl2 of nearbyLines.value) {
+                        for (const e of nl2.entries) {
+                            if (e.stop.code === entry.stop.code) {
+                                e.times = times;
+                                e.timesLoading = false;
+                            }
+                        }
+                    }
+                }).catch(() => {
+                    for (const nl2 of nearbyLines.value) {
+                        for (const e of nl2.entries) {
+                            if (e.stop.code === entry.stop.code) {
+                                e.times = [];
+                                e.timesLoading = false;
+                            }
+                        }
+                    }
+                });
+            }
         }
     });
 
@@ -110,37 +151,36 @@ function initMap(center: [number, number]) {
 }
 
 const router = useRouter();
+let carouselThrottle: ReturnType<typeof setTimeout> | null = null;
 
-function goToStop(code: string) {
-    router.push("/paradas/" + code);
+function onCarouselScroll(e: Event, nl: { entries: NearbyLineEntry[] }) {
+    if (carouselThrottle) return;
+    carouselThrottle = setTimeout(() => { carouselThrottle = null; }, 200);
+    const el = e.currentTarget as HTMLElement;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    const entry = nl.entries[idx];
+    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
 }
 
-async function fetchStopTimes(stopCode: string) {
-    timesLoading.value = true;
-    stopTimes.value = [];
-    const data = await fetch(`/api/stops-times/${stopCode}`).then(r => r.json()).catch(() => null) as Array<{ minutes: number[]; destiny: string; line: string }> | null;
-    if (data) stopTimes.value = data;
-    timesLoading.value = false;
-}
-
-function scrollToStop(code: string) {
-    const el = document.querySelector(`[data-stop-code="${code}"]`);
-    if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-    if (expandedStopCode.value !== code) {
-        toggleStopTimes(code);
-    }
-}
-
-function toggleStopTimes(code: string) {
-    if (expandedStopCode.value === code) {
-        expandedStopCode.value = null;
-        stopTimes.value = [];
-        return;
-    }
-    expandedStopCode.value = code;
-    fetchStopTimes(code);
+function focusStop(lat: number, lon: number, name: string) {
+    if (!map) return;
+    const latlng = L.latLng(lat, lon);
+    map.setView(latlng, Math.max(map.getZoom(), 15), { animate: false });
+    const vh = window.innerHeight;
+    const headerH = 56;
+    const sheetH = vh * 0.55;
+    const visibleCenterY = headerH + (vh - headerH - sheetH) / 2;
+    const point = map.latLngToContainerPoint(latlng);
+    const offset = point.y - (visibleCenterY - headerH);
+    if (Math.abs(offset) > 2) map.panBy([0, offset], { animate: true, duration: 0.35 });
+    if (focusTooltip) map.removeLayer(focusTooltip);
+    focusTooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -10), className: "stop-focus-tooltip" })
+        .setLatLng(latlng)
+        .setContent(name)
+        .addTo(map);
+    setTimeout(() => {
+        if (focusTooltip) { map.removeLayer(focusTooltip); focusTooltip = null; }
+    }, 3000);
 }
 
 function requestLocation() {
@@ -189,61 +229,43 @@ onMounted(requestLocation);
             </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
+            <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="px-5 pt-2 pb-3 flex justify-between items-center">
-                <h2 class="text-xl font-bold text-gray-900">Paradas cercanas ({{ nearbyStops.length }})</h2>
+                <h2 class="text-xl font-bold text-gray-900">Líneas cercanas ({{ nearbyLines.length }})</h2>
             </div>
 
             <div class="flex flex-col gap-3 px-4">
-                <div v-for="s in nearbyStops" :key="s.code">
-                    <div :data-stop-code="s.code" @click="toggleStopTimes(s.code)" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 active:bg-gray-50 transition-colors cursor-pointer">
-                        <div class="flex items-center justify-between mb-2">
-                            <div class="flex items-center gap-3 overflow-hidden">
-                                <div class="flex-shrink-0 size-10 rounded-full bg-primary/10 flex items-center justify-center">
-                                    <span class="material-symbols-outlined text-primary text-[20px]">location_on</span>
+                <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                    <div @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex snap-x snap-mandatory overflow-x-auto no-scrollbar">
+                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
+                            <div class="px-4 py-3 flex items-center justify-between">
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-white font-black text-lg leading-tight">{{ nl.line }}</div>
+                                    <div class="flex items-center gap-1 mt-1 text-white/80 text-sm">
+                                        <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                                        <span class="truncate">{{ entry.destination }}</span>
+                                    </div>
+                                    <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
                                 </div>
-                                <div class="flex flex-col min-w-0">
-                                    <h3 class="font-bold text-gray-900 truncate text-base">{{ s.name }}</h3>
-                                    <p class="text-sm text-gray-500 truncate mt-0.5 flex items-center gap-1">
-                                        <span class="material-symbols-outlined text-[12px]">straighten</span>
-                                        {{ s.distance < 1 ? Math.round(s.distance * 1000) + 'm' : s.distance.toFixed(1) + 'km' }}
-                                    </p>
+                                <div class="flex-shrink-0 ml-3 text-right min-w-[48px]">
+                                    <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
+                                    <div v-else-if="entry.times?.length" class="text-white">
+                                        <div class="text-2xl font-black leading-none">{{ entry.times[0].minutes[0] }}<span class="text-sm font-bold">'</span></div>
+                                        <div class="text-[10px] text-white/70 font-semibold mt-0.5">{{ entry.times[0].destiny }}</div>
+                                    </div>
+                                    <div v-else class="text-white/50 text-xs">--</div>
                                 </div>
                             </div>
-                            <span class="material-symbols-outlined text-gray-300">{{ expandedStopCode === s.code ? 'expand_less' : 'chevron_right' }}</span>
-                        </div>
-                        <div v-if="s.lines?.length" class="flex gap-1.5 flex-wrap">
-                            <span v-for="line in s.lines.slice(0, 5)" :key="line" class="text-xs font-bold px-2 py-0.5 rounded bg-primary/10 text-primary">{{ line }}</span>
-                            <span v-if="s.lines.length > 5" class="text-xs text-gray-400">+{{ s.lines.length - 5 }}</span>
-                        </div>
-                    </div>
-                    <div v-if="expandedStopCode === s.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
-                        <div class="mx-1 mt-1 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                            <div v-if="timesLoading" class="text-sm text-slate-500 text-center py-2">Cargando tiempos...</div>
-                            <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
-                            <div v-else>
-                                <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
-                                        <span class="text-sm text-slate-600">{{ t.destiny }}</span>
-                                    </div>
-                                    <div class="text-right">
-                                        <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
-                                        <span v-else class="text-sm font-bold text-primary">{{ t.minutes[0] }}'</span>
-                                        <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
-                                    </div>
-                                </div>
-                                <div class="mt-2 text-center">
-                                    <span @click.stop="goToStop(s.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
-                                </div>
+                            <div v-if="nl.entries.length > 1" class="flex justify-center gap-1.5 pb-2">
+                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === ei ? 'bg-white' : 'bg-white/40'"></span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div v-if="nearbyStops.length === 0" class="flex flex-col items-center py-16 text-gray-400">
+                <div v-if="nearbyLines.length === 0" class="flex flex-col items-center py-16 text-gray-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
-                    <p class="text-base font-medium text-gray-500">{{ locationError || "Buscando paradas cercanas..." }}</p>
+                    <p class="text-base font-medium text-gray-500">{{ locationError || "Buscando líneas cercanas..." }}</p>
                 </div>
             </div>
 
@@ -269,7 +291,7 @@ onMounted(requestLocation);
                     </div>
                 </router-link>
 
-                <div v-if="vehicles.length === 0 && nearbyStops.length > 0" class="flex flex-col items-center py-8 text-gray-400">
+                <div v-if="vehicles.length === 0 && nearbyLines.length > 0" class="flex flex-col items-center py-8 text-gray-400">
                     <span class="material-symbols-outlined text-4xl mb-3">directions_bus_off</span>
                     <p class="text-base font-medium text-gray-500">No hay vehículos cerca</p>
                 </div>
@@ -284,4 +306,5 @@ onMounted(requestLocation);
 #home-map { width: 100%; height: 100%; }
 :deep(.stop-tooltip) { font-size: 11px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
+:deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 </style>

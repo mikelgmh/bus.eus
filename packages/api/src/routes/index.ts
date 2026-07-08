@@ -45,13 +45,19 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 
 const stopNames = new Map<string, string>();
 const stopLines = new Map<string, string[]>();
+const lineNames = new Map<string, string>();
+const lineStopDirs = new Map<string, Map<string, string[]>>();
 try {
     const files = readdirSync(LINES_DATA_DIR).filter((f) => f.endsWith(".json"));
     for (const file of files) {
         const data = JSON.parse(readFileSync(join(LINES_DATA_DIR, file), "utf-8"));
         const lineCode = data.code;
         if (!lineCode) continue;
+        lineNames.set(lineCode, data.name || lineCode);
+        const lineDirMap = new Map<string, string[]>();
+        lineStopDirs.set(lineCode, lineDirMap);
         for (const key of ["paradasIda", "paradasVuelta"]) {
+            const direction = key === "paradasIda" ? "IDA" : "VUELTA";
             for (const s of data[key] || []) {
                 if (s.code) {
                     const stripped = String(parseInt(s.code, 10));
@@ -59,6 +65,9 @@ try {
                     if (!stopLines.has(stripped)) stopLines.set(stripped, []);
                     const arr = stopLines.get(stripped)!;
                     if (!arr.includes(lineCode)) arr.push(lineCode);
+                    if (!lineDirMap.has(stripped)) lineDirMap.set(stripped, []);
+                    const dirs = lineDirMap.get(stripped)!;
+                    if (!dirs.includes(direction)) dirs.push(direction);
                 }
             }
         }
@@ -100,6 +109,52 @@ export const apiRoutes = new Elysia()
         }
         nearby.sort((a, b) => a.distance - b.distance);
         return nearby.slice(0, 50);
+    })
+    .get("/api/lines-nearby", async ({ query }) => {
+        const lat = parseFloat(query.lat as string);
+        const lon = parseFloat(query.lon as string);
+        const radius = parseFloat(query.radius as string) || 2;
+        if (isNaN(lat) || isNaN(lon)) return [];
+        const seen = new Set<string>();
+        const entryMap = new Map<string, { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }>();
+        const linesSeen = new Set<string>();
+        for (const s of stopsCoordinates) {
+            if (seen.has(s.code)) continue;
+            seen.add(s.code);
+            const slat = parseFloat(s.coordinates.latitude);
+            const slon = parseFloat(s.coordinates.longitude);
+            if (isNaN(slat) || isNaN(slon)) continue;
+            const d = haversineKm(lat, lon, slat, slon);
+            if (d > radius) continue;
+            const lines = stopLines.get(s.code) || [];
+            for (const lineCode of lines) {
+                linesSeen.add(lineCode);
+                const dirs = lineStopDirs.get(lineCode)?.get(s.code) || ["IDA"];
+                const lineName = lineNames.get(lineCode) || lineCode;
+                const parts = lineName.split(" - ");
+                for (const direction of dirs) {
+                    const key = `${lineCode}:${direction}`;
+                    const existing = entryMap.get(key);
+                    if (!existing || d < existing.stop.distance) {
+                        const destination = direction === "IDA"
+                            ? parts[parts.length - 1] || ""
+                            : parts[0] || "";
+                        entryMap.set(key, { direction, destination, stop: { code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, distance: d, latitude: slat, longitude: slon } });
+                    }
+                }
+            }
+        }
+        const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>();
+        for (const [key, entry] of entryMap) {
+            const [lineCode] = key.split(":");
+            if (!grouped.has(lineCode)) {
+                grouped.set(lineCode, { line: lineCode, lineName: lineNames.get(lineCode) || lineCode, entries: [] });
+            }
+            grouped.get(lineCode)!.entries.push(entry);
+        }
+        const result = Array.from(grouped.values());
+        result.sort((a, b) => Math.min(...a.entries.map((e) => e.stop.distance)) - Math.min(...b.entries.map((e) => e.stop.distance)));
+        return result.slice(0, 30);
     })
     .get("/api/lines", async ({ query: { company } }) => {
         const q = db

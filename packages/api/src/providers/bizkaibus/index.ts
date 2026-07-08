@@ -27,6 +27,7 @@ class BizkaibusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        stopCode = stopCode.padStart(4, "0");
         const url = `https://apli.bizkaia.net/APPS/DANOK/TQWS/TQ.ASMX/GetPasoParadaMobile_JSON?callback=jsonp&strLinea=*&strParada=${stopCode}`;
         try {
             const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
