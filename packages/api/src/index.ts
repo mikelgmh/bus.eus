@@ -49,9 +49,6 @@ const app = new Elysia()
                         logger.error(e as Error, "WS fetch stop times error for %s", code);
                         ws.send({ type: "error", message: e.message });
                     });
-                    } catch (e) {
-                        logger.error(e as Error, "WS subscribe handler error");
-                    }
                 }
                 return;
             }
