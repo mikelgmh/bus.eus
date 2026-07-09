@@ -27,13 +27,13 @@ const parser = new XMLParser({
          "PtSituationElement", "Summary", "Description", "AffectedVehicleJourney"].includes(name),
 });
 
-// Mapping from GTFS stop name → kbus numeric node ID
-let stopNameToNode: Map<string, string> | null = null;
+// Mapping from stop name → all kbus numeric node IDs (a stop can have different IDs per direction)
+let stopNameToNodes: Map<string, Set<string>> | null = null;
 let mappingPromise: Promise<void> | null = null;
 
 // Exported for testing — resets the cached stop mapping
 export function __resetStopMappingForTest() {
-    stopNameToNode = null;
+    stopNameToNodes = null;
     mappingPromise = null;
 }
 
@@ -42,8 +42,8 @@ function normalizeStopName(name: string): string {
 }
 
 async function loadMapping(): Promise<void> {
-    if (stopNameToNode) return;
-    stopNameToNode = new Map();
+    if (stopNameToNodes) return;
+    stopNameToNodes = new Map();
 
     try {
         const res = await fetch(KBUS_PAGE_DATA, { signal: AbortSignal.timeout(15000) });
@@ -55,26 +55,29 @@ async function loadMapping(): Promise<void> {
             for (const ruta of (e.node?.rutas ?? [])) {
                 for (const p of (ruta.paradas ?? [])) {
                     const name = normalizeStopName(p.nombre as string);
-                    stopNameToNode.set(name, p.label as string);
+                    const label = p.label as string;
+                    if (!stopNameToNodes.has(name)) stopNameToNodes.set(name, new Set());
+                    stopNameToNodes.get(name)!.add(label);
                     const simple = name.replace(/\([^)]*\)/g, "").trim();
-                    if (simple !== name && !stopNameToNode.has(simple)) {
-                        stopNameToNode.set(simple, p.label as string);
+                    if (simple !== name) {
+                        if (!stopNameToNodes.has(simple)) stopNameToNodes.set(simple, new Set());
+                        stopNameToNodes.get(simple)!.add(label);
                     }
                 }
             }
         }
-        logger.info({ stops: stopNameToNode.size }, "kbus: loaded stop mapping");
+        logger.info({ stops: stopNameToNodes.size }, "kbus: loaded stop mapping");
     } catch (e) {
         logger.error(e as Error, "kbus: failed to load stop mapping");
     }
 }
 
-async function ensureStopMapping(): Promise<Map<string, string>> {
-    if (stopNameToNode) return stopNameToNode;
-    if (mappingPromise) { await mappingPromise; return stopNameToNode ?? new Map(); }
+async function ensureStopMapping(): Promise<Map<string, Set<string>>> {
+    if (stopNameToNodes) return stopNameToNodes;
+    if (mappingPromise) { await mappingPromise; return stopNameToNodes ?? new Map(); }
     mappingPromise = loadMapping();
     await mappingPromise;
-    return stopNameToNode ?? new Map();
+    return stopNameToNodes ?? new Map();
 }
 
 async function fetchXml(url: string): Promise<string | null> {
@@ -197,16 +200,24 @@ class KbusProvider implements TransportProvider {
 
     async syncStops(): Promise<void> {
         try {
-            // Load the kbus website mapping (stop name → numeric node ID)
-            const nameToNode = await ensureStopMapping();
-            if (nameToNode.size === 0) {
+            // Load the kbus website mapping (stop name → set of numeric node IDs)
+            const nameToNodes = await ensureStopMapping();
+            if (nameToNodes.size === 0) {
                 logger.warn("kbus: no stop mapping available, cannot sync stops");
                 return;
             }
-            // Also build reverse mapping: node ID → stop name
+            // Flatten to a single node ID per name (pick first one)
+            const nameToFirstNode = new Map<string, string>();
+            for (const [name, nodes] of nameToNodes) {
+                const first = [...nodes][0];
+                if (first) nameToFirstNode.set(name, first);
+            }
+            // Build reverse mapping: node ID → stop name
             const nodeToName = new Map<string, string>();
-            for (const [name, nodeId] of nameToNode) {
-                if (!nodeToName.has(nodeId)) nodeToName.set(nodeId, name);
+            for (const [name, nodes] of nameToNodes) {
+                for (const nodeId of nodes) {
+                    if (!nodeToName.has(nodeId)) nodeToName.set(nodeId, name);
+                }
             }
 
             const dir = await downloadAndParseGtfs();
@@ -214,14 +225,13 @@ class KbusProvider implements TransportProvider {
 
             // Build mapping from GTFS stop_id (text name) → node ID
             const gtfsToNode = new Map<string, string>();
-            const nameToNodeDirect = new Map(nameToNode);
             let fallbackId = 9000;
             for (const s of stopsData) {
                 let name = normalizeStopName(s.stop_name || "");
-                let nodeId = nameToNodeDirect.get(name);
+                let nodeId = nameToFirstNode.get(name);
                 if (!nodeId) {
                     const simple = name.replace(/\([^)]*\)/g, "").trim();
-                    nodeId = nameToNodeDirect.get(simple);
+                    nodeId = nameToFirstNode.get(simple);
                 }
                 // Fallback: assign a numeric ID for unmapped stops
                 if (!nodeId) {
@@ -311,49 +321,66 @@ class KbusProvider implements TransportProvider {
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
         const mapping = await ensureStopMapping();
-        // Try to find the numeric node ID for this stop
+        // Collect all node IDs to try for this stop
+        const nodesToTry = new Set<string>();
+
+        // 1. Try the stopCode directly (it might be a node ID)
+        if (/^\d+$/.test(stopCode)) nodesToTry.add(stopCode);
+
+        // 2. Look up the stop code in the mapping by name
         const name = stopCode.trim().toLowerCase();
-        let nodeId = mapping.get(name);
-        // Also try to find by matching the stop name from DB
-        if (!nodeId) {
+        const namedNodes = mapping.get(name);
+        if (namedNodes) for (const n of namedNodes) nodesToTry.add(n);
+
+        // 3. Try to find by matching the stop name from DB
+        if (!namedNodes) {
             try {
                 const [stop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, stopCode)).limit(1);
                 if (stop?.name) {
                     const stopName = stop.name.trim().toLowerCase();
-                    nodeId = mapping.get(stopName);
+                    const dbNodes = mapping.get(stopName);
+                    if (dbNodes) for (const n of dbNodes) nodesToTry.add(n);
                 }
             } catch {}
         }
 
-        if (!nodeId) return [];
+        if (nodesToTry.size === 0) return [];
 
-        try {
-            const url = STOP_TIMES_API + nodeId;
-            const res = await fetch(url, {
-                headers: { accept: "application/json" },
-                signal: AbortSignal.timeout(10000),
-            });
-            if (!res.ok) return [];
-            const data = await res.json() as Array<{ linea: string; vh_first: { direccion: string; tiempo: number }; vh_second?: { direccion: string; tiempo: number } }>;
-            if (!Array.isArray(data) || data.length === 0) return [];
+        // Try each node ID and merge results (dedup by line)
+        const results: ProviderStopTime[] = [];
+        const seenLines = new Set<string>();
 
-            const results: ProviderStopTime[] = [];
-            for (const item of data) {
-                if (item.vh_first && item.vh_first.tiempo > 0 && item.vh_first.tiempo < 86400) {
-                    const minutes = Math.round(item.vh_first.tiempo / 60);
-                    const secondMinutes = item.vh_second?.tiempo && item.vh_second.tiempo < 86400 ? Math.round(item.vh_second.tiempo / 60) : 0;
-                    results.push({
-                        minutes: [minutes, secondMinutes],
-                        destiny: item.vh_first.direccion || "",
-                        line: item.linea || "",
-                    });
+        for (const nodeId of nodesToTry) {
+            try {
+                const url = STOP_TIMES_API + nodeId;
+                const res = await fetch(url, {
+                    headers: { accept: "application/json" },
+                    signal: AbortSignal.timeout(10000),
+                });
+                if (!res.ok) continue;
+                const data = await res.json() as Array<{ linea: string; vh_first: { direccion: string; tiempo: number }; vh_second?: { direccion: string; tiempo: number } }>;
+                if (!Array.isArray(data)) continue;
+
+                for (const item of data) {
+                    if (item.vh_first && item.vh_first.tiempo > 0 && item.vh_first.tiempo < 86400) {
+                        const minutes = Math.round(item.vh_first.tiempo / 60);
+                        const secondMinutes = item.vh_second?.tiempo && item.vh_second.tiempo < 86400 ? Math.round(item.vh_second.tiempo / 60) : 0;
+                        const line = item.linea || "";
+                        if (seenLines.has(line)) continue;
+                        seenLines.add(line);
+                        results.push({
+                            minutes: [minutes, secondMinutes],
+                            destiny: item.vh_first.direccion || "",
+                            line,
+                        });
+                    }
                 }
+            } catch (e) {
+                logger.error(e as Error, "kbus: fetchStopTimes failed for node %s", nodeId);
             }
-            return results;
-        } catch (e) {
-            logger.error(e as Error, "kbus: fetchStopTimes failed for node %s", nodeId);
-            return [];
         }
+
+        return results;
     }
 
     async syncVehiclePositions(): Promise<void> {
