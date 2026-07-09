@@ -60,61 +60,51 @@ function onTouchMove(e: TouchEvent) {
 function onMouseUp() { onEnd(); }
 function onTouchEnd() { onEnd(); }
 
-// The slot can register a scroll element via this callback
+// Track scroll element for smart expand/collapse
+let scrollEl: HTMLElement | null = null;
 provide('registerScrollEl', (el: HTMLElement | null) => {
-    if (!el) return () => {};
-    let touchStartY = 0;
-    let touchStartScroll = 0;
-
-    const onTouchStart = (e: TouchEvent) => {
-        if (e.touches.length !== 1) return;
-        touchStartY = e.touches[0].clientY;
-        touchStartScroll = el.scrollTop;
-    };
-
-    const onTouchMove = (e: TouchEvent) => {
-        if (e.touches.length !== 1) return;
-        const dy = touchStartY - e.touches[0].clientY;
-
-        if (visibleHeight.value < snapMax) {
-            // Sheet not at max → expand only when swiping up (dy > 0)
-            if (dy > 0) {
-                e.preventDefault();
-                visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy);
-            }
-            return;
-        }
-
-        if (dy < 0 && el.scrollTop <= 0) {
-            // At max, content at top, dragging down → collapse
-            e.preventDefault();
-            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
-            return;
-        }
-
-        // Otherwise let the content scroll naturally
-    };
-
-    const onTouchEnd = () => {
-        if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
-            const snaps = [snapPartial, snapMax];
-            const nearest = snaps.reduce((a, b) =>
-                Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
-            );
-            if (visibleHeight.value !== nearest) visibleHeight.value = nearest;
-        }
-    };
-
-    el.addEventListener('touchstart', onTouchStart, { passive: true });
-    el.addEventListener('touchmove', onTouchMove, { passive: false });
-    el.addEventListener('touchend', onTouchEnd);
-
-    return () => {
-        el.removeEventListener('touchstart', onTouchStart);
-        el.removeEventListener('touchmove', onTouchMove);
-        el.removeEventListener('touchend', onTouchEnd);
-    };
+    scrollEl = el;
+    return () => { scrollEl = null; };
 });
+
+// Touch handlers on the entire content area (covers search bar, header, etc.)
+function onAreaTouchStart(e: TouchEvent) {
+    if (e.touches.length !== 1) return;
+    startY.value = e.touches[0].clientY;
+    startVisible.value = visibleHeight.value;
+}
+
+function onAreaTouchMove(e: TouchEvent) {
+    if (e.touches.length !== 1) return;
+    const dy = startY.value - e.touches[0].clientY;
+    const atTop = scrollEl ? scrollEl.scrollTop <= 0 : true;
+
+    if (visibleHeight.value < snapMax) {
+        // Expand on swipe up
+        if (dy > 0) {
+            e.preventDefault();
+            visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy);
+        }
+        return;
+    }
+
+    if (dy < 0 && atTop) {
+        // Collapse on swipe down at top
+        e.preventDefault();
+        visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
+        return;
+    }
+}
+
+function onAreaTouchEnd() {
+    if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
+        const snaps = [snapPartial, snapMax];
+        const nearest = snaps.reduce((a, b) =>
+            Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
+        );
+        if (visibleHeight.value !== nearest) visibleHeight.value = nearest;
+    }
+}
 
 // Wheel handler on the entire sheet to expand/collapse
 function onContentWheel(e: WheelEvent) {
@@ -173,7 +163,14 @@ onUnmounted(() => {
                 <div class="w-10 h-1.5 bg-gray-200 rounded-full"></div>
             </div>
 
-            <slot />
+            <div
+                class="flex-1 overflow-hidden"
+                @touchstart="onAreaTouchStart"
+                @touchmove="onAreaTouchMove"
+                @touchend="onAreaTouchEnd"
+            >
+                <slot />
+            </div>
         </div>
     </div>
 </template>
