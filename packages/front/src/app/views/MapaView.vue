@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
+import { CircleArrowRight } from "lucide-vue-next";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -240,14 +241,14 @@ onUnmounted(() => {
             </div>
 
             <div class="flex flex-col gap-3 px-4">
-                <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex snap-x snap-mandatory overflow-x-auto no-scrollbar" style="touch-action: pan-y">
                         <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
-                                    <div class="text-white font-black text-lg leading-tight">{{ nl.line }}</div>
-                                    <div class="flex items-center gap-1 mt-1 text-white/80 text-sm">
-                                        <span class="material-symbols-outlined text-[16px]">arrow_forward</span>
+                                    <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
+                                    <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
+                                        <CircleArrowRight :size="16" />
                                         <span class="truncate">{{ entry.destination }}</span>
                                     </div>
                                     <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
@@ -255,11 +256,10 @@ onUnmounted(() => {
                                 <div class="flex-shrink-0 ml-3 text-right min-w-[48px]">
                                     <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
                                     <div v-else-if="entry.times?.length" class="text-white">
-                                        <div class="text-2xl font-black leading-none flex items-baseline gap-0.5">
+                                        <div class="text-2xl font-black leading-none">
                                             <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
-                                            <span class="text-sm font-bold">'</span>
                                         </div>
-                                        <div class="text-[10px] text-white/70 font-semibold mt-0.5">{{ entry.times[0].destiny }}</div>
+                                        <div class="text-[10px] text-white/70 font-semibold mt-0.5">minutos</div>
                                     </div>
                                     <div v-else class="text-white/50 text-xs">--</div>
                                 </div>
