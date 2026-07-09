@@ -578,10 +578,10 @@ onUnmounted(() => {
                         </div>
                         <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
                             <div class="ml-12 mr-2 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                <div v-if="timesLoading" class="text-sm text-slate-500 text-center py-2">Cargando tiempos...</div>
-                                <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
-                                <div v-else>
-                                    <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+                                <phantom-ui :loading="timesLoading">
+                                    <div v-if="!stopTimes.length && !timesLoading" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                                    <div v-else-if="!timesLoading">
+                                        <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
                                         <div class="flex items-center gap-2">
                                             <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
                                             <span class="text-sm text-slate-600">{{ t.destiny }}</span>
@@ -598,7 +598,8 @@ onUnmounted(() => {
                                     <div class="mt-2 text-center">
                                         <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
                                     </div>
-                                </div>
+                                    </div>
+                                </phantom-ui>
                             </div>
                         </div>
                     </div>

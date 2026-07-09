@@ -292,16 +292,17 @@ onUnmounted(() => {
                                         </div>
                                         <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
                                     </div>
-                                    <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
-                                        <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
-                                        <div v-else-if="entry.times?.length" class="text-white flex flex-col items-center">
+                                <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
+                                    <phantom-ui :loading="entry.timesLoading">
+                                        <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
                                             <div class="text-2xl font-black leading-none">
                                                 <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
                                             </div>
                                             <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
                                         </div>
                                         <div v-else class="text-white/50 text-xs">--</div>
-                                    </div>
+                                    </phantom-ui>
+                                </div>
                                 </div>
                             </div>
                         </div>
