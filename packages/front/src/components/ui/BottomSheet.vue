@@ -226,7 +226,7 @@ onUnmounted(() => {
                 <slot name="header" />
             </div>
 
-            <div class="flex-1 overflow-hidden">
+            <div class="flex-1 overflow-hidden flex flex-col">
                 <slot />
             </div>
         </div>
