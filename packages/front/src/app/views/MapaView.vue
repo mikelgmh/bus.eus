@@ -295,8 +295,16 @@ onUnmounted(() => {
                                 <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
                                     <phantom-ui :loading="entry.timesLoading">
                                         <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
-                                            <div class="text-2xl font-black leading-none">
-                                                <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                            <div class="flex items-baseline gap-1">
+                                                <div class="text-2xl font-black leading-none">
+                                                    <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                </div>
+                                                <template v-if="entry.times[0].minutes[1] > 0">
+                                                    <span class="text-white/50 text-xs font-bold">+</span>
+                                                    <div class="text-sm font-bold leading-none">
+                                                        <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
+                                                    </div>
+                                                </template>
                                             </div>
                                             <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
                                         </div>
