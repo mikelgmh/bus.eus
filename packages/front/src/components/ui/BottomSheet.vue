@@ -61,37 +61,59 @@ function onMouseUp() { onEnd(); }
 function onTouchEnd() { onEnd(); }
 
 // Touch handling for the scrollable list (registered via provide/inject)
+// Only intercepts touchmove when sheet needs to expand/collapse; otherwise lets native scroll work.
 provide('registerScrollEl', (el: HTMLElement | null) => {
     if (!el) return () => {};
     let tsY = 0;
+    let moveHandler: ((e: TouchEvent) => void) | null = null;
+
+    function attachMove() {
+        if (moveHandler) return;
+        moveHandler = (e: TouchEvent) => {
+            if (e.touches.length !== 1) return;
+            const dy = tsY - e.touches[0].clientY;
+
+            if (visibleHeight.value < snapMax) {
+                // Collapsed → expand on swipe up
+                if (dy > 0) {
+                    e.preventDefault();
+                    visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy);
+                }
+                return;
+            }
+
+            if (dy < 0 && el.scrollTop <= 0) {
+                // At top, swiping down → collapse
+                e.preventDefault();
+                visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
+                return;
+            }
+
+            // Normal scroll: detach ourselves so native scrolling is unhindered
+            el.removeEventListener('touchmove', moveHandler!);
+            moveHandler = null;
+        };
+        el.addEventListener('touchmove', moveHandler, { passive: false });
+    }
+
+    function detachMove() {
+        if (moveHandler) {
+            el.removeEventListener('touchmove', moveHandler);
+            moveHandler = null;
+        }
+    }
 
     const onTS = (e: TouchEvent) => {
         if (e.touches.length !== 1) return;
         tsY = e.touches[0].clientY;
-    };
-
-    const onTM = (e: TouchEvent) => {
-        if (e.touches.length !== 1) return;
-        const dy = tsY - e.touches[0].clientY;
-
-        if (visibleHeight.value < snapMax) {
-            // Collapsed → expand on swipe up
-            if (dy > 0) {
-                e.preventDefault();
-                visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy * 0.5);
-            }
-            return;
-        }
-
-        if (dy < 0 && el.scrollTop <= 0) {
-            // At top, swiping down → collapse
-            e.preventDefault();
-            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy * 0.5);
-            return;
+        // Attach move handler only if we might need to intercept
+        if (visibleHeight.value < snapMax || (visibleHeight.value >= snapMax && el.scrollTop <= 0)) {
+            attachMove();
         }
     };
 
     const onTE = () => {
+        detachMove();
         if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
             const snaps = [snapPartial, snapMax];
             const nearest = snaps.reduce((a, b) =>
@@ -102,12 +124,11 @@ provide('registerScrollEl', (el: HTMLElement | null) => {
     };
 
     el.addEventListener('touchstart', onTS, { passive: true });
-    el.addEventListener('touchmove', onTM, { passive: false });
     el.addEventListener('touchend', onTE);
 
     return () => {
+        detachMove();
         el.removeEventListener('touchstart', onTS);
-        el.removeEventListener('touchmove', onTM);
         el.removeEventListener('touchend', onTE);
     };
 });
