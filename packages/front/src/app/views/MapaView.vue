@@ -300,7 +300,7 @@ onUnmounted(() => {
                                                     <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
                                                 </div>
                                                 <template v-if="entry.times[0].minutes[1] > 0">
-                                                    <span class="text-white/50 text-xs font-bold">+</span>
+                                                    <span class="text-white/50 text-xs font-bold">,</span>
                                                     <div class="text-sm font-bold leading-none">
                                                         <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
                                                     </div>
