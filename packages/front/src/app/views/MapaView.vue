@@ -241,7 +241,7 @@ onUnmounted(() => {
 
             <div class="flex flex-col gap-3 px-4">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                    <div @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex snap-x snap-mandatory overflow-x-auto no-scrollbar">
+                    <div @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex snap-x snap-mandatory overflow-x-auto no-scrollbar" style="touch-action: pan-y">
                         <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
