@@ -157,6 +157,38 @@ function onCarouselScroll(e: Event, nl: { line: string; entries: NearbyLineEntry
     if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
 }
 
+let touchStartX = 0;
+let touchStartScroll = 0;
+let isSwiping = false;
+
+function onCarouselTouchStart(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    touchStartX = e.touches[0].clientX;
+    const el = e.currentTarget as HTMLElement;
+    touchStartScroll = el.scrollLeft;
+    isSwiping = false;
+}
+
+function onCarouselTouchMove(e: TouchEvent) {
+    const el = e.currentTarget as HTMLElement;
+    const dx = touchStartX - e.touches[0].clientX;
+    const dy = Math.abs(e.touches[0].clientY - (e as any)._lastTouchY ?? e.touches[0].clientY);
+    (e as any)._lastTouchY = e.touches[0].clientY;
+    if (Math.abs(dx) > 5) isSwiping = true;
+    if (!isSwiping && dy > Math.abs(dx)) return;
+    if (isSwiping) e.preventDefault();
+    el.scrollLeft = touchStartScroll + dx;
+}
+
+function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    if (!isSwiping) return;
+    const el = e.currentTarget as HTMLElement;
+    const idx = Math.round(el.scrollLeft / el.clientWidth);
+    el.scrollTo({ left: idx * el.clientWidth, behavior: "smooth" });
+    carouselIdx.set(nl.line, idx);
+    const entry = nl.entries[idx];
+    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+}
+
 function focusStop(lat: number, lon: number, name: string) {
     if (!map) return;
     const latlng = L.latLng(lat, lon);
@@ -238,7 +270,7 @@ onUnmounted(() => {
             <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const idx = carouselIdx.get(nl.line) ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                    <div @scroll="(e) => onCarouselScroll(e, nl)" @wheel="(e) => { const el = e.currentTarget as HTMLElement; if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) { el.scrollLeft = el.scrollLeft; return; } e.preventDefault(); el.scrollLeft += e.deltaX; }" data-carousel class="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar" style="touch-action: pan-y">
+                    <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchmove="onCarouselTouchMove" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); const el = e.currentTarget as HTMLElement; el.scrollLeft += e.deltaX; } }" @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex overflow-x-auto overflow-y-hidden no-scrollbar" style="touch-action: pan-y">
                         <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
