@@ -30,6 +30,11 @@ const parser = new XMLParser({
 // Mapping from GTFS stop name → kbus numeric node ID
 let stopNameToNode: Map<string, string> | null = null;
 
+// Exported for testing — resets the cached stop mapping
+export function __resetStopMappingForTest() {
+    stopNameToNode = null;
+}
+
 async function ensureStopMapping(): Promise<Map<string, string>> {
     if (stopNameToNode) return stopNameToNode;
     stopNameToNode = new Map();

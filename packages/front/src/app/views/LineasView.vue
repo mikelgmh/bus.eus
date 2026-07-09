@@ -17,6 +17,7 @@ const router = useRouter();
 
 const companyQuery = computed(() => {
     if (activeFilter.value === "bilbobus") return "bilbobus";
+    if (activeFilter.value === "kbus") return "kbus";
     return undefined;
 });
 
@@ -57,7 +58,7 @@ watch(activeFilter, async (val) => {
 });
 
 onMounted(async () => {
-    if (route.query.filter === "favoritas" || route.query.filter === "bilbobus") {
+    if (route.query.filter === "favoritas" || route.query.filter === "bilbobus" || route.query.filter === "kbus") {
         activeFilter.value = route.query.filter as string;
     }
     const company = companyQuery.value;
@@ -97,6 +98,9 @@ onMounted(async () => {
             </button>
             <button @click="activeFilter = 'bilbobus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'bilbobus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
                 <span class="text-sm font-medium">Bilbobus</span>
+            </button>
+            <button @click="activeFilter = 'kbus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'kbus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
+                <span class="text-sm font-medium">Kbus</span>
             </button>
             <button @click="activeFilter = 'favoritas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'favoritas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
                 <span class="text-sm font-medium">Favoritas</span>
