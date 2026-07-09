@@ -301,36 +301,6 @@ onUnmounted(() => {
                     <p class="text-base font-medium text-gray-500">{{ locationError || "Buscando líneas cercanas..." }}</p>
                 </div>
             </div>
-
-            <div v-if="vehicles.length" class="px-5 pt-6 pb-3 flex justify-between items-center">
-                <h2 class="text-xl font-bold text-gray-900">Vehículos cerca ({{ vehicles.length }})</h2>
-                <router-link to="/lineas" class="text-sm text-primary font-semibold">Ver líneas</router-link>
-            </div>
-
-            <div class="flex flex-col gap-3 px-4">
-                <router-link v-for="v in vehicles" :key="v.vehicleRef" :to="`/lineas/${v.lineCode}`" class="bg-white p-4 rounded-2xl shadow-sm border border-gray-50 flex items-center justify-between group active:bg-gray-50 transition-colors cursor-pointer">
-                    <div class="flex items-center gap-4 overflow-hidden">
-                        <div class="flex-shrink-0 size-11 rounded-full flex items-center justify-center font-bold text-base shadow-sm text-white" :style="{ backgroundColor: getLineColor(v.lineCode), boxShadow: `0 0 0 4px ${getLineColor(v.lineCode)}20` }">
-                            {{ v.lineCode ?? "?" }}
-                        </div>
-                        <div class="flex flex-col min-w-0">
-                            <h3 class="font-bold text-gray-900 truncate text-base">{{ linesMap[v.lineCode ?? ""]?.split(" - ")[0] ?? `Bus ${v.vehicleRef}` }}</h3>
-                            <p class="text-sm text-gray-500 truncate mt-0.5">Vehículo #{{ v.vehicleRef }}</p>
-                        </div>
-                    </div>
-                    <div class="flex flex-col items-end flex-shrink-0 pl-2">
-                        <span class="text-xl font-bold text-green-600 leading-none">{{ timeAgo(v.recordedAt) }}</span>
-                        <span class="text-[10px] text-gray-500 mt-1 font-bold bg-gray-100 px-2 py-0.5 rounded uppercase tracking-wider">Live</span>
-                    </div>
-                </router-link>
-
-                <div v-if="vehicles.length === 0 && nearbyLines.length > 0" class="flex flex-col items-center py-8 text-gray-400">
-                    <span class="material-symbols-outlined text-4xl mb-3">directions_bus_off</span>
-                    <p class="text-base font-medium text-gray-500">No hay vehículos cerca</p>
-                </div>
-            </div>
-
-            <div class="h-24 w-full"></div>
         </div>
     </BottomSheet>
 </template>
