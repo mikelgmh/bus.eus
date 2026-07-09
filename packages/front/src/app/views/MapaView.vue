@@ -70,28 +70,27 @@ function initMap(center: [number, number]) {
         className: "", iconSize: [22, 22], iconAnchor: [11, 11],
     });
 
-    // Nearby lines from API
-    api<Array<{ line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>>(`/api/lines-nearby?lat=${center[0]}&lon=${center[1]}&radius=5`).then((data) => {
+    const RADIUS = 5;
+
+    // Map markers: all nearby stops within radius
+    api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${center[0]}&lon=${center[1]}&radius=${RADIUS}`).then((stops) => {
+        if (!stops) return;
+        const filtered = stops.slice(0, 20);
+        for (const s of filtered) {
+            const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
+            m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
+            m.on("click", () => router.push("/paradas/" + s.code));
+            stopMarkers.push(m);
+        }
+    });
+
+    // Nearby lines list from API
+    api<Array<{ line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>>(`/api/lines-nearby?lat=${center[0]}&lon=${center[1]}&radius=${RADIUS}`).then((data) => {
         if (!data) return;
         nearbyLines.value = data.map((l) => ({
             ...l,
             entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
         }));
-
-        const stopMap = new Map<string, { name: string; latitude: number; longitude: number }>();
-        for (const l of data) {
-            for (const e of l.entries) {
-                if (!stopMap.has(e.stop.code)) {
-                    stopMap.set(e.stop.code, { name: e.stop.name, latitude: e.stop.latitude, longitude: e.stop.longitude });
-                }
-            }
-        }
-        for (const [code, s] of stopMap) {
-            const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
-            m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => router.push("/paradas/" + code));
-            stopMarkers.push(m);
-        }
 
         // Subscribe to times via WebSocket for each unique stop
         const { fetchTimesWithFallback } = useWebSocket();
