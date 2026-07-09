@@ -236,13 +236,9 @@ onUnmounted(() => {
         </div>
 
             <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
-            <div class="px-5 pt-2 pb-3 flex justify-between items-center">
-                <h2 class="text-xl font-bold text-gray-900">Líneas cercanas ({{ nearbyLines.length }})</h2>
-            </div>
-
-            <div class="flex flex-col gap-3 px-4">
+            <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                    <div @scroll="(e) => onCarouselScroll(e, nl)" data-carousel class="flex snap-x snap-mandatory overflow-x-auto no-scrollbar" style="touch-action: pan-y">
+                    <div @scroll="(e) => onCarouselScroll(e, nl)" @wheel="(e) => { const el = e.currentTarget as HTMLElement; if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) { el.scrollLeft = el.scrollLeft; return; } e.preventDefault(); el.scrollLeft += e.deltaX; }" data-carousel class="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar" style="touch-action: pan-y">
                         <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
