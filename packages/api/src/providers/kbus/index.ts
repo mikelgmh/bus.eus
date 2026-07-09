@@ -2,7 +2,7 @@ import type { TransportProvider, ProviderStopTime, ProviderVehiclePosition, Prov
 import { XMLParser } from "fast-xml-parser";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops, vehiclePositions } from "../../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { execSync } from "child_process";
 import { readFileSync, writeFileSync, existsSync } from "fs";
@@ -133,6 +133,25 @@ async function downloadAndParseGtfs() {
     return tmpDir;
 }
 
+// Kbus circular routes S-H (clockwise) and S-AH (counter-clockwise) are the same line.
+// Merge them into a single "S" line with two directions.
+const CIRCULAR_MERGE = new Map<string, string>([["S-H", "S"], ["S-AH", "S"]]);
+
+export function mergeLineCode(code: string): string {
+    return CIRCULAR_MERGE.get(code) || code;
+}
+
+export function mergeDescription(code: string, origDesc: string): string {
+    if (code === "S-H" || code === "S-AH") return "Zirkularra / Circular";
+    return origDesc;
+}
+
+export function lineDirection(routeIdOrCode: string): string {
+    if (routeIdOrCode === "S-H" || routeIdOrCode === "H") return "ida";
+    if (routeIdOrCode === "S-AH" || routeIdOrCode === "AH") return "vuelta";
+    return "ida";
+}
+
 class KbusProvider implements TransportProvider {
     id = COMPANY;
     name = "Kbus";
@@ -146,20 +165,24 @@ class KbusProvider implements TransportProvider {
 
             await db.insert(operators).values({ code: COMPANY, name: "Kbus", company: COMPANY }).onConflictDoNothing();
 
+            const seen = new Set<string>();
             for (const r of routes) {
-                const routeCode = r.route_short_name || r.route_id;
-                if (!routeCode) continue;
+                const routeCode = mergeLineCode(r.route_short_name || r.route_id);
+                if (!routeCode || seen.has(routeCode)) continue;
+                seen.add(routeCode);
                 await db.insert(lines).values({
                     code: routeCode,
-                    description: r.route_long_name || routeCode,
+                    description: mergeDescription(r.route_short_name || r.route_id, r.route_long_name || routeCode),
                     operatorCode: COMPANY,
                     company: COMPANY,
                 }).onConflictDoUpdate({
                     target: lines.code,
-                    set: { description: r.route_long_name || routeCode, operatorCode: COMPANY, company: COMPANY },
+                    set: { description: mergeDescription(r.route_short_name || r.route_id, r.route_long_name || routeCode), operatorCode: COMPANY, company: COMPANY },
                 });
             }
-            logger.info({ count: routes.length }, "kbus: lines synced");
+            // Remove old circular sub-lines that were merged into "S"
+            await db.delete(lines).where(and(eq(lines.company, COMPANY), sql`code IN ('S-H', 'S-AH')`)).catch(() => {});
+            logger.info({ count: routes.length, merged: seen.size }, "kbus: lines synced");
         } catch (e) {
             logger.error(e, "kbus: lines sync failed");
         }
@@ -230,33 +253,36 @@ class KbusProvider implements TransportProvider {
             const routeToLine = new Map<string, string>();
             const routes = readCsv(join(dir, "routes.txt"));
             for (const r of routes) {
-                routeToLine.set(r.route_id, r.route_short_name || r.route_id);
+                const merged = mergeLineCode(r.route_short_name || r.route_id);
+                routeToLine.set(r.route_id, merged);
             }
 
-            const tripInfo = new Map<string, { lineCode: string }>();
+            const tripInfo = new Map<string, { lineCode: string; routeId: string }>();
             for (const t of tripsData) {
-                const lineCode = routeToLine.get(t.route_id) || t.route_id;
-                tripInfo.set(t.trip_id, { lineCode });
+                const routeId = t.route_id;
+                const lineCode = routeToLine.get(routeId) || routeId;
+                tripInfo.set(t.trip_id, { lineCode, routeId });
             }
 
-            const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number }>>();
+            const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number; dir: string }>>();
             for (const st of stopTimesData) {
                 const info = tripInfo.get(st.trip_id);
                 if (!info) continue;
                 const key = info.lineCode;
                 if (!lineStopOrder.has(key)) lineStopOrder.set(key, []);
                 const nodeId = gtfsToNode.get(st.stop_id) || st.stop_id;
-                lineStopOrder.get(key)!.push({ stopCode: nodeId, order: parseInt(st.stop_sequence || "0") });
+                lineStopOrder.get(key)!.push({ stopCode: nodeId, order: parseInt(st.stop_sequence || "0"), dir: lineDirection(info.routeId) });
             }
 
             const allLineStops: Array<{ lineCode: string; stopCode: string; orderIndex: number; direction: string }> = [];
             for (const [lineCode, _stops] of lineStopOrder) {
-                _stops.sort((a, b) => a.order - b.order);
-                const seen = new Set<string>();
+                // Separate stops by direction
+                const seen = new Map<string, Set<string>>(); // dir → Set<stopCode>
                 for (const s of _stops) {
-                    if (seen.has(s.stopCode)) continue;
-                    seen.add(s.stopCode);
-                    allLineStops.push({ lineCode, stopCode: s.stopCode, orderIndex: s.order, direction: "ida" });
+                    if (!seen.has(s.dir)) seen.set(s.dir, new Set());
+                    if (seen.get(s.dir)!.has(s.stopCode)) continue;
+                    seen.get(s.dir)!.add(s.stopCode);
+                    allLineStops.push({ lineCode, stopCode: s.stopCode, orderIndex: s.order, direction: s.dir });
                 }
             }
 
