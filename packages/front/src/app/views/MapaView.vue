@@ -13,6 +13,7 @@ const nearbyLines = ref<Array<{ line: string; lineName: string; entries: NearbyL
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
+const carouselIdx = new Map<string, number>();
 
 let map: L.Map | null = null;
 let userMarker: L.Marker | null = null;
@@ -144,15 +145,14 @@ function initMap(center: [number, number]) {
 
 const router = useRouter();
 let carouselThrottle: ReturnType<typeof setTimeout> | null = null;
-let lastCarouselIdx = -1;
 
-function onCarouselScroll(e: Event, nl: { entries: NearbyLineEntry[] }) {
+function onCarouselScroll(e: Event, nl: { line: string; entries: NearbyLineEntry[] }) {
     if (carouselThrottle) return;
     carouselThrottle = setTimeout(() => { carouselThrottle = null; }, 400);
     const el = e.currentTarget as HTMLElement;
     const idx = Math.round(el.scrollLeft / el.clientWidth);
-    if (idx === lastCarouselIdx) return;
-    lastCarouselIdx = idx;
+    if (carouselIdx.get(nl.line) === idx) return;
+    carouselIdx.set(nl.line, idx);
     const entry = nl.entries[idx];
     if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
 }
@@ -237,7 +237,7 @@ onUnmounted(() => {
 
             <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
-                <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const el = (e.currentTarget as HTMLElement).querySelector('[data-carousel]'); if (el) onCarouselScroll({ currentTarget: el } as any, nl); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const idx = carouselIdx.get(nl.line) ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @scroll="(e) => onCarouselScroll(e, nl)" @wheel="(e) => { const el = e.currentTarget as HTMLElement; if (Math.abs(e.deltaX) < Math.abs(e.deltaY)) { el.scrollLeft = el.scrollLeft; return; } e.preventDefault(); el.scrollLeft += e.deltaX; }" data-carousel class="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar" style="touch-action: pan-y">
                         <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
@@ -260,10 +260,10 @@ onUnmounted(() => {
                                     <div v-else class="text-white/50 text-xs">--</div>
                                 </div>
                             </div>
-                            <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
-                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === ei ? 'bg-white' : 'bg-white/40'"></span>
-                            </div>
                         </div>
+                    </div>
+                    <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+                        <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === carouselIdx.get(nl.line) ? 'bg-white' : 'bg-white/40'"></span>
                     </div>
                 </div>
 
