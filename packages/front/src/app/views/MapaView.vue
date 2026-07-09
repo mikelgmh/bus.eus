@@ -267,7 +267,7 @@ onUnmounted(() => {
 
     <BottomSheet>
         <template #header>
-            <div class="px-5 pt-2 pb-0">
+            <div class="px-5 pt-2 pb-0 bg-white">
                 <div class="relative group">
                     <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
                         <span class="material-symbols-outlined text-[22px]">search</span>
