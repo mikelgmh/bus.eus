@@ -187,16 +187,12 @@ onMounted(() => {
     window.addEventListener("resize", updateSnaps);
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("mouseup", onMouseUp);
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", onTouchEnd);
 });
 
 onUnmounted(() => {
     window.removeEventListener("resize", updateSnaps);
     window.removeEventListener("mousemove", onMouseMove);
     window.removeEventListener("mouseup", onMouseUp);
-    window.removeEventListener("touchmove", onTouchMove);
-    window.removeEventListener("touchend", onTouchEnd);
 });
 </script>
 
@@ -215,6 +211,8 @@ onUnmounted(() => {
                 class="w-full flex justify-center pt-3 pb-1 cursor-grab active:cursor-grabbing shrink-0"
                 @mousedown.stop="onMouseDown"
                 @touchstart.stop="onTouchStart"
+                @touchmove.stop="onTouchMove"
+                @touchend.stop="onEnd"
             >
                 <div class="w-10 h-1.5 bg-gray-200 rounded-full"></div>
             </div>
