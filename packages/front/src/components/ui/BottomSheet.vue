@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted, nextTick, provide } from "vue";
 
-const props = withDefaults(defineProps<{ startOpen?: boolean }>(), { startOpen: false });
+const props = withDefaults(defineProps<{ startOpen?: boolean; transparent?: boolean }>(), { startOpen: false, transparent: false });
 
 const contentEl = ref<HTMLElement | null>(null);
 
@@ -200,7 +200,7 @@ onUnmounted(() => {
     <div class="absolute inset-0 z-30 pointer-events-none">
         <div
             ref="contentEl"
-            class="absolute bottom-0 left-0 right-0 w-full pointer-events-auto bg-transparent flex flex-col"
+            class="absolute bottom-0 left-0 right-0 w-full pointer-events-auto flex flex-col" :class="props.transparent ? 'bg-transparent' : 'bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)]'"
             :style="{
                 height: visibleHeight + 'px',
                 transition: isDragging ? 'none' : 'height 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
