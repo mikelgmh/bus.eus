@@ -1,23 +1,29 @@
 <script setup lang="ts">
-import { getAllFavoriteStops, removeFavoriteStop, type FavoriteStop } from "../favorites";
+import { getAllFavoriteStops, removeFavoriteStop, getAllFavoriteLines, removeFavoriteLine, type FavoriteStop, type FavoriteLine } from "../favorites";
 import { api } from "../api";
 
-const favorites = ref<FavoriteStop[]>([]);
+const favoriteStops = ref<FavoriteStop[]>([]);
+const favoriteLines = ref<FavoriteLine[]>([]);
 const activeTab = ref<"stops" | "lines">("stops");
 
 async function loadFavorites() {
-    const stops = await getAllFavoriteStops();
-    // Fetch fresh lines from API for each stop (stored lines may be stale)
+    const [stops, lines] = await Promise.all([getAllFavoriteStops(), getAllFavoriteLines()]);
     await Promise.all(stops.map(async (s) => {
         const apiLines = await api<string[]>(`/api/stops/${s.code}/lines`);
         if (apiLines && apiLines.length > 0) s.lines = apiLines;
     }));
-    favorites.value = stops;
+    favoriteStops.value = stops;
+    favoriteLines.value = lines;
 }
 
 function removeStop(code: string) {
     removeFavoriteStop(code);
-    favorites.value = favorites.value.filter((s) => s.code !== code);
+    favoriteStops.value = favoriteStops.value.filter((s) => s.code !== code);
+}
+
+function removeLine(code: string) {
+    removeFavoriteLine(code);
+    favoriteLines.value = favoriteLines.value.filter((l) => l.code !== code);
 }
 
 onMounted(loadFavorites);
@@ -49,7 +55,7 @@ onMounted(loadFavorites);
             </div>
 
             <div v-if="activeTab === 'stops'" class="flex flex-col gap-3">
-                <div v-for="s in favorites" :key="s.code" class="bg-white rounded-xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex flex-col gap-3">
+                <div v-for="s in favoriteStops" :key="s.code" class="bg-white rounded-xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex flex-col gap-3">
                     <div class="flex justify-between items-start">
                         <router-link :to="`/paradas/${s.code}`" class="flex-1">
                             <h3 class="font-bold text-base text-slate-900 mb-1">{{ s.name }} ({{ s.code }})</h3>
@@ -67,16 +73,34 @@ onMounted(loadFavorites);
                     </div>
                 </div>
 
-                <div v-if="favorites.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                <div v-if="favoriteStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">favorite</span>
                     <p class="text-base font-medium">No hay paradas favoritas</p>
                     <p class="text-sm mt-1">Añade paradas desde el detalle de línea</p>
                 </div>
             </div>
 
-            <div v-if="activeTab === 'lines'" class="flex flex-col items-center py-20 text-slate-400">
-                <span class="material-symbols-outlined text-5xl mb-3">route</span>
-                <p class="text-base font-medium">No hay líneas favoritas</p>
+            <div v-if="activeTab === 'lines'" class="flex flex-col gap-3">
+                <div v-for="l in favoriteLines" :key="l.code" class="bg-white rounded-xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex items-center justify-between">
+                    <router-link :to="`/lineas/${l.code}`" class="flex-1">
+                        <div class="flex items-center gap-3">
+                            <div class="bg-primary text-white font-black text-lg px-3 py-1 rounded-lg">{{ l.code }}</div>
+                            <div>
+                                <h3 class="font-bold text-base text-slate-900">{{ l.name }}</h3>
+                                <p class="text-xs text-slate-500 mt-0.5">Línea favorita</p>
+                            </div>
+                        </div>
+                    </router-link>
+                    <button @click="removeLine(l.code)" class="text-red-500 active:scale-95 transition-transform ml-3">
+                        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">favorite</span>
+                    </button>
+                </div>
+
+                <div v-if="favoriteLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                    <span class="material-symbols-outlined text-5xl mb-3">route</span>
+                    <p class="text-base font-medium">No hay líneas favoritas</p>
+                    <p class="text-sm mt-1">Añade líneas desde el detalle de línea</p>
+                </div>
             </div>
         </main>
         </div>
