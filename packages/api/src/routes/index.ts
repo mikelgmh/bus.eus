@@ -79,11 +79,11 @@ stopsCoordinates = stopsCoordinates.filter(s => stopNames.has(s.code));
 logger.info({ stopNames: stopNames.size, lineFiles: stopLines.size, coordsWithName: stopsCoordinates.length }, "Loaded stop data");
 
 function companyFilter(company: string | undefined) {
-    return company && getProvider(company) ? eq(lines.company, company) : undefined;
+    return company ? eq(lines.company, company) : undefined;
 }
 
 function companyFilterStops(company: string | undefined) {
-    return company && getProvider(company) ? eq(stops.company, company) : undefined;
+    return company ? eq(stops.company, company) : undefined;
 }
 
 function withCompany<T>(base: T, filter: ReturnType<typeof companyFilter>): T | any[] {
