@@ -38,7 +38,11 @@ function initStopMap(lat: number, lon: number) {
     if (stopMap) stopMap.remove();
     stopMap = L.map("stop-map", { center: [lat, lon], zoom: 16, zoomControl: false, attributionControl: false });
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(stopMap);
-    L.circleMarker([lat, lon], { radius: 8, fillColor: "#005bb7", color: "#ffffff", weight: 3, fillOpacity: 0.9 }).addTo(stopMap);
+    const stopIcon = L.divIcon({
+        html: '<div class="relative flex items-center justify-center size-8"><div class="absolute inset-0 rounded-full bg-orange-500/30 animate-ping"></div><div class="relative size-4 bg-orange-500 border-2 border-white rounded-full shadow-md"></div></div>',
+        className: "", iconSize: [32, 32], iconAnchor: [16, 16],
+    });
+    L.marker([lat, lon], { icon: stopIcon }).addTo(stopMap);
 }
 
 onMounted(async () => {
