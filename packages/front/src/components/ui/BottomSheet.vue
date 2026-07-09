@@ -60,49 +60,81 @@ function onTouchMove(e: TouchEvent) {
 function onMouseUp() { onEnd(); }
 function onTouchEnd() { onEnd(); }
 
-// Track scroll element for smart expand/collapse
-let scrollEl: HTMLElement | null = null;
+// Touch handling for the scrollable list (registered via provide/inject)
 provide('registerScrollEl', (el: HTMLElement | null) => {
-    scrollEl = el;
-    return () => { scrollEl = null; };
+    if (!el) return () => {};
+    let tsY = 0;
+
+    const onTS = (e: TouchEvent) => {
+        if (e.touches.length !== 1) return;
+        tsY = e.touches[0].clientY;
+    };
+
+    const onTM = (e: TouchEvent) => {
+        if (e.touches.length !== 1) return;
+        const dy = tsY - e.touches[0].clientY;
+
+        if (visibleHeight.value < snapMax) {
+            // Collapsed → expand on swipe up
+            if (dy > 0) {
+                e.preventDefault();
+                visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy * 0.5);
+            }
+            return;
+        }
+
+        if (dy < 0 && el.scrollTop <= 0) {
+            // At top, swiping down → collapse
+            e.preventDefault();
+            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy * 0.5);
+            return;
+        }
+    };
+
+    const onTE = () => {
+        if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
+            const snaps = [snapPartial, snapMax];
+            const nearest = snaps.reduce((a, b) =>
+                Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
+            );
+            if (visibleHeight.value !== nearest) visibleHeight.value = nearest;
+        }
+    };
+
+    el.addEventListener('touchstart', onTS, { passive: true });
+    el.addEventListener('touchmove', onTM, { passive: false });
+    el.addEventListener('touchend', onTE);
+
+    return () => {
+        el.removeEventListener('touchstart', onTS);
+        el.removeEventListener('touchmove', onTM);
+        el.removeEventListener('touchend', onTE);
+    };
 });
 
-let touchOnScroll = false;
-
-// Touch handlers on the entire content area (covers search bar, header, etc.)
-function onAreaTouchStart(e: TouchEvent) {
+// Touch handling for non-scrollable areas (search bar, header, etc.)
+function onHeaderTouchStart(e: TouchEvent) {
     if (e.touches.length !== 1) return;
     startY.value = e.touches[0].clientY;
     startVisible.value = visibleHeight.value;
-    touchOnScroll = scrollEl ? scrollEl.contains(e.target as HTMLElement) : false;
 }
 
-function onAreaTouchMove(e: TouchEvent) {
+function onHeaderTouchMove(e: TouchEvent) {
     if (e.touches.length !== 1) return;
     const dy = startY.value - e.touches[0].clientY;
 
-    if (visibleHeight.value < snapMax) {
-        // Expand on swipe up
-        if (dy > 0) {
-            e.preventDefault();
-            visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy);
-        }
-        return;
-    }
-
-    if (dy < 0) {
-        // Collapse on swipe down
-        // Only block collapse if touch is on scrollable area AND content is not at top
-        const atTop = touchOnScroll ? (scrollEl ? scrollEl.scrollTop <= 0 : true) : true;
-        if (atTop) {
-            e.preventDefault();
-            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
-        }
-        return;
+    if (dy > 0) {
+        // Swipe up → expand
+        e.preventDefault();
+        visibleHeight.value = Math.min(snapMax, Math.max(snapPartial, visibleHeight.value + dy * 0.5));
+    } else if (dy < 0) {
+        // Swipe down → collapse (header is never scrollable, always collapse)
+        e.preventDefault();
+        visibleHeight.value = Math.max(snapPartial, Math.min(snapMax, visibleHeight.value + dy * 0.5));
     }
 }
 
-function onAreaTouchEnd() {
+function onHeaderTouchEnd() {
     if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
         const snaps = [snapPartial, snapMax];
         const nearest = snaps.reduce((a, b) =>
@@ -112,21 +144,18 @@ function onAreaTouchEnd() {
     }
 }
 
-// Wheel handler on the entire sheet to expand/collapse
+// Wheel handler
 function onContentWheel(e: WheelEvent) {
     if (visibleHeight.value < snapMax && e.deltaY > 0) {
-        // Scroll down while collapsed → expand
         visibleHeight.value = Math.min(snapMax, visibleHeight.value + e.deltaY * 0.5);
         e.preventDefault();
     } else if (visibleHeight.value >= snapMax && e.deltaY < 0) {
-        // At max, scroll up → check if content is at top to collapse
         const scrollEl = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
         if (scrollEl && scrollEl.scrollTop <= 0) {
             visibleHeight.value = Math.max(snapPartial, visibleHeight.value + e.deltaY * 0.5);
             e.preventDefault();
         }
     }
-    // e.deltaY > 0 at max: let content scroll naturally
 }
 
 onMounted(() => {
@@ -170,11 +199,15 @@ onUnmounted(() => {
             </div>
 
             <div
-                class="flex-1 overflow-hidden"
-                @touchstart="onAreaTouchStart"
-                @touchmove="onAreaTouchMove"
-                @touchend="onAreaTouchEnd"
+                class="shrink-0"
+                @touchstart="onHeaderTouchStart"
+                @touchmove="onHeaderTouchMove"
+                @touchend="onHeaderTouchEnd"
             >
+                <slot name="header" />
+            </div>
+
+            <div class="flex-1 overflow-hidden">
                 <slot />
             </div>
         </div>

@@ -251,16 +251,18 @@ onUnmounted(() => {
     </div>
 
     <BottomSheet>
-        <div class="px-5 pt-2 pb-4">
-            <div class="relative group">
-                <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
-                    <span class="material-symbols-outlined text-[22px]">search</span>
+        <template #header>
+            <div class="px-5 pt-2 pb-4">
+                <div class="relative group">
+                    <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
+                        <span class="material-symbols-outlined text-[22px]">search</span>
+                    </div>
+                    <input class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-2xl bg-gray-100/80 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada..." type="text" />
                 </div>
-                <input class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-2xl bg-gray-100/80 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada..." type="text" />
             </div>
-        </div>
+        </template>
 
-            <div ref="scrollEl" data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
+        <div ref="scrollEl" data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
