@@ -260,7 +260,7 @@ onUnmounted(() => {
                                     <div v-else class="text-white/50 text-xs">--</div>
                                 </div>
                             </div>
-                            <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5">
+                            <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
                                 <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === ei ? 'bg-white' : 'bg-white/40'"></span>
                             </div>
                         </div>
