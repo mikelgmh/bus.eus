@@ -29,18 +29,20 @@ const parser = new XMLParser({
 
 // Mapping from GTFS stop name → kbus numeric node ID
 let stopNameToNode: Map<string, string> | null = null;
+let mappingPromise: Promise<void> | null = null;
 
 // Exported for testing — resets the cached stop mapping
 export function __resetStopMappingForTest() {
     stopNameToNode = null;
+    mappingPromise = null;
 }
 
 function normalizeStopName(name: string): string {
     return name.trim().toLowerCase().replace(/\s+/g, " ").replace(/\(/g, "(").replace(/\)/g, ")");
 }
 
-async function ensureStopMapping(): Promise<Map<string, string>> {
-    if (stopNameToNode) return stopNameToNode;
+async function loadMapping(): Promise<void> {
+    if (stopNameToNode) return;
     stopNameToNode = new Map();
 
     try {
@@ -54,7 +56,6 @@ async function ensureStopMapping(): Promise<Map<string, string>> {
                 for (const p of (ruta.paradas ?? [])) {
                     const name = normalizeStopName(p.nombre as string);
                     stopNameToNode.set(name, p.label as string);
-                    // Also store without parenthetical qualifiers for fuzzy matching
                     const simple = name.replace(/\([^)]*\)/g, "").trim();
                     if (simple !== name && !stopNameToNode.has(simple)) {
                         stopNameToNode.set(simple, p.label as string);
@@ -66,8 +67,14 @@ async function ensureStopMapping(): Promise<Map<string, string>> {
     } catch (e) {
         logger.error(e as Error, "kbus: failed to load stop mapping");
     }
+}
 
-    return stopNameToNode;
+async function ensureStopMapping(): Promise<Map<string, string>> {
+    if (stopNameToNode) return stopNameToNode;
+    if (mappingPromise) { await mappingPromise; return stopNameToNode ?? new Map(); }
+    mappingPromise = loadMapping();
+    await mappingPromise;
+    return stopNameToNode ?? new Map();
 }
 
 async function fetchXml(url: string): Promise<string | null> {
