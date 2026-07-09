@@ -214,7 +214,7 @@ onUnmounted(() => {
                 @touchmove.stop="onTouchMove"
                 @touchend.stop="onEnd"
             >
-                <div class="w-10 h-1.5 bg-gray-200 rounded-full"></div>
+                <div class="w-10 h-1.5 bg-gray-200/40 rounded-full"></div>
             </div>
 
             <div
