@@ -13,7 +13,6 @@ const startVisible = ref(0);
 let snapMin = 44;
 let snapPartial = 200;
 let snapMax = 500;
-let touchStartScrollTop = 0;
 
 function updateSnaps() {
     const vh = window.innerHeight;
@@ -61,59 +60,74 @@ function onTouchMove(e: TouchEvent) {
 function onMouseUp() { onEnd(); }
 function onTouchEnd() { onEnd(); }
 
-// Touch handling on content area for Transit-like pull-up
-function onContentTouchStart(e: TouchEvent) {
-    const el = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
-    touchStartScrollTop = el?.scrollTop ?? 0;
-    startY.value = e.touches[0].clientY;
-    startVisible.value = visibleHeight.value;
-}
+// The slot can register a scroll element via this callback
+provide('registerScrollEl', (el: HTMLElement | null) => {
+    if (!el) return () => {};
+    let touchStartY = 0;
+    let touchStartScroll = 0;
 
-function onContentTouchMove(e: TouchEvent) {
-    const clientY = e.touches[0].clientY;
-    const delta = startY.value - clientY;
-    const el = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
-    const atTop = el ? el.scrollTop <= 0 : true;
+    const onTouchStart = (e: TouchEvent) => {
+        if (e.touches.length !== 1) return;
+        touchStartY = e.touches[0].clientY;
+        touchStartScroll = el.scrollTop;
+    };
 
-    if (visibleHeight.value < snapMax) {
-        // Sheet is not at max — expand/collapse via touch
-        e.preventDefault();
-        visibleHeight.value = Math.max(snapMin, Math.min(snapMax, startVisible.value + delta));
-    } else if (atTop && delta < 0) {
-        // At max, content at top, dragging down → collapse
-        e.preventDefault();
-        visibleHeight.value = Math.max(snapMin, Math.min(snapMax, startVisible.value + delta));
-    }
-    // Otherwise let content scroll naturally
-}
+    const onTouchMove = (e: TouchEvent) => {
+        if (e.touches.length !== 1) return;
+        const dy = touchStartY - e.touches[0].clientY;
 
-function onContentTouchEnd() {
-    if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
-        const snaps = [snapPartial, snapMax];
-        const nearest = snaps.reduce((a, b) =>
-            Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
-        );
-        if (visibleHeight.value !== nearest) visibleHeight.value = nearest;
-    }
-}
+        if (visibleHeight.value < snapMax) {
+            // Sheet not at max → expand upward, prevent content scroll
+            e.preventDefault();
+            visibleHeight.value = Math.max(snapMin, Math.min(snapMax, visibleHeight.value + dy));
+            return;
+        }
 
-// Wheel event for desktop scroll-to-expand
+        if (dy < 0 && el.scrollTop <= 0) {
+            // At max, content at top, dragging down → collapse
+            e.preventDefault();
+            visibleHeight.value = Math.max(snapPartial, Math.min(snapMax, visibleHeight.value + dy));
+            return;
+        }
+
+        // Otherwise let the content scroll naturally
+    };
+
+    const onTouchEnd = () => {
+        if (visibleHeight.value < snapMax || visibleHeight.value > snapPartial) {
+            const snaps = [snapPartial, snapMax];
+            const nearest = snaps.reduce((a, b) =>
+                Math.abs(b - visibleHeight.value) < Math.abs(a - visibleHeight.value) ? b : a
+            );
+            if (visibleHeight.value !== nearest) visibleHeight.value = nearest;
+        }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+
+    return () => {
+        el.removeEventListener('touchstart', onTouchStart);
+        el.removeEventListener('touchmove', onTouchMove);
+        el.removeEventListener('touchend', onTouchEnd);
+    };
+});
+
+// Wheel handler on the entire sheet to expand/collapse
 function onContentWheel(e: WheelEvent) {
-    const el = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
-    const atTop = el ? el.scrollTop <= 0 : true;
-    const atBottom = el ? el.scrollTop + el.clientHeight >= el.scrollHeight : true;
-
+    if (visibleHeight.value >= snapMax && e.deltaY > 0) return; // let content scroll
     if (visibleHeight.value < snapMax && e.deltaY > 0) {
-        // Scroll down while not at max → expand sheet
-        e.preventDefault();
+        // Scroll down while collapsed → expand
         visibleHeight.value = Math.min(snapMax, visibleHeight.value + e.deltaY * 0.5);
-    } else if (visibleHeight.value >= snapMax && atTop && e.deltaY < 0) {
-        // At max, at top, scroll up → collapse
         e.preventDefault();
-        visibleHeight.value = Math.max(snapPartial, visibleHeight.value + e.deltaY * 0.5);
-    } else if (visibleHeight.value < snapMax && e.deltaY < 0) {
-        // Scroll up while collapsed → no-op (don't go below snapPartial)
-        e.preventDefault();
+    } else if (visibleHeight.value >= snapMax && e.deltaY < 0) {
+        // At max, scroll up → check if content is at top
+        const scrollEl = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
+        if (scrollEl && scrollEl.scrollTop <= 0) {
+            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + e.deltaY * 0.5);
+            e.preventDefault();
+        }
     }
 }
 
@@ -147,9 +161,6 @@ onUnmounted(() => {
                 height: visibleHeight + 'px',
                 transition: isDragging ? 'none' : 'height 0.4s cubic-bezier(0.32, 0.72, 0, 1)',
             }"
-            @touchstart="onContentTouchStart"
-            @touchmove="onContentTouchMove"
-            @touchend="onContentTouchEnd"
             @wheel="onContentWheel"
         >
             <div

@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import { ArrowRightCircle } from "lucide-vue-next";
+import { inject } from "vue";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -220,7 +221,13 @@ function requestLocation() {
     );
 }
 
-onMounted(requestLocation);
+const scrollEl = ref<HTMLElement | null>(null);
+const registerScrollEl = inject<(el: HTMLElement) => () => void>('registerScrollEl');
+
+onMounted(() => {
+    requestLocation();
+    if (scrollEl.value && registerScrollEl) registerScrollEl(scrollEl.value);
+});
 onUnmounted(() => {
     for (const fn of cleanupFns) fn();
 });
@@ -253,7 +260,7 @@ onUnmounted(() => {
             </div>
         </div>
 
-            <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
+            <div ref="scrollEl" data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
