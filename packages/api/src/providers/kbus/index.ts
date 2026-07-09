@@ -333,15 +333,24 @@ class KbusProvider implements TransportProvider {
         if (namedNodes) for (const n of namedNodes) nodesToTry.add(n);
 
         // 3. Try to find by matching the stop name from DB
-        if (!namedNodes) {
-            try {
-                const [stop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, stopCode)).limit(1);
-                if (stop?.name) {
-                    const stopName = stop.name.trim().toLowerCase();
-                    const dbNodes = mapping.get(stopName);
-                    if (dbNodes) for (const n of dbNodes) nodesToTry.add(n);
+        let stopNameFromDb = "";
+        try {
+            const [stop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, stopCode)).limit(1);
+            if (stop?.name) {
+                stopNameFromDb = stop.name.trim().toLowerCase();
+                const dbNodes = mapping.get(stopNameFromDb);
+                if (dbNodes) for (const n of dbNodes) nodesToTry.add(n);
+            }
+        } catch {}
+
+        // 4. Try the base name (without parenthetical direction qualifier) to find all direction variants
+        const baseName = (stopNameFromDb || name).replace(/\([^)]*\)/g, "").trim();
+        if (baseName !== (stopNameFromDb || name)) {
+            for (const [mapName, mapNodes] of mapping) {
+                if (mapName.includes(baseName) || mapName.startsWith(baseName)) {
+                    for (const n of mapNodes) nodesToTry.add(n);
                 }
-            } catch {}
+            }
         }
 
         if (nodesToTry.size === 0) return [];
