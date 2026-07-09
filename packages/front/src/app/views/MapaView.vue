@@ -144,24 +144,34 @@ function initMap(center: [number, number]) {
 }
 
 const router = useRouter();
-let carouselThrottle: ReturnType<typeof setTimeout> | null = null;
-
-function onCarouselScroll(e: Event, nl: { line: string; entries: NearbyLineEntry[] }) {
-    if (carouselThrottle) return;
-    carouselThrottle = setTimeout(() => { carouselThrottle = null; }, 400);
-    const el = e.currentTarget as HTMLElement;
-    const idx = Math.round(el.scrollLeft / el.clientWidth);
-    if (carouselIdx.get(nl.line) === idx) return;
-    carouselIdx.set(nl.line, idx);
-    const entry = nl.entries[idx];
-    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+function onCarouselTouchStart(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    (e.currentTarget as any)._swipeStartX = e.touches[0].clientX;
+    (e.currentTarget as any)._swipeStartY = e.touches[0].clientY;
 }
 
 function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
     const el = e.currentTarget as HTMLElement;
-    const idx = Math.round(el.scrollLeft / el.clientWidth);
-    carouselIdx.set(nl.line, idx);
-    const entry = nl.entries[idx];
+    const startX = (el as any)._swipeStartX ?? 0;
+    const startY = (el as any)._swipeStartY ?? 0;
+    const dx = startX - e.changedTouches[0].clientX;
+    const dy = Math.abs(startY - e.changedTouches[0].clientY);
+    if (Math.abs(dx) < 30 || Math.abs(dx) < dy) return;
+    const cur = carouselIdx.get(nl.line) ?? 0;
+    const next = dx > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
+    if (next === cur) return;
+    carouselIdx.set(nl.line, next);
+    const entry = nl.entries[next];
+    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+}
+
+function onCarouselWheel(e: WheelEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    const cur = carouselIdx.get(nl.line) ?? 0;
+    const next = e.deltaX > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
+    if (next === cur) return;
+    carouselIdx.set(nl.line, next);
+    const entry = nl.entries[next];
     if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
 }
 
@@ -246,8 +256,8 @@ onUnmounted(() => {
             <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="(e) => { const idx = carouselIdx.get(nl.line) ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                    <div @scroll="(e) => onCarouselScroll(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => { if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); e.currentTarget.scrollLeft += e.deltaX; } }" data-carousel class="flex snap-x snap-mandatory overflow-x-auto overflow-y-hidden no-scrollbar" style="scroll-behavior: smooth;">
-                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" class="snap-start shrink-0 w-full">
+                    <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
+                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" v-show="(carouselIdx.get(nl.line) ?? 0) === ei" class="w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
                                     <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
