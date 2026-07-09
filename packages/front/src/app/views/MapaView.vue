@@ -4,7 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
-import { CircleArrowRight } from "lucide-vue-next";
+import { ArrowRightCircle } from "lucide-vue-next";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -248,7 +248,7 @@ onUnmounted(() => {
                                 <div class="min-w-0 flex-1">
                                     <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
                                     <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
-                                        <CircleArrowRight :size="16" />
+                                        <ArrowRightCircle :size="16" />
                                         <span class="truncate">{{ entry.destination }}</span>
                                     </div>
                                     <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
