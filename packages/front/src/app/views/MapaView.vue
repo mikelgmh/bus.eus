@@ -285,7 +285,7 @@ onUnmounted(() => {
                             <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
                                 <div class="px-4 py-3 flex items-center justify-between">
                                     <div class="min-w-0 flex-1">
-                                        <div class="text-white font-black text-[32px] leading-none truncate">{{ nl.lineName }}</div>
+                                        <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
                                             <ArrowRightCircle :size="16" />
                                             <span class="truncate">{{ entry.destination }}</span>

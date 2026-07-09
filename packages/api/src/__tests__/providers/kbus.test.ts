@@ -62,10 +62,10 @@ describe("kbus provider", () => {
         expect(p.name).toBe("Kbus");
     });
 
-    it("mergeLineCode maps S-H and S-AH to S", async () => {
+    it("mergeLineCode maps S-H and S-AH to ZIRKULARRA", async () => {
         const mod = await import("../../providers/kbus/index");
-        expect(mod.mergeLineCode?.("S-H")).toBe("S");
-        expect(mod.mergeLineCode?.("S-AH")).toBe("S");
+        expect(mod.mergeLineCode?.("S-H")).toBe("ZIRKULARRA");
+        expect(mod.mergeLineCode?.("S-AH")).toBe("ZIRKULARRA");
         expect(mod.mergeLineCode?.("ER-LA")).toBe("ER-LA");
         expect(mod.mergeLineCode?.("CA-KA")).toBe("CA-KA");
     });
