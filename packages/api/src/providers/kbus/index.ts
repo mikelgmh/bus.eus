@@ -35,6 +35,10 @@ export function __resetStopMappingForTest() {
     stopNameToNode = null;
 }
 
+function normalizeStopName(name: string): string {
+    return name.trim().toLowerCase().replace(/\s+/g, " ").replace(/\(/g, "(").replace(/\)/g, ")");
+}
+
 async function ensureStopMapping(): Promise<Map<string, string>> {
     if (stopNameToNode) return stopNameToNode;
     stopNameToNode = new Map();
@@ -48,9 +52,13 @@ async function ensureStopMapping(): Promise<Map<string, string>> {
         for (const e of edges) {
             for (const ruta of (e.node?.rutas ?? [])) {
                 for (const p of (ruta.paradas ?? [])) {
-                    // Map by name (normalized)
-                    const name = (p.nombre as string).trim().toLowerCase();
+                    const name = normalizeStopName(p.nombre as string);
                     stopNameToNode.set(name, p.label as string);
+                    // Also store without parenthetical qualifiers for fuzzy matching
+                    const simple = name.replace(/\([^)]*\)/g, "").trim();
+                    if (simple !== name && !stopNameToNode.has(simple)) {
+                        stopNameToNode.set(simple, p.label as string);
+                    }
                 }
             }
         }
@@ -159,31 +167,63 @@ class KbusProvider implements TransportProvider {
 
     async syncStops(): Promise<void> {
         try {
+            // Load the kbus website mapping (stop name → numeric node ID)
+            const nameToNode = await ensureStopMapping();
+            if (nameToNode.size === 0) {
+                logger.warn("kbus: no stop mapping available, cannot sync stops");
+                return;
+            }
+            // Also build reverse mapping: node ID → stop name
+            const nodeToName = new Map<string, string>();
+            for (const [name, nodeId] of nameToNode) {
+                if (!nodeToName.has(nodeId)) nodeToName.set(nodeId, name);
+            }
+
             const dir = await downloadAndParseGtfs();
             const stopsData = readCsv(join(dir, "stops.txt"));
 
+            // Build mapping from GTFS stop_id (text name) → node ID
+            const gtfsToNode = new Map<string, string>();
+            const nameToNodeDirect = new Map(nameToNode);
+            let fallbackId = 9000;
+            for (const s of stopsData) {
+                let name = normalizeStopName(s.stop_name || "");
+                let nodeId = nameToNodeDirect.get(name);
+                if (!nodeId) {
+                    const simple = name.replace(/\([^)]*\)/g, "").trim();
+                    nodeId = nameToNodeDirect.get(simple);
+                }
+                // Fallback: assign a numeric ID for unmapped stops
+                if (!nodeId) {
+                    nodeId = String(fallbackId++);
+                    logger.warn("kbus: no node for stop %s, using fallback %s", s.stop_id, nodeId);
+                }
+                gtfsToNode.set(s.stop_id, nodeId);
+            }
+
             let inserted = 0;
             for (const s of stopsData) {
-                const code = s.stop_code || s.stop_id;
-                if (!code) continue;
+                const nodeId = gtfsToNode.get(s.stop_id);
+                if (!nodeId) continue;
                 try {
                     await db.insert(stops).values({
-                        code,
-                        name: s.stop_name || "Parada " + code,
+                        code: nodeId,
+                        name: s.stop_name || "Parada " + nodeId,
                         municipality: null,
                         latitude: s.stop_lat || null,
                         longitude: s.stop_lon || null,
                         company: COMPANY,
                     }).onConflictDoUpdate({
                         target: stops.code,
-                        set: { name: s.stop_name || "Parada " + code, latitude: s.stop_lat || null, longitude: s.stop_lon || null, company: COMPANY },
+                        set: { name: s.stop_name || "Parada " + nodeId, latitude: s.stop_lat || null, longitude: s.stop_lon || null, company: COMPANY },
                     });
                     inserted++;
-                } catch (e) { logger.error(e, "kbus: stop %s", code); }
+                } catch (e) { logger.error(e, "kbus: stop %s", nodeId); }
             }
-            logger.info({ total: stopsData.length, inserted }, "kbus: stops synced");
+            const mappedFromApi = [...gtfsToNode.values()].filter((id) => parseInt(id) < 9000).length;
+            logger.info({ total: stopsData.length, inserted, mappedFromApi, fallback: gtfsToNode.size - mappedFromApi }, "kbus: stops synced");
 
-            // Sync line-stops from trips + stop_times
+            // Sync line-stops from trips + stop_times (using node IDs)
             const tripsData = readCsv(join(dir, "trips.txt"));
             const stopTimesData = readCsv(join(dir, "stop_times.txt"));
 
@@ -205,7 +245,8 @@ class KbusProvider implements TransportProvider {
                 if (!info) continue;
                 const key = info.lineCode;
                 if (!lineStopOrder.has(key)) lineStopOrder.set(key, []);
-                lineStopOrder.get(key)!.push({ stopCode: st.stop_id, order: parseInt(st.stop_sequence || "0") });
+                const nodeId = gtfsToNode.get(st.stop_id) || st.stop_id;
+                lineStopOrder.get(key)!.push({ stopCode: nodeId, order: parseInt(st.stop_sequence || "0") });
             }
 
             const allLineStops: Array<{ lineCode: string; stopCode: string; orderIndex: number; direction: string }> = [];
