@@ -89,10 +89,7 @@ function initMap(center: [number, number]) {
         for (const [code, s] of stopMap) {
             const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
             m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => {
-                const nl = nearbyLines.value.find((l) => l.entries.some((e) => e.stop.code === code));
-                if (nl) router.push("/lineas/" + nl.line);
-            });
+            m.on("click", () => router.push("/paradas/" + code));
             stopMarkers.push(m);
         }
 
