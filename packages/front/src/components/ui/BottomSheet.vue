@@ -67,17 +67,19 @@ provide('registerScrollEl', (el: HTMLElement | null) => {
     return () => { scrollEl = null; };
 });
 
+let touchOnScroll = false;
+
 // Touch handlers on the entire content area (covers search bar, header, etc.)
 function onAreaTouchStart(e: TouchEvent) {
     if (e.touches.length !== 1) return;
     startY.value = e.touches[0].clientY;
     startVisible.value = visibleHeight.value;
+    touchOnScroll = scrollEl ? scrollEl.contains(e.target as HTMLElement) : false;
 }
 
 function onAreaTouchMove(e: TouchEvent) {
     if (e.touches.length !== 1) return;
     const dy = startY.value - e.touches[0].clientY;
-    const atTop = scrollEl ? scrollEl.scrollTop <= 0 : true;
 
     if (visibleHeight.value < snapMax) {
         // Expand on swipe up
@@ -88,10 +90,14 @@ function onAreaTouchMove(e: TouchEvent) {
         return;
     }
 
-    if (dy < 0 && atTop) {
-        // Collapse on swipe down at top
-        e.preventDefault();
-        visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
+    if (dy < 0) {
+        // Collapse on swipe down
+        // Only block collapse if touch is on scrollable area AND content is not at top
+        const atTop = touchOnScroll ? (scrollEl ? scrollEl.scrollTop <= 0 : true) : true;
+        if (atTop) {
+            e.preventDefault();
+            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
+        }
         return;
     }
 }
