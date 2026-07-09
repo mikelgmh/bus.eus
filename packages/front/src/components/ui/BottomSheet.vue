@@ -77,16 +77,18 @@ provide('registerScrollEl', (el: HTMLElement | null) => {
         const dy = touchStartY - e.touches[0].clientY;
 
         if (visibleHeight.value < snapMax) {
-            // Sheet not at max → expand upward, prevent content scroll
-            e.preventDefault();
-            visibleHeight.value = Math.max(snapMin, Math.min(snapMax, visibleHeight.value + dy));
+            // Sheet not at max → expand only when swiping up (dy > 0)
+            if (dy > 0) {
+                e.preventDefault();
+                visibleHeight.value = Math.min(snapMax, visibleHeight.value + dy);
+            }
             return;
         }
 
         if (dy < 0 && el.scrollTop <= 0) {
             // At max, content at top, dragging down → collapse
             e.preventDefault();
-            visibleHeight.value = Math.max(snapPartial, Math.min(snapMax, visibleHeight.value + dy));
+            visibleHeight.value = Math.max(snapPartial, visibleHeight.value + dy);
             return;
         }
 
@@ -116,19 +118,19 @@ provide('registerScrollEl', (el: HTMLElement | null) => {
 
 // Wheel handler on the entire sheet to expand/collapse
 function onContentWheel(e: WheelEvent) {
-    if (visibleHeight.value >= snapMax && e.deltaY > 0) return; // let content scroll
     if (visibleHeight.value < snapMax && e.deltaY > 0) {
         // Scroll down while collapsed → expand
         visibleHeight.value = Math.min(snapMax, visibleHeight.value + e.deltaY * 0.5);
         e.preventDefault();
     } else if (visibleHeight.value >= snapMax && e.deltaY < 0) {
-        // At max, scroll up → check if content is at top
+        // At max, scroll up → check if content is at top to collapse
         const scrollEl = contentEl.value?.querySelector('[data-scroll]') as HTMLElement | null;
         if (scrollEl && scrollEl.scrollTop <= 0) {
             visibleHeight.value = Math.max(snapPartial, visibleHeight.value + e.deltaY * 0.5);
             e.preventDefault();
         }
     }
+    // e.deltaY > 0 at max: let content scroll naturally
 }
 
 onMounted(() => {
