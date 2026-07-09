@@ -257,25 +257,27 @@ onUnmounted(() => {
             <div class="flex flex-col">
                 <div v-for="nl in nearbyLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
-                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" v-show="(carouselIdx[nl.line] ?? 0) === ei" class="w-full">
-                            <div class="px-4 py-3 flex items-center justify-between">
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
-                                    <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
-                                        <ArrowRightCircle :size="16" />
-                                        <span class="truncate">{{ entry.destination }}</span>
-                                    </div>
-                                    <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
-                                </div>
-                                <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
-                                    <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
-                                    <div v-else-if="entry.times?.length" class="text-white flex flex-col items-center">
-                                        <div class="text-2xl font-black leading-none">
-                                            <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                        <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
+                            <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
+                                <div class="px-4 py-3 flex items-center justify-between">
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
+                                        <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
+                                            <ArrowRightCircle :size="16" />
+                                            <span class="truncate">{{ entry.destination }}</span>
                                         </div>
-                                        <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                        <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
                                     </div>
-                                    <div v-else class="text-white/50 text-xs">--</div>
+                                    <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
+                                        <div v-if="entry.timesLoading" class="text-white/60 text-xs">...</div>
+                                        <div v-else-if="entry.times?.length" class="text-white flex flex-col items-center">
+                                            <div class="text-2xl font-black leading-none">
+                                                <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                            </div>
+                                            <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                        </div>
+                                        <div v-else class="text-white/50 text-xs">--</div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
