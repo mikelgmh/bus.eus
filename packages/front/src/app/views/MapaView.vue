@@ -255,9 +255,9 @@ onUnmounted(() => {
 
             <div data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-8 bg-white">
             <div class="flex flex-col">
-                <div v-for="nl in nearbyLines" :key="nl.line" @click="() => { const idx = carouselIdx.value[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                <div v-for="nl in nearbyLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm border border-gray-100 active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
-                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" v-show="(carouselIdx.value[nl.line] ?? 0) === ei" class="w-full">
+                        <div v-for="(entry, ei) in nl.entries" :key="entry.direction" v-show="(carouselIdx[nl.line] ?? 0) === ei" class="w-full">
                             <div class="px-4 py-3 flex items-center justify-between">
                                 <div class="min-w-0 flex-1">
                                     <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
@@ -281,7 +281,7 @@ onUnmounted(() => {
                         </div>
                     </div>
                     <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
-                        <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === (carouselIdx.value[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'"></span>
+                        <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'"></span>
                     </div>
                 </div>
 
