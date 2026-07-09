@@ -272,7 +272,7 @@ onUnmounted(() => {
                     <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
                         <span class="material-symbols-outlined text-[22px]">search</span>
                     </div>
-                    <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-2xl bg-gray-100/80 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
+                    <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-2xl bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
                 </div>
             </div>
         </template>
