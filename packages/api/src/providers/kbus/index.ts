@@ -206,20 +206,6 @@ class KbusProvider implements TransportProvider {
                 logger.warn("kbus: no stop mapping available, cannot sync stops");
                 return;
             }
-            // Flatten to a single node ID per name (pick first one)
-            const nameToFirstNode = new Map<string, string>();
-            for (const [name, nodes] of nameToNodes) {
-                const first = [...nodes][0];
-                if (first) nameToFirstNode.set(name, first);
-            }
-            // Build reverse mapping: node ID → stop name
-            const nodeToName = new Map<string, string>();
-            for (const [name, nodes] of nameToNodes) {
-                for (const nodeId of nodes) {
-                    if (!nodeToName.has(nodeId)) nodeToName.set(nodeId, name);
-                }
-            }
-
             const dir = await downloadAndParseGtfs();
             const stopsData = readCsv(join(dir, "stops.txt"));
 
@@ -227,18 +213,47 @@ class KbusProvider implements TransportProvider {
             const gtfsToNode = new Map<string, string>();
             let fallbackId = 9000;
             for (const s of stopsData) {
-                let name = normalizeStopName(s.stop_name || "");
-                let nodeId = nameToFirstNode.get(name);
-                if (!nodeId) {
-                    const simple = name.replace(/\([^)]*\)/g, "").trim();
-                    nodeId = nameToFirstNode.get(simple);
+                const origName = normalizeStopName(s.stop_name || "");
+                const simpleName = origName.replace(/\([^)]*\)/g, "").trim();
+
+                // Try exact name match first (e.g., "zuazo (sentido horario)" → 6031)
+                let nodeSet = nameToNodes.get(origName);
+                // Then try with base name to find all direction variants
+                if (!nodeSet || nodeSet.size === 0) {
+                    nodeSet = nameToNodes.get(simpleName);
                 }
-                // Fallback: assign a numeric ID for unmapped stops
-                if (!nodeId) {
-                    nodeId = String(fallbackId++);
-                    logger.warn("kbus: no node for stop %s, using fallback %s", s.stop_id, nodeId);
+                // Finally, try to find any mapping entry that contains this name
+                if (!nodeSet || nodeSet.size === 0) {
+                    for (const [mapName, nodes] of nameToNodes) {
+                        if (mapName.includes(simpleName) || simpleName.includes(mapName)) {
+                            nodeSet = nodes;
+                            break;
+                        }
+                    }
                 }
-                gtfsToNode.set(s.stop_id, nodeId);
+
+                if (nodeSet && nodeSet.size > 0) {
+                    // Try to find the BEST match: prefer "sentido horario" for direction-specific stops,
+                    // "sentido antihorario" for others, and first one as fallback
+                    const hasDirection = origName.includes("sentido");
+                    const isAnti = origName.includes("antihorario");
+                    let bestNode: string | null = null;
+                    for (const n of nodeSet) {
+                        if (!bestNode) bestNode = n;
+                        // Check the original mapping name for this node to find the best direction match
+                        for (const [mn, mNodes] of nameToNodes) {
+                            if (mNodes.has(n)) {
+                                if (hasDirection && isAnti && mn.includes("antihorario")) bestNode = n;
+                                else if (hasDirection && !isAnti && mn.includes("horario") && !mn.includes("antihorario")) bestNode = n;
+                            }
+                        }
+                    }
+                    gtfsToNode.set(s.stop_id, bestNode!);
+                } else {
+                    const fallback = String(fallbackId++);
+                    logger.warn("kbus: no node for stop %s, using fallback %s", s.stop_id, fallback);
+                    gtfsToNode.set(s.stop_id, fallback);
+                }
             }
 
             let inserted = 0;
@@ -288,7 +303,8 @@ class KbusProvider implements TransportProvider {
                 const key = info.lineCode;
                 if (!lineStopOrder.has(key)) lineStopOrder.set(key, []);
                 const nodeId = gtfsToNode.get(st.stop_id) || st.stop_id;
-                lineStopOrder.get(key)!.push({ stopCode: nodeId, order: parseInt(st.stop_sequence || "0"), dir: lineDirection(info.routeId) });
+                const dir = lineDirection(info.routeId);
+                lineStopOrder.get(key)!.push({ stopCode: nodeId, order: parseInt(st.stop_sequence || "0"), dir });
             }
 
             const allLineStops: Array<{ lineCode: string; stopCode: string; orderIndex: number; direction: string }> = [];
@@ -343,13 +359,11 @@ class KbusProvider implements TransportProvider {
             }
         } catch {}
 
-        // 4. Try the base name (without parenthetical direction qualifier) to find all direction variants
+        // 4. Try the base name to find all direction variants (e.g., "zuazo" → "zuazo (sentido horario)", "zuazo (sentido antihorario)")
         const baseName = (stopNameFromDb || name).replace(/\([^)]*\)/g, "").trim();
-        if (baseName !== (stopNameFromDb || name)) {
-            for (const [mapName, mapNodes] of mapping) {
-                if (mapName.includes(baseName) || mapName.startsWith(baseName)) {
-                    for (const n of mapNodes) nodesToTry.add(n);
-                }
+        for (const [mapName, mapNodes] of mapping) {
+            if (mapName.includes(baseName) || baseName.includes(mapName)) {
+                for (const n of mapNodes) nodesToTry.add(n);
             }
         }
 
