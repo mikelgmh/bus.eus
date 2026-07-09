@@ -98,6 +98,7 @@ export const apiRoutes = new Elysia()
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
         const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }> = [];
+        // Nearby stops from in-memory Bizkaibus data
         for (const s of stopsCoordinates) {
             if (seen.has(s.code)) continue;
             seen.add(s.code);
@@ -106,6 +107,24 @@ export const apiRoutes = new Elysia()
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
             if (d <= radius) nearby.push({ code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, lines: stopLines.get(s.code) || [], latitude: slat, longitude: slon, distance: d });
+        }
+        // Nearby stops from DB (kbus, bilbobus, etc.)
+        const dbStops = await db.select({
+            code: stops.code,
+            name: stops.name,
+            latitude: stops.latitude,
+            longitude: stops.longitude,
+            company: stops.company,
+        }).from(stops).where(sql`company != 'bizkaibus' AND latitude IS NOT NULL AND longitude IS NOT NULL`);
+        for (const s of dbStops) {
+            const code = String(parseInt(s.code, 10)) || s.code;
+            if (seen.has(code)) continue;
+            seen.add(code);
+            const slat = parseFloat(s.latitude!);
+            const slon = parseFloat(s.longitude!);
+            if (isNaN(slat) || isNaN(slon)) continue;
+            const d = haversineKm(lat, lon, slat, slon);
+            if (d <= radius) nearby.push({ code, name: s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d });
         }
         nearby.sort((a, b) => a.distance - b.distance);
         return nearby.slice(0, 50);
@@ -117,7 +136,7 @@ export const apiRoutes = new Elysia()
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
         const entryMap = new Map<string, { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }>();
-        const linesSeen = new Set<string>();
+        // Nearby lines from in-memory Bizkaibus data
         for (const s of stopsCoordinates) {
             if (seen.has(s.code)) continue;
             seen.add(s.code);
@@ -126,9 +145,8 @@ export const apiRoutes = new Elysia()
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
             if (d > radius) continue;
-            const lines = stopLines.get(s.code) || [];
-            for (const lineCode of lines) {
-                linesSeen.add(lineCode);
+            const lineCodes = stopLines.get(s.code) || [];
+            for (const lineCode of lineCodes) {
                 const dirs = lineStopDirs.get(lineCode)?.get(s.code) || ["IDA"];
                 const lineName = lineNames.get(lineCode) || lineCode;
                 const parts = lineName.split(" - ");
@@ -144,11 +162,48 @@ export const apiRoutes = new Elysia()
                 }
             }
         }
+        // Nearby lines from DB (kbus, bilbobus, etc.)
+        const dbLineStops = await db.select({
+            stopCode: stops.code,
+            stopName: stops.name,
+            stopLat: stops.latitude,
+            stopLon: stops.longitude,
+            lineCode: lineStops.lineCode,
+            direction: lineStops.direction,
+        })
+        .from(lineStops)
+        .leftJoin(stops, eq(stops.code, lineStops.stopCode))
+        .where(sql`stops.company != 'bizkaibus' AND stops.latitude IS NOT NULL AND stops.longitude IS NOT NULL`);
+        const dbLineInfo = new Map<string, string>();
+        const dbLines = await db.select({ code: lines.code, description: lines.description }).from(lines).where(sql`company != 'bizkaibus'`);
+        for (const l of dbLines) dbLineInfo.set(l.code, l.description || l.code);
+        for (const s of dbLineStops) {
+            const code = String(parseInt(s.stopCode, 10)) || s.stopCode;
+            if (seen.has(code)) continue;
+            seen.add(code);
+            const slat = parseFloat(s.stopLat!);
+            const slon = parseFloat(s.stopLon!);
+            if (isNaN(slat) || isNaN(slon)) continue;
+            const d = haversineKm(lat, lon, slat, slon);
+            if (d > radius) continue;
+            const lineName = dbLineInfo.get(s.lineCode) || s.lineCode;
+            const parts = lineName.split(" - ");
+            const direction = s.direction === "vuelta" ? "VUELTA" : "IDA";
+            const key = `${s.lineCode}:${direction}`;
+            const existing = entryMap.get(key);
+            if (!existing || d < existing.stop.distance) {
+                const destination = direction === "IDA"
+                    ? parts[parts.length - 1] || ""
+                    : parts[0] || "";
+                entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon } });
+            }
+        }
         const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>();
         for (const [key, entry] of entryMap) {
             const [lineCode] = key.split(":");
+            const ln = lineNames.get(lineCode) || dbLineInfo.get(lineCode) || lineCode;
             if (!grouped.has(lineCode)) {
-                grouped.set(lineCode, { line: lineCode, lineName: lineNames.get(lineCode) || lineCode, entries: [] });
+                grouped.set(lineCode, { line: lineCode, lineName: ln, entries: [] });
             }
             grouped.get(lineCode)!.entries.push(entry);
         }

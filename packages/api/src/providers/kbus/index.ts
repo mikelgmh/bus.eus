@@ -15,6 +15,8 @@ const FETCH_TIMEOUT = 120_000;
 const SIRI_VEHICLES = "https://ctb-siri.s3.eu-south-2.amazonaws.com/kbus-vehicle-positions.xml";
 const SIRI_ALERTS = "https://ctb-siri.s3.eu-south-2.amazonaws.com/kbus-service-alerts.xml";
 const GTFS_ZIP = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/kbus.zip";
+const STOP_TIMES_API = "https://www.kbus.eus/getNodeTime.php?node=";
+const KBUS_PAGE_DATA = "https://www.kbus.eus/page-data/proximo-bus/page-data.json";
 
 const parser = new XMLParser({
     ignoreAttributes: false,
@@ -24,6 +26,36 @@ const parser = new XMLParser({
         ["LINEA", "ORDUTEGIA", "IBILBIDEA", "UDALERRIA", "GUNEA", "VehicleActivity", "TARIFA",
          "PtSituationElement", "Summary", "Description", "AffectedVehicleJourney"].includes(name),
 });
+
+// Mapping from GTFS stop name → kbus numeric node ID
+let stopNameToNode: Map<string, string> | null = null;
+
+async function ensureStopMapping(): Promise<Map<string, string>> {
+    if (stopNameToNode) return stopNameToNode;
+    stopNameToNode = new Map();
+
+    try {
+        const res = await fetch(KBUS_PAGE_DATA, { signal: AbortSignal.timeout(15000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json() as any;
+        const edges = data?.result?.data?.lineas?.edges ?? [];
+
+        for (const e of edges) {
+            for (const ruta of (e.node?.rutas ?? [])) {
+                for (const p of (ruta.paradas ?? [])) {
+                    // Map by name (normalized)
+                    const name = (p.nombre as string).trim().toLowerCase();
+                    stopNameToNode.set(name, p.label as string);
+                }
+            }
+        }
+        logger.info({ stops: stopNameToNode.size }, "kbus: loaded stop mapping");
+    } catch (e) {
+        logger.error(e as Error, "kbus: failed to load stop mapping");
+    }
+
+    return stopNameToNode;
+}
 
 async function fetchXml(url: string): Promise<string | null> {
     try {
@@ -80,9 +112,9 @@ async function downloadAndParseGtfs() {
 
     const res = await fetch(GTFS_ZIP, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const buf = Buffer.from(await res.arrayBuffer());
+    if (!existsSync(tmpDir)) execSync(`mkdir -p "${tmpDir}"`);
     const zipPath = join(tmpDir, "kbus.zip");
     writeFileSync(zipPath, buf);
-
     execSync(`unzip -o "${zipPath}" -d "${tmpDir}" 2>/dev/null`);
 
     return tmpDir;
@@ -192,7 +224,6 @@ class KbusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "kbus: line-stops synced");
 
-            // Cleanup temp dir
             execSync(`rm -rf "${dir}"`);
         } catch (e) {
             logger.error(e, "kbus: stops sync failed");
@@ -200,70 +231,48 @@ class KbusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        const mapping = await ensureStopMapping();
+        // Try to find the numeric node ID for this stop
+        const name = stopCode.trim().toLowerCase();
+        let nodeId = mapping.get(name);
+        // Also try to find by matching the stop name from DB
+        if (!nodeId) {
+            try {
+                const [stop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, stopCode)).limit(1);
+                if (stop?.name) {
+                    const stopName = stop.name.trim().toLowerCase();
+                    nodeId = mapping.get(stopName);
+                }
+            } catch {}
+        }
+
+        if (!nodeId) return [];
+
         try {
-            const dir = await downloadAndParseGtfs();
-            const stopTimesData = readCsv(join(dir, "stop_times.txt"));
-            const tripsData = readCsv(join(dir, "trips.txt"));
-            const routesData = readCsv(join(dir, "routes.txt"));
-            const calendarData = readCsv(join(dir, "calendar.txt"));
+            const url = STOP_TIMES_API + nodeId;
+            const res = await fetch(url, {
+                headers: { accept: "application/json" },
+                signal: AbortSignal.timeout(10000),
+            });
+            if (!res.ok) return [];
+            const data = await res.json() as Array<{ linea: string; vh_first: { direccion: string; tiempo: number }; vh_second?: { direccion: string; tiempo: number } }>;
+            if (!Array.isArray(data) || data.length === 0) return [];
 
-            const routeMap = new Map<string, string>();
-            for (const r of routesData) {
-                routeMap.set(r.route_id, r.route_short_name || r.route_id);
-            }
-
-            const tripRouteMap = new Map<string, { line: string; headsign: string }>();
-            for (const t of tripsData) {
-                tripRouteMap.set(t.trip_id, {
-                    line: routeMap.get(t.route_id) || t.route_id,
-                    headsign: t.trip_headsign || "",
-                });
-            }
-
-            const today = new Date();
-            const dayNames = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-            const todayName = dayNames[today.getDay()];
-            const todayStr = today.toISOString().slice(0, 10).replace(/-/g, "");
-
-            const activeServiceIds = new Set<string>();
-            for (const c of calendarData) {
-                if (c.start_date <= todayStr && c.end_date >= todayStr && c[todayName] === "1") {
-                    activeServiceIds.add(c.service_id);
+            const results: ProviderStopTime[] = [];
+            for (const item of data) {
+                if (item.vh_first && item.vh_first.tiempo > 0 && item.vh_first.tiempo < 86400) {
+                    const minutes = Math.round(item.vh_first.tiempo / 60);
+                    const secondMinutes = item.vh_second?.tiempo && item.vh_second.tiempo < 86400 ? Math.round(item.vh_second.tiempo / 60) : 0;
+                    results.push({
+                        minutes: [minutes, secondMinutes],
+                        destiny: item.vh_first.direccion || "",
+                        line: item.linea || "",
+                    });
                 }
             }
-
-            const nowMinutes = today.getHours() * 60 + today.getMinutes();
-            const results: ProviderStopTime[] = [];
-            const seen = new Set<string>();
-
-            for (const st of stopTimesData) {
-                if (st.stop_id !== stopCode && st.stop_code !== stopCode) continue;
-                const tripInfo = tripRouteMap.get(st.trip_id);
-                if (!tripInfo) continue;
-
-                const parts = st.arrival_time?.split(":") || [];
-                if (parts.length < 2) continue;
-                const depMinutes = parseInt(parts[0]) * 60 + parseInt(parts[1]);
-                const minutesUntil = depMinutes - nowMinutes;
-                if (minutesUntil < 0) continue;
-
-                const key = `${tripInfo.line}:${st.trip_id}`;
-                if (seen.has(key)) continue;
-                seen.add(key);
-
-                results.push({
-                    minutes: [minutesUntil, 0],
-                    destiny: tripInfo.headsign || "",
-                    line: tripInfo.line,
-                });
-
-                if (results.length >= 5) break;
-            }
-
-            results.sort((a, b) => a.minutes[0] - b.minutes[0]);
-            return results.slice(0, 3);
+            return results;
         } catch (e) {
-            logger.error(e, "kbus: fetchStopTimes failed");
+            logger.error(e as Error, "kbus: fetchStopTimes failed for node %s", nodeId);
             return [];
         }
     }
@@ -322,7 +331,7 @@ class KbusProvider implements TransportProvider {
                 const validity = s.ValidityPeriod ?? {};
                 const affects = s.Affects ?? {};
                 const journeys = affects.VehicleJourneys?.AffectedVehicleJourney ?? [];
-                const lines = (Array.isArray(journeys) ? journeys : [journeys]).map((j: any) => {
+                const lines2 = (Array.isArray(journeys) ? journeys : [journeys]).map((j: any) => {
                     const ref = j.LineRef ?? "";
                     return String(ref);
                 }).filter(Boolean);
@@ -337,7 +346,7 @@ class KbusProvider implements TransportProvider {
                     summaryEu: sumArr.find((sm: any) => sm["@_xml:lang"] === "eu")?.["#text"] ?? "",
                     descriptionEs: descArr.find((d: any) => d["@_xml:lang"] === "es")?.["#text"] ?? "",
                     descriptionEu: descArr.find((d: any) => d["@_xml:lang"] === "eu")?.["#text"] ?? "",
-                    affectedLines: lines,
+                    affectedLines: lines2,
                     company: COMPANY,
                 };
             });
