@@ -1,27 +1,109 @@
 import { migrate } from "drizzle-orm/postgres-js/migrator";
+import { sql } from "drizzle-orm";
 import { db } from "./index";
 import { logger } from "../lib/logger";
+import path from "path";
+import fs from "fs";
+
+function findMigrationsFolder(): string {
+    const candidates = [
+        path.resolve(import.meta.dirname, "../../drizzle"),
+        path.resolve("drizzle"),
+        path.resolve("packages/api/drizzle"),
+    ];
+    for (const candidate of candidates) {
+        if (fs.existsSync(path.join(candidate, "meta/_journal.json"))) {
+            return candidate;
+        }
+    }
+    return "";
+}
 
 export async function runMigrations() {
     logger.info("Running database migrations...");
-    try {
-        await migrate(db, { migrationsFolder: "drizzle" });
-        logger.info("Migrations completed");
-    } catch (e) {
-        logger.warn(e, "Standard migration failed, trying drizzle-kit push...");
+
+    await db.execute(sql`CREATE SCHEMA IF NOT EXISTS drizzle`);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS drizzle.__drizzle_migrations (
+            id   SERIAL PRIMARY KEY,
+            hash text   NOT NULL,
+            created_at  bigint
+        )
+    `);
+
+    // Bootstrap auth tables for better-auth (created here so they exist even
+    // when running from a fresh deployment without SQL migration files in git).
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "user" (
+            "id" text PRIMARY KEY NOT NULL,
+            "name" text NOT NULL,
+            "email" text NOT NULL UNIQUE,
+            "email_verified" boolean NOT NULL,
+            "image" text,
+            "role" text DEFAULT 'user',
+            "banned" boolean DEFAULT false,
+            "ban_reason" text,
+            "ban_expires" timestamp,
+            "created_at" timestamp NOT NULL,
+            "updated_at" timestamp NOT NULL
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "session" (
+            "id" text PRIMARY KEY NOT NULL,
+            "expires_at" timestamp NOT NULL,
+            "token" text NOT NULL UNIQUE,
+            "created_at" timestamp NOT NULL,
+            "updated_at" timestamp NOT NULL,
+            "ip_address" text,
+            "user_agent" text,
+            "user_id" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "account" (
+            "id" text PRIMARY KEY NOT NULL,
+            "account_id" text NOT NULL,
+            "provider_id" text NOT NULL,
+            "user_id" text NOT NULL REFERENCES "user"(id) ON DELETE CASCADE,
+            "access_token" text,
+            "refresh_token" text,
+            "id_token" text,
+            "access_token_expires_at" timestamp,
+            "refresh_token_expires_at" timestamp,
+            "scope" text,
+            "password" text,
+            "created_at" timestamp NOT NULL,
+            "updated_at" timestamp NOT NULL
+        )
+    `);
+    await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "account_provider_account_unique" ON "account"("provider_id", "account_id")
+    `);
+    await db.execute(sql`
+        CREATE INDEX IF NOT EXISTS "account_provider_user_unique" ON "account"("provider_id", "user_id")
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "verification" (
+            "id" text PRIMARY KEY NOT NULL,
+            "identifier" text NOT NULL,
+            "value" text NOT NULL,
+            "expires_at" timestamp NOT NULL,
+            "created_at" timestamp,
+            "updated_at" timestamp
+        )
+    `);
+
+    // Run SQL migration files if they exist (for non-auth schema changes)
+    const migrationsFolder = findMigrationsFolder();
+    if (migrationsFolder) {
         try {
-            const { spawnSync } = await import("child_process");
-            const result = spawnSync("bunx", ["drizzle-kit", "push"], {
-                cwd: process.cwd(),
-                stdio: "inherit",
-                env: { ...process.env },
-            });
-            if (result.status !== 0) {
-                throw new Error(`drizzle-kit push exited with code ${result.status}`);
-            }
-            logger.info("Database synced via drizzle-kit push");
-        } catch (e2) {
-            logger.error(e2, "All migration strategies failed, continuing anyway");
+            await migrate(db, { migrationsFolder });
+            logger.info("Migrations completed");
+        } catch (e) {
+            logger.warn(e, "SQL migration failed (tables may already exist)");
         }
+    } else {
+        logger.info("No migration folder found, auth tables bootstrapped directly");
     }
 }
