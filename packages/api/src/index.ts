@@ -85,6 +85,33 @@ setPublisher((topic, data) => app.server?.publish(topic, data));
 logger.info("WebSocket broadcast publisher ready");
 logger.info("API running at http://localhost:3000");
 
+// Auto-create admin user on startup
+const ADMIN_EMAIL = Bun.env.ADMIN_EMAIL || "mikelgmh@gmail.com";
+const ADMIN_PASSWORD = Bun.env.ADMIN_PASSWORD || "admin1234";
+setTimeout(async () => {
+    try {
+        const { auth } = await import("./utils/auth");
+        const { db } = await import("./db");
+        const { user } = await import("./db/schema/auth-schema");
+        const { eq } = await import("drizzle-orm");
+
+        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
+        if (!existing.length) {
+            const created = await auth.api.signUpEmail({
+                body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, name: "Admin" },
+            });
+            if (created?.user) {
+                await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
+                logger.info("Admin user created: %s", ADMIN_EMAIL);
+            }
+        } else {
+            await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
+        }
+    } catch (e) {
+        logger.warn(e, "Could not auto-create admin user (may already exist)");
+    }
+}, 3000);
+
 // Background sync for providers that aren't run by cron
 setTimeout(async () => {
     logger.info("Starting background provider syncs...");

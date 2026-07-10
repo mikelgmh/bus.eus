@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { authClient } from "../../../lib/auth-client";
+const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 
 const providers = ref<any[]>([]);
 const loading = ref(true);
@@ -17,7 +18,7 @@ async function syncCompany(company: string) {
     if (!headers) return;
     results.value[company] = "sincronizando...";
     try {
-        const res = await fetch(`/api/admin/sync/${company}`, { method: "POST", headers });
+        const res = await fetch(`${API_URL}/api/admin/sync/${company}`, { method: "POST", headers });
         const data = await res.json();
         results.value[company] = data?.success ? "ok" : "error";
     } catch { results.value[company] = "error"; }
@@ -28,7 +29,7 @@ async function syncAll() {
     if (!headers) return;
     results.value["all"] = "sincronizando...";
     try {
-        const res = await fetch(`/api/admin/sync`, { method: "POST", headers });
+        const res = await fetch(`${API_URL}/api/admin/sync`, { method: "POST", headers });
         const data = await res.json();
         if (data?.results) {
             for (const [k, v] of Object.entries(data.results)) results.value[k] = v as string;
@@ -40,7 +41,7 @@ async function syncAll() {
 onMounted(async () => {
     const headers = await getHeaders();
     if (!headers) { loading.value = false; return; }
-    const res = await fetch(`/api/admin/providers`, { headers });
+    const res = await fetch(`${API_URL}/api/admin/providers`, { headers });
     if (res.ok) providers.value = await res.json();
     loading.value = false;
 });

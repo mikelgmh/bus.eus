@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { authClient } from "../../../lib/auth-client";
+const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 
 const providers = ref<any[]>([]);
 const loading = ref(true);
@@ -8,7 +9,7 @@ const loading = ref(true);
 onMounted(async () => {
     const { data: session } = await authClient.getSession();
     if (!session) { loading.value = false; return; }
-    const res = await fetch(`/api/admin/providers`, {
+    const res = await fetch(`${API_URL}/api/admin/providers`, {
         headers: { Authorization: `Bearer ${session.session.token}` },
     });
     if (res.ok) providers.value = await res.json();

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from "vue";
+const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 import { authClient } from "../../../lib/auth-client";
 
 const lines = ref<any[]>([]);
@@ -9,7 +10,7 @@ const companyFilter = ref("");
 async function fetchLines() {
     const { data: session } = await authClient.getSession();
     if (!session) { loading.value = false; return; }
-    const url = companyFilter.value ? `/api/admin/lines?company=${companyFilter.value}` : `/api/admin/lines`;
+    const url = companyFilter.value ? `${API_URL}/api/admin/lines?company=${companyFilter.value}` : `${API_URL}/api/admin/lines`;
     const res = await fetch(url, {
         headers: { Authorization: `Bearer ${session.session.token}` },
     });

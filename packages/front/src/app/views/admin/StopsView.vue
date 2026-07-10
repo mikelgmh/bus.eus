@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, watch } from "vue";
+const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
 import { authClient } from "../../../lib/auth-client";
 
 const stops = ref<any[]>([]);
@@ -9,7 +10,7 @@ const search = ref("");
 async function loadStops() {
     const { data: session } = await authClient.getSession();
     if (!session) { loading.value = false; return; }
-    const url = search.value ? `/api/admin/stops?search=${encodeURIComponent(search.value)}&limit=200` : `/api/admin/stops?limit=200`;
+    const url = search.value ? `${API_URL}/api/admin/stops?search=${encodeURIComponent(search.value)}&limit=200` : `${API_URL}/api/admin/stops?limit=200`;
     const res = await fetch(url, {
         headers: { Authorization: `Bearer ${session.session.token}` },
     });
