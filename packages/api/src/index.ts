@@ -13,7 +13,7 @@ import { getAllProviders } from "./providers/registry";
 import { setPublisher } from "./services/broadcast";
 import { auth } from "./utils/auth";
 
-await runMigrations();
+runMigrations().catch((e) => logger.warn(e, "Migration failed, continuing..."));
 
 const app = new Elysia()
     .use(cors({
@@ -99,14 +99,12 @@ setTimeout(async () => {
         const { user, account } = await import("./db/schema/auth-schema");
         const { eq, and } = await import("drizzle-orm");
         const crypto = await import("node:crypto");
-        const bcrypt = await import("bcryptjs");
-
         const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
         const now = new Date();
 
         if (!existing.length) {
             const userId = crypto.randomUUID();
-            const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
+            const hashedPassword = await Bun.password.hash(ADMIN_PASSWORD);
             await db.insert(user).values({
                 id: userId,
                 name: "Admin",
@@ -132,7 +130,7 @@ setTimeout(async () => {
             const existingAccount = await db.select({ id: account.id }).from(account)
                 .where(and(eq(account.userId, existing[0].id), eq(account.providerId, "email"))).limit(1);
             if (!existingAccount.length) {
-                const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
+                const hashedPassword = await Bun.password.hash(ADMIN_PASSWORD);
                 await db.insert(account).values({
                     id: crypto.randomUUID(),
                     accountId: ADMIN_EMAIL,
