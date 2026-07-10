@@ -90,30 +90,59 @@ setPublisher((topic, data) => app.server?.publish(topic, data));
 logger.info("WebSocket broadcast publisher ready");
 logger.info("API running at http://localhost:3000");
 
-// Ensure admin user exists on startup (direct DB insert, avoids better-auth API)
+// Ensure admin user exists on startup
 const ADMIN_EMAIL = Bun.env.ADMIN_EMAIL || "mikelgmh@gmail.com";
+const ADMIN_PASSWORD = Bun.env.ADMIN_PASSWORD || "admin1234";
 setTimeout(async () => {
     try {
         const { db } = await import("./db");
-        const { user } = await import("./db/schema/auth-schema");
-        const { eq } = await import("drizzle-orm");
+        const { user, account } = await import("./db/schema/auth-schema");
+        const { eq, and } = await import("drizzle-orm");
         const crypto = await import("node:crypto");
+        const bcrypt = await import("bcryptjs");
 
         const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
+        const now = new Date();
+
         if (!existing.length) {
-            const now = new Date();
+            const userId = crypto.randomUUID();
+            const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
             await db.insert(user).values({
-                id: crypto.randomUUID(),
+                id: userId,
                 name: "Admin",
                 email: ADMIN_EMAIL,
                 emailVerified: true,
                 role: "admin",
                 createdAt: now,
                 updatedAt: now,
-            }).onConflictDoNothing();
+            });
+            await db.insert(account).values({
+                id: crypto.randomUUID(),
+                accountId: ADMIN_EMAIL,
+                providerId: "email",
+                userId,
+                password: hashedPassword,
+                createdAt: now,
+                updatedAt: now,
+            });
             logger.info("Admin user created: %s", ADMIN_EMAIL);
         } else {
             await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
+            // Ensure password is set
+            const existingAccount = await db.select({ id: account.id }).from(account)
+                .where(and(eq(account.userId, existing[0].id), eq(account.providerId, "email"))).limit(1);
+            if (!existingAccount.length) {
+                const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
+                await db.insert(account).values({
+                    id: crypto.randomUUID(),
+                    accountId: ADMIN_EMAIL,
+                    providerId: "email",
+                    userId: existing[0].id,
+                    password: hashedPassword,
+                    createdAt: now,
+                    updatedAt: now,
+                });
+            }
         }
     } catch (e) {
         logger.warn(e, "Could not ensure admin user exists");
