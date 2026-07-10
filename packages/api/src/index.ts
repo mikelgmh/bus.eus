@@ -17,7 +17,7 @@ runMigrations().catch((e) => logger.warn(e, "Migration failed, continuing..."));
 
 const app = new Elysia()
     .use(cors({
-        origin: (origin) => origin || "*",
+        origin: true,
         credentials: true,
         allowedHeaders: ["Content-Type", "Authorization"],
         methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
