@@ -67,29 +67,45 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         return { success: true, results };
     })
     .get("/lines", async ({ query }) => {
+        const page = parseInt(query.page as string) || 1;
+        const limit = Math.min(parseInt(query.limit as string) || 10, 200);
+        const offset = (page - 1) * limit;
+        const search = query.search as string | undefined;
         const company = query.company as string | undefined;
-        const q = db.select({
+
+        const base = db.select({
             code: lines.code,
             description: lines.description,
             operator: operators.name,
             company: lines.company,
         }).from(lines).leftJoin(operators, sql`${operators.code} = ${lines.operatorCode}`);
 
-        if (company) {
-            return q.where(sql`${lines.company} = ${company}`);
-        }
-        return q;
+        let countBase = sql`SELECT count(*) FROM ${lines} LEFT JOIN ${operators} ON ${operators.code} = ${lines.operatorCode}`;
+        let conditions = sql`TRUE`;
+
+        if (company) conditions = sql`${conditions} AND ${lines.company} = ${company}`;
+        if (search) conditions = sql`${conditions} AND (${lines.code} ILIKE ${'%' + search + '%'} OR ${lines.description} ILIKE ${'%' + search + '%'})`;
+
+        const [totalResult] = await db.execute(sql`SELECT count(*)::int as count FROM ${lines} LEFT JOIN ${operators} ON ${operators.code} = ${lines.operatorCode} WHERE ${conditions}`);
+        const total = Number((totalResult as any)?.count || 0);
+
+        const data = await base.where(conditions).limit(limit).offset(offset);
+        return { data, total, page, totalPages: Math.ceil(total / limit) };
     })
     .get("/stops", async ({ query }) => {
+        const page = parseInt(query.page as string) || 1;
+        const limit = Math.min(parseInt(query.limit as string) || 10, 500);
+        const offset = (page - 1) * limit;
         const search = query.search as string | undefined;
-        const limit = Math.min(parseInt(query.limit as string) || 100, 500);
-        const offset = parseInt(query.offset as string) || 0;
 
-        const q = db.select().from(stops).limit(limit).offset(offset);
-        if (search) {
-            return q.where(sql`${stops.name} ILIKE ${'%' + search + '%'} OR ${stops.code} ILIKE ${'%' + search + '%'}`);
-        }
-        return q;
+        let conditions = sql`TRUE`;
+        if (search) conditions = sql`(${stops.name} ILIKE ${'%' + search + '%'} OR ${stops.code} ILIKE ${'%' + search + '%'})`;
+
+        const [totalResult] = await db.execute(sql`SELECT count(*)::int as count FROM ${stops} WHERE ${conditions}`);
+        const total = Number((totalResult as any)?.count || 0);
+
+        const data = await db.select().from(stops).where(conditions).limit(limit).offset(offset);
+        return { data, total, page, totalPages: Math.ceil(total / limit) };
     })
     .get("/status", async () => {
         const vehicleCount = cache.get("vehiclePositions");
