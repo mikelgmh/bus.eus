@@ -31,6 +31,22 @@ const routes: RouteRecordRaw[] = [
         component: () => import("../app/views/FavoritosView.vue"),
     },
     {
+        path: "/admin/login",
+        name: "admin-login",
+        component: () => import("../app/views/admin/LoginView.vue"),
+    },
+    {
+        path: "/admin",
+        component: () => import("../app/views/admin/AdminLayout.vue"),
+        children: [
+            { path: "", name: "admin-dashboard", component: () => import("../app/views/admin/DashboardView.vue") },
+            { path: "sync", name: "admin-sync", component: () => import("../app/views/admin/SyncView.vue") },
+            { path: "lines", name: "admin-lines", component: () => import("../app/views/admin/LinesView.vue") },
+            { path: "stops", name: "admin-stops", component: () => import("../app/views/admin/StopsView.vue") },
+            { path: "providers", name: "admin-providers", component: () => import("../app/views/admin/ProvidersView.vue") },
+        ],
+    },
+    {
         path: "/:pathMatch(.*)*",
         name: "catch-all",
         redirect: "/",

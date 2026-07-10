@@ -2,6 +2,7 @@ import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { apiRoutes } from "./routes";
 import { timesRoutes, getCachedStopTimes } from "./routes/times";
+import { adminRoutes } from "./routes/admin";
 import { activeTopics, getTopicsWithSubscribers } from "./routes/ws";
 import { startCronJobs } from "./cron";
 import { runMigrations } from "./db/migrate";
@@ -10,6 +11,7 @@ import { syncAllRoutes } from "./services/wfs-routes";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
 import { setPublisher } from "./services/broadcast";
+import { auth } from "./utils/auth";
 
 await runMigrations();
 
@@ -19,6 +21,8 @@ const app = new Elysia()
     .get("/health", () => ({ status: "ok", uptime: process.uptime() }))
     .use(apiRoutes)
     .use(timesRoutes)
+    .use(adminRoutes)
+    .mount(auth.handler)
     .ws("/ws", {
         open(ws) {
             const id = crypto.randomUUID();

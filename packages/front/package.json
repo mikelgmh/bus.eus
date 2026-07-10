@@ -16,6 +16,7 @@
         "@elysiajs/eden": "^1.4.0",
         "@types/leaflet": "^1.9.21",
         "astro": "^6.0.0",
+        "better-auth": "^1.4.5",
         "dexie": "^4.0.0",
         "leaflet": "^1.9.4",
         "lucide-vue-next": "^0.200.0",

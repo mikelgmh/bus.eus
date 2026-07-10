@@ -1,0 +1,102 @@
+import { Elysia } from "elysia";
+import { adminMiddleware } from "../middlewares/admin-middleware";
+import { getAllProviders } from "../providers/registry";
+import { db } from "../db";
+import { lines, operators, stops } from "../db/schema";
+import { sql } from "drizzle-orm";
+import { cache } from "../services/cache";
+import { logger } from "../lib/logger";
+
+export const adminRoutes = new Elysia({ prefix: "/api/admin" })
+    .onBeforeHandle(async (c) => {
+        const result = await adminMiddleware(c);
+        if (result && "error" in result) {
+            c.set.status = (result as any).error === "No autorizado" ? 401 : 403;
+            return result;
+        }
+    })
+    .get("/stats", async () => {
+        const [lineCount] = await db.select({ count: sql<number>`count(*)` }).from(lines);
+        const [stopCount] = await db.select({ count: sql<number>`count(*)` }).from(stops);
+        const [operatorCount] = await db.select({ count: sql<number>`count(*)` }).from(operators);
+        const companies = await db.select({ company: lines.company }).from(lines).groupBy(lines.company);
+        const vehiclePositions = cache.get("vehiclePositions");
+        return {
+            lines: Number(lineCount?.count ?? 0),
+            stops: Number(stopCount?.count ?? 0),
+            operators: Number(operatorCount?.count ?? 0),
+            companies: companies.map((c) => c.company).filter(Boolean),
+            vehiclePositions: Array.isArray(vehiclePositions) ? vehiclePositions.length : 0,
+            uptime: process.uptime(),
+        };
+    })
+    .get("/providers", async () => {
+        const providers = getAllProviders();
+        return providers.map((p) => ({
+            id: p.id,
+            name: p.name,
+        }));
+    })
+    .post("/sync/:company", async ({ params: { company } }) => {
+        const providers = getAllProviders();
+        const provider = providers.find((p) => p.id === company);
+        if (!provider) return { error: "Compañía no encontrada" };
+
+        logger.info("Admin sync triggered for %s", company);
+
+        await provider.syncLines().catch((e) => logger.error(e, "Sync lines failed for %s", company));
+        await provider.syncStops().catch((e) => logger.error(e, "Sync stops failed for %s", company));
+
+        return { success: true, company };
+    })
+    .post("/sync", async () => {
+        const providers = getAllProviders();
+        logger.info("Admin full sync triggered");
+        const results: Record<string, string> = {};
+        for (const p of providers) {
+            results[p.id] = "pending";
+            try {
+                await p.syncLines();
+                await p.syncStops();
+                results[p.id] = "ok";
+            } catch (e) {
+                results[p.id] = "error";
+                logger.error(e, "Sync failed for %s", p.id);
+            }
+        }
+        return { success: true, results };
+    })
+    .get("/lines", async ({ query }) => {
+        const company = query.company as string | undefined;
+        const q = db.select({
+            code: lines.code,
+            description: lines.description,
+            operator: operators.name,
+            company: lines.company,
+        }).from(lines).leftJoin(operators, sql`${operators.code} = ${lines.operatorCode}`);
+
+        if (company) {
+            return q.where(sql`${lines.company} = ${company}`);
+        }
+        return q;
+    })
+    .get("/stops", async ({ query }) => {
+        const search = query.search as string | undefined;
+        const limit = Math.min(parseInt(query.limit as string) || 100, 500);
+        const offset = parseInt(query.offset as string) || 0;
+
+        const q = db.select().from(stops).limit(limit).offset(offset);
+        if (search) {
+            return q.where(sql`${stops.name} ILIKE ${'%' + search + '%'} OR ${stops.code} ILIKE ${'%' + search + '%'}`);
+        }
+        return q;
+    })
+    .get("/status", async () => {
+        const vehicleCount = cache.get("vehiclePositions");
+        return {
+            status: "ok",
+            uptime: process.uptime(),
+            cachedVehicles: Array.isArray(vehicleCount) ? vehicleCount.length : 0,
+            timestamp: new Date().toISOString(),
+        };
+    });

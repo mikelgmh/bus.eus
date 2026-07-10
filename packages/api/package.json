@@ -12,6 +12,7 @@
     },
     "dependencies": {
         "@elysiajs/cors": "^1.2.0",
+        "better-auth": "^1.4.10",
         "drizzle-orm": "^0.45.0",
         "elysia": "latest",
         "fast-xml-parser": "^5.9.0",
