@@ -4,10 +4,10 @@ import { admin, bearer } from "better-auth/plugins";
 import { db } from "../db";
 import { user, session, account, verification } from "../db/schema/auth-schema";
 
-const baseURL = Bun.env.BASE_URL || "http://localhost:3000";
+const baseURL = Bun.env.BASE_URL || "https://api.bus.eus";
 
 export const auth = betterAuth({
-    trustedOrigins: ["*"],
+    trustedOrigins: ["https://bus.eus", "https://api.bus.eus", "http://localhost:4321", "http://localhost:3000"],
     database: drizzleAdapter(db, {
         provider: "pg",
         schema: { user, session, verification, account },

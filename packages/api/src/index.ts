@@ -16,7 +16,11 @@ import { auth } from "./utils/auth";
 await runMigrations();
 
 const app = new Elysia()
-    .use(cors())
+    .use(cors({
+        origin: ["https://bus.eus", "http://localhost:4321", "http://localhost:3000", "https://api.bus.eus"],
+        credentials: true,
+        allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
+    }))
     .get("/", () => "Bus App API")
     .get("/health", () => ({ status: "ok", uptime: process.uptime() }))
     .use(apiRoutes)
