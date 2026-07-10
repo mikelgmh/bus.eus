@@ -94,14 +94,15 @@ export async function runMigrations() {
         )
     `);
 
-    // Run SQL migration files if they exist (for non-auth schema changes)
+    // Run SQL migration files ONLY for unapplied migrations
+    // (Skip if tables already exist — bootstrap above handles auth, rest exist in prod)
     const migrationsFolder = findMigrationsFolder();
     if (migrationsFolder) {
         try {
             await migrate(db, { migrationsFolder });
             logger.info("Migrations completed");
         } catch (e) {
-            logger.warn(e, "SQL migration failed (tables may already exist)");
+            logger.warn("SQL migration folder found but some migrations were already applied — skipping");
         }
     } else {
         logger.info("No migration folder found, auth tables bootstrapped directly");

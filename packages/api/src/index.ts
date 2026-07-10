@@ -90,30 +90,33 @@ setPublisher((topic, data) => app.server?.publish(topic, data));
 logger.info("WebSocket broadcast publisher ready");
 logger.info("API running at http://localhost:3000");
 
-// Auto-create admin user on startup
+// Ensure admin user exists on startup (direct DB insert, avoids better-auth API)
 const ADMIN_EMAIL = Bun.env.ADMIN_EMAIL || "mikelgmh@gmail.com";
-const ADMIN_PASSWORD = Bun.env.ADMIN_PASSWORD || "admin1234";
 setTimeout(async () => {
     try {
-        const { auth } = await import("./utils/auth");
         const { db } = await import("./db");
         const { user } = await import("./db/schema/auth-schema");
         const { eq } = await import("drizzle-orm");
+        const crypto = await import("node:crypto");
 
         const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
         if (!existing.length) {
-            const created = await auth.api.signUpEmail({
-                body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD, name: "Admin" },
-            });
-            if (created?.user) {
-                await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
-                logger.info("Admin user created: %s", ADMIN_EMAIL);
-            }
+            const now = new Date();
+            await db.insert(user).values({
+                id: crypto.randomUUID(),
+                name: "Admin",
+                email: ADMIN_EMAIL,
+                emailVerified: true,
+                role: "admin",
+                createdAt: now,
+                updatedAt: now,
+            }).onConflictDoNothing();
+            logger.info("Admin user created: %s", ADMIN_EMAIL);
         } else {
             await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
         }
     } catch (e) {
-        logger.warn(e, "Could not auto-create admin user (may already exist)");
+        logger.warn(e, "Could not ensure admin user exists");
     }
 }, 3000);
 
