@@ -12,6 +12,11 @@ export default defineConfig({
         vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "phantom-ui" } } }),
     ],
     vite: {
+        server: {
+            proxy: {
+                "/api": "http://localhost:3000",
+            },
+        },
         plugins: [
             tailwindcss(),
             Components({
