@@ -7,6 +7,7 @@ import { user, session, account, verification } from "../db/schema/auth-schema";
 const baseURL = Bun.env.BASE_URL || "https://api.bus.eus";
 
 export const auth = betterAuth({
+    secret: Bun.env.BETTER_AUTH_SECRET || "bus-app-dev-secret-change-in-production",
     trustedOrigins: ["https://bus.eus", "https://api.bus.eus", "http://localhost:4321", "http://localhost:3000"],
     database: drizzleAdapter(db, {
         provider: "pg",
