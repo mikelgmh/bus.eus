@@ -17,9 +17,10 @@ await runMigrations();
 
 const app = new Elysia()
     .use(cors({
-        origin: true,
+        origin: (origin) => origin || "*",
         credentials: true,
-        allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
+        allowedHeaders: ["Content-Type", "Authorization"],
+        methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     }))
     .get("/", () => "Bus App API")
     .get("/health", () => ({ status: "ok", uptime: process.uptime() }))
