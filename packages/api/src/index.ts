@@ -127,11 +127,14 @@ setTimeout(async () => {
             logger.info("Admin user created: %s", ADMIN_EMAIL);
         } else {
             await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
-            // Ensure password is set
+            // Always ensure password is correctly hashed (fixes previous argon2 hashes)
+            const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
             const existingAccount = await db.select({ id: account.id }).from(account)
                 .where(and(eq(account.userId, existing[0].id), eq(account.providerId, "email"))).limit(1);
-            if (!existingAccount.length) {
-                const hashedPassword = await bcrypt.hash(ADMIN_PASSWORD, 10);
+            if (existingAccount.length) {
+                await db.update(account).set({ password: hashedPassword, updatedAt: now })
+                    .where(eq(account.id, existingAccount[0].id));
+            } else {
                 await db.insert(account).values({
                     id: crypto.randomUUID(),
                     accountId: ADMIN_EMAIL,
