@@ -17,7 +17,7 @@ await runMigrations();
 
 const app = new Elysia()
     .use(cors({
-        origin: ["https://bus.eus", "http://localhost:4321", "http://localhost:3000", "https://api.bus.eus"],
+        origin: true,
         credentials: true,
         allowedHeaders: ["Content-Type", "Authorization", "Cookie"],
     }))
