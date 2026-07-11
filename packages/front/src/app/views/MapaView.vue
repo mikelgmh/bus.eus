@@ -234,7 +234,7 @@ onUnmounted(() => {
 
 <template>
     <div class="relative w-full h-full overflow-y-auto no-scrollbar">
-        <div id="home-map" class="fixed inset-0 z-0"></div>
+        <div id="home-map" class="fixed inset-x-0 top-0 h-1/2 z-0"></div>
 
         <div class="fixed top-14 right-4 flex flex-col gap-3 z-5">
             <button @click="requestLocation" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
@@ -262,7 +262,7 @@ onUnmounted(() => {
 
                 <div class="pb-[60px]">
                     <div class="flex flex-col">
-                        <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                        <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) router.push('/paradas/' + entry.stop.code); }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                             <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
                                 <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
                                     <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
@@ -271,7 +271,7 @@ onUnmounted(() => {
                                                 <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm overflow-hidden">
                                             <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <span class="truncate">{{ nl.displayName }}</span>
+                                            <span class="truncate">Hacia {{ entry.destination }}</span>
                                         </div>
                                                 <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                             </div>
@@ -323,7 +323,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-#home-map { width: 100%; height: 100%; }
 :deep(.stop-tooltip) { font-size: 11px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
 @keyframes waveInnerPulse { 0%,100% { opacity: 0.25; } 30%,70% { opacity: 1; } }
 @keyframes waveOuterPulse { 0%,100% { opacity: 0.25; } 50%,90% { opacity: 1; } }
