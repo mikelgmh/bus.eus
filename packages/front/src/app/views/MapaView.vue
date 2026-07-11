@@ -250,7 +250,7 @@ onUnmounted(() => {
 
         <div class="min-h-screen pointer-events-none">
             <div class="h-[45vh]"></div>
-            <div class="relative z-10 rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto">
+            <div class="relative z-10 rounded-t-3xl pointer-events-auto">
                 <div class="sticky top-0 z-10 px-5 pt-2 pb-0 rounded-t-3xl">
                     <div class="relative group">
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
