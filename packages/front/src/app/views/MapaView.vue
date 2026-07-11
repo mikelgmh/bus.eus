@@ -269,9 +269,9 @@ onUnmounted(() => {
                                         <div class="px-4 py-3 flex items-center justify-between">
                                             <div class="min-w-0 flex-1">
                                                 <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
-                                        <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm overflow-hidden">
+                                        <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm overflow-hidden min-w-0">
                                             <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <span class="marquee-text whitespace-nowrap">{{ nl.displayName }}</span>
+                                            <span class="destination-text whitespace-nowrap">{{ nl.displayName }}</span>
                                         </div>
                                                 <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                             </div>
@@ -331,5 +331,7 @@ onUnmounted(() => {
 :deep(.animate-arc-outer) { animation: waveOuterPulse 1.8s infinite ease-in-out; }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
-
+.destination-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.destination-text:hover { overflow: visible; text-overflow: clip; animation: dest-scroll 10s linear infinite; }
+@keyframes dest-scroll { 0% { transform: translateX(0); } 10% { transform: translateX(0); } 90% { transform: translateX(calc(-100% + 200px)); } 100% { transform: translateX(calc(-100% + 200px)); } }
 </style>
