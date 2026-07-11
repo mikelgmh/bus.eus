@@ -16,14 +16,16 @@ const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
 const carouselIdx = ref<Record<string, number>>({});
 const searchQuery = ref("");
+const overflowLines = ref(new Set<string>());
 const marqueeChecked = new Set<string>();
 
 function initMarquee(el: any, lineCode: string) {
     if (!el || marqueeChecked.has(lineCode)) return;
     marqueeChecked.add(lineCode);
     requestAnimationFrame(() => {
-        if (el.scrollWidth > el.clientWidth) {
-            el.dataset.overflow = "true";
+        if (el.scrollWidth > el.clientWidth + 1) {
+            overflowLines.value.add(lineCode);
+            overflowLines.value = new Set(overflowLines.value);
         }
     });
 }
@@ -282,9 +284,9 @@ onUnmounted(() => {
                                                 <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm min-w-0 marquee-container">
                                             <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <div :ref="(el) => initMarquee(el, nl.line)" class="marquee-track" :data-marquee="nl.line">
+                                            <div :ref="(el) => initMarquee(el, nl.line)" class="marquee-track" :class="{ 'is-overflow': overflowLines.has(nl.line) }">
                                                 <span>{{ nl.displayName }}</span>
-                                                <span aria-hidden="true">{{ nl.displayName }}</span>
+                                                <span v-if="overflowLines.has(nl.line)" aria-hidden="true">{{ nl.displayName }}</span>
                                             </div>
                                         </div>
                                                 <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
@@ -348,7 +350,7 @@ onUnmounted(() => {
 .marquee-container {
     overflow: hidden;
 }
-.marquee-container:has([data-overflow]) {
+.marquee-container:has(.is-overflow) {
     mask: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
     -webkit-mask: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
 }
@@ -356,7 +358,7 @@ onUnmounted(() => {
     display: flex;
     width: max-content;
 }
-.marquee-track[data-overflow] {
+.marquee-track.is-overflow {
     animation: dest-scroll 12s linear infinite;
 }
 .marquee-track > span {
