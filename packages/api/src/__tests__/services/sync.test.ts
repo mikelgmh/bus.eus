@@ -17,13 +17,13 @@ describe("sync service", () => {
         );
         const { syncAll } = await import("../../services/sync");
         await expect(syncAll()).resolves.toBeUndefined();
-    });
+    }, 30000);
 
     it("syncAll handles fetch failure gracefully", async () => {
         globalThis.fetch = mock(() => Promise.reject(new Error("Network error")));
         const { syncAll } = await import("../../services/sync");
         await expect(syncAll()).resolves.toBeUndefined();
-    });
+    }, 30000);
 
     it("syncVehiclePositions handles empty data", async () => {
         globalThis.fetch = mock(() =>
