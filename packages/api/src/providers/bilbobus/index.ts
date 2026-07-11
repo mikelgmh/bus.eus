@@ -3,9 +3,8 @@ import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
 import { eq, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
-import { unzipSync } from "node:zlib";
-import { execSync } from "child_process";
-import { readFileSync, mkdirSync, writeFileSync, existsSync } from "fs";
+import AdmZip from "adm-zip";
+import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 
@@ -41,14 +40,16 @@ async function downloadAndParseGtfs() {
     const zipUrl = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/bilbobus.zip";
     const tmpDir = join(tmpdir(), "bilbobus-gtfs");
 
-    if (existsSync(tmpDir)) execSync(`rm -rf "${tmpDir}"`);
+    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
     mkdirSync(tmpDir, { recursive: true });
 
     const res = await fetch(zipUrl, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const buf = Buffer.from(await res.arrayBuffer());
     const zipPath = join(tmpDir, "bilbobus.zip");
     writeFileSync(zipPath, buf);
-    execSync(`unzip -o "${zipPath}" -d "${tmpDir}" 2>/dev/null`);
+
+    const zip = new AdmZip(zipPath);
+    zip.extractAllTo(tmpDir, true);
 
     return tmpDir;
 }
@@ -227,7 +228,7 @@ class BilbobusProvider implements TransportProvider {
                 logger.info({ lines: Object.keys(routeGeoms).length }, "Bilbobus: route geometries saved");
             }
 
-            execSync(`rm -rf "${dir}"`);
+            rmSync(dir, { recursive: true, force: true });
         } catch (e) {
             logger.error(e, "Bilbobus: GTFS sync failed");
         }

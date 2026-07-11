@@ -1,11 +1,11 @@
 import type { TransportProvider, ProviderStopTime, ProviderVehiclePosition, ProviderAlert } from "../types";
 import { XMLParser } from "fast-xml-parser";
+import AdmZip from "adm-zip";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops, vehiclePositions } from "../../db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
-import { execSync } from "child_process";
-import { readFileSync, writeFileSync, existsSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 
@@ -135,10 +135,12 @@ async function downloadAndParseGtfs() {
 
     const res = await fetch(GTFS_ZIP, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const buf = Buffer.from(await res.arrayBuffer());
-    if (!existsSync(tmpDir)) execSync(`mkdir -p "${tmpDir}"`);
+    if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
     const zipPath = join(tmpDir, "kbus.zip");
     writeFileSync(zipPath, buf);
-    execSync(`unzip -o "${zipPath}" -d "${tmpDir}" 2>/dev/null`);
+
+    const zip = new AdmZip(zipPath);
+    zip.extractAllTo(tmpDir, true);
 
     return tmpDir;
 }
@@ -329,7 +331,7 @@ class KbusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "kbus: line-stops synced");
 
-            execSync(`rm -rf "${dir}"`);
+            rmSync(dir, { recursive: true, force: true });
         } catch (e) {
             logger.error(e, "kbus: stops sync failed");
         }

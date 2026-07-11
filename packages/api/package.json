@@ -12,6 +12,7 @@
     },
     "dependencies": {
         "@elysiajs/cors": "^1.2.0",
+        "adm-zip": "^0.6.0",
         "bcryptjs": "^3.0.3",
         "better-auth": "^1.4.10",
         "drizzle-orm": "^0.45.0",
@@ -22,6 +23,7 @@
         "proj4": "^2.20.9"
     },
     "devDependencies": {
+        "@types/adm-zip": "^0.5.8",
         "@types/node": "^26.0.1",
         "bun-types": "latest",
         "drizzle-kit": "^0.31.0",

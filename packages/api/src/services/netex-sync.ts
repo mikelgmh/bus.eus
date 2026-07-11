@@ -1,6 +1,8 @@
 import { XMLParser } from "fast-xml-parser";
-import { writeFileSync, existsSync, mkdirSync, readFileSync } from "fs";
+import AdmZip from "adm-zip";
+import { writeFileSync, existsSync, mkdirSync, readFileSync, rmSync, readdirSync } from "fs";
 import { join } from "path";
+import { tmpdir } from "os";
 import { logger } from "../lib/logger";
 
 const NETEX_URL = "https://ctb-netex.s3.eu-south-2.amazonaws.com/bizkaibus.zip";
@@ -36,20 +38,20 @@ export async function downloadAndProcessNetex() {
         if (!res.ok) { logger.error("NeTEx download failed: %d", res.status); return; }
         const buffer = await res.arrayBuffer();
         const zipBytes = new Uint8Array(buffer);
-        const zipDir = "/tmp/bizkaibus-netex-sync";
+        const zipDir = join(tmpdir(), "bizkaibus-netex-sync");
+        if (existsSync(zipDir)) rmSync(zipDir, { recursive: true, force: true });
         mkdirSync(zipDir, { recursive: true });
         const zipPath = join(zipDir, "bizkaibus.zip");
         writeFileSync(zipPath, Buffer.from(zipBytes));
-        const { execSync } = await import("child_process");
-        execSync(`unzip -o "${zipPath}" -d "${zipDir}" 2>/dev/null`);
+        const zip = new AdmZip(zipPath);
+        zip.extractAllTo(zipDir, true);
         logger.info("NeTEx extracted successfully");
 
         const stopsFile = join(zipDir, "stops.xml");
         const stopsMap = await parseStops(stopsFile);
         logger.info({ count: Object.keys(stopsMap).length }, "Parsed stops");
 
-        const lineFiles = execSync(`ls "${zipDir}/line-*.xml" 2>/dev/null`, { encoding: "utf8" })
-            .trim().split("\n").filter(Boolean);
+        const lineFiles = readdirSync(zipDir).filter((f) => f.startsWith("line-") && f.endsWith(".xml"));
         logger.info({ count: lineFiles.length }, "Processing line files...");
 
         for (const file of lineFiles) {
@@ -69,7 +71,7 @@ export async function downloadAndProcessNetex() {
             }
         }
         logger.info("NeTEx sync complete");
-        execSync(`rm -rf "${zipDir}"`);
+        rmSync(zipDir, { recursive: true, force: true });
     } catch (e) {
         logger.error(e, "NeTEx error");
     }
