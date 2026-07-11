@@ -73,10 +73,15 @@ function initMap(center: [number, number]) {
         map!.panBy([0, offset], { animate: true, duration: 0.4 });
     }, 300);
 
-    const stopIcon = L.divIcon({
-        html: '<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:white;border:2px solid #005bb7;border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,0.2)"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#005bb7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg></div>',
-        className: "", iconSize: [22, 22], iconAnchor: [11, 11],
-    });
+    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB" };
+
+    function stopIcon(company?: string) {
+        const color = companyColors[company || ""] || "#6B7280";
+        return L.divIcon({
+            html: `<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:white;border:2px solid ${color};border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,0.2)"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg></div>`,
+            className: "", iconSize: [22, 22], iconAnchor: [11, 11],
+        });
+    }
 
     async function updateNearbyStops() {
         if (!map) return;
@@ -86,12 +91,12 @@ function initMap(center: [number, number]) {
         const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
 
         // Map markers
-        const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
+        const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
         stopMarkers.forEach((m) => { map?.removeLayer(m); });
         stopMarkers = [];
         if (stops) {
             for (const s of stops.slice(0, 80)) {
-                const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
+                const m = L.marker([s.latitude, s.longitude], { icon: stopIcon((s as any).company) }).addTo(map!);
                 m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
                 m.on("click", () => router.push("/paradas/" + s.code));
                 stopMarkers.push(m);

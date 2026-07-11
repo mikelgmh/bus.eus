@@ -97,7 +97,7 @@ export const apiRoutes = new Elysia()
         const radius = parseFloat(query.radius as string) || 1;
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
-        const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }> = [];
+        const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }> = [];
         // Nearby stops from in-memory Bizkaibus data
         for (const s of stopsCoordinates) {
             if (seen.has(s.code)) continue;
@@ -106,7 +106,7 @@ export const apiRoutes = new Elysia()
             const slon = parseFloat(s.coordinates.longitude);
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
-            if (d <= radius) nearby.push({ code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, lines: stopLines.get(s.code) || [], latitude: slat, longitude: slon, distance: d });
+            if (d <= radius) nearby.push({ code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, lines: stopLines.get(s.code) || [], latitude: slat, longitude: slon, distance: d, company: "bizkaibus" });
         }
         // Nearby stops from DB (kbus, bilbobus, etc.)
         const dbStops = await db.select({
@@ -124,7 +124,7 @@ export const apiRoutes = new Elysia()
             const slon = parseFloat(s.longitude!);
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
-            if (d <= radius) nearby.push({ code, name: s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d });
+            if (d <= radius) nearby.push({ code, name: s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d, company: s.company });
         }
         nearby.sort((a, b) => a.distance - b.distance);
         return nearby.slice(0, 200);
