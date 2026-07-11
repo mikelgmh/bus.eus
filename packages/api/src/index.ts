@@ -51,8 +51,10 @@ const app = new Elysia()
                     const id = (ws as any).connId;
                     if (!activeTopics.has(msg.topic)) activeTopics.set(msg.topic, new Set());
                     activeTopics.get(msg.topic)!.add(id);
-                    const code = msg.topic.replace("stop-times:", "");
-                    getCachedStopTimes(code).then((data) => {
+                    const parts = msg.topic.replace("stop-times:", "").split(":");
+                    const code = parts[parts.length - 1];
+                    const company = parts.length > 1 ? parts[0] : undefined;
+                    getCachedStopTimes(code, company).then((data) => {
                         ws.send({ type: "stop-times", code, data });
                     }).catch((e) => {
                         logger.error(e as Error, "WS fetch stop times error for %s", code);

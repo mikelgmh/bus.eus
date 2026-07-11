@@ -125,7 +125,7 @@ function initMap(center: [number, number]) {
                             }
                         }
                     }
-                });
+                }, 5000, entry.stop.company);
                 cleanupFns.push(unsub);
             }
         }

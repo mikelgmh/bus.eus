@@ -72,28 +72,31 @@ export function useWebSocket() {
         };
     }
 
-    function fetchTimesWithFallback(stopCode: string, onData: (data: any) => void, timeoutMs = 5000): () => void {
-        const unsub = subscribe(`stop-times:${stopCode}`, (msg) => {
+    function fetchTimesWithFallback(stopCode: string, onData: (data: any) => void, timeoutMs = 5000, company?: string): () => void {
+        const topic = company ? `stop-times:${company}:${stopCode}` : `stop-times:${stopCode}`;
+        const cacheKey = company ? `${company}:${stopCode}` : stopCode;
+        const unsub = subscribe(topic, (msg) => {
             if (msg.code === stopCode || msg.code === String(parseInt(stopCode, 10))) {
-                clearTimeout(fallbackTimers.get(stopCode));
-                fallbackTimers.delete(stopCode);
+                clearTimeout(fallbackTimers.get(cacheKey));
+                fallbackTimers.delete(cacheKey);
                 onData(msg.data);
             }
         });
 
         const timer = setTimeout(async () => {
             try {
-                const res = await fetch(`/api/stops-times/${stopCode}`);
+                const qs = company ? `?company=${company}` : "";
+                const res = await fetch(`/api/stops-times/${stopCode}${qs}`);
                 const data = await res.json();
                 onData(data);
             } catch {}
         }, timeoutMs);
-        fallbackTimers.set(stopCode, timer);
+        fallbackTimers.set(cacheKey, timer);
 
         return () => {
             unsub();
-            clearTimeout(fallbackTimers.get(stopCode));
-            fallbackTimers.delete(stopCode);
+            clearTimeout(fallbackTimers.get(cacheKey));
+            fallbackTimers.delete(cacheKey);
         };
     }
 

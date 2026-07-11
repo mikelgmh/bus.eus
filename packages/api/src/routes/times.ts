@@ -15,14 +15,25 @@ async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Pro
     ]);
 }
 
-export async function getCachedStopTimes(code: string): Promise<unknown[]> {
-    const cached = cache.get<unknown[]>(`stops-times:${code}`);
+export async function getCachedStopTimes(code: string, company?: string): Promise<unknown[]> {
+    const cacheKey = company ? `stops-times:${company}:${code}` : `stops-times:${code}`;
+    const cached = cache.get<unknown[]>(cacheKey);
     if (cached) return cached;
 
-    const pending = pendingRequests.get(code);
+    const pendingKey = company ? `${company}:${code}` : code;
+    const pending = pendingRequests.get(pendingKey);
     if (pending) return pending;
 
     const promise = (async () => {
+        if (company) {
+            const provider = getProvider(company);
+            if (!provider) return [];
+            const result = await fetchWithTimeout(() => provider.fetchStopTimes(code), PROVIDER_TIMEOUT);
+            cache.set(cacheKey, result);
+            broadcast(cacheKey, { type: "stop-times", code, data: result, company });
+            return result;
+        }
+
         const providers = getAllProviders();
         const results = await Promise.allSettled(
             providers.map((p) =>
@@ -31,29 +42,24 @@ export async function getCachedStopTimes(code: string): Promise<unknown[]> {
         );
         for (const r of results) {
             if (r.status === "fulfilled" && r.value.length > 0) {
-                cache.set(`stops-times:${code}`, r.value);
-                broadcast(`stop-times:${code}`, { type: "stop-times", code, data: r.value });
+                cache.set(cacheKey, r.value);
+                broadcast(cacheKey, { type: "stop-times", code, data: r.value });
                 return r.value;
             }
         }
         return [];
     })();
 
-    pendingRequests.set(code, promise);
+    pendingRequests.set(pendingKey, promise);
     try {
         const result = await promise;
         return result;
     } finally {
-        pendingRequests.delete(code);
+        pendingRequests.delete(pendingKey);
     }
 }
 
 export const timesRoutes = new Elysia({ prefix: "/api" })
     .get("/stops-times/:code", async ({ params: { code }, query: { company } }) => {
-        if (company) {
-            const provider = getProvider(company);
-            if (provider) return provider.fetchStopTimes(code);
-            return [];
-        }
-        return getCachedStopTimes(code);
+        return getCachedStopTimes(code, company as string | undefined);
     });
