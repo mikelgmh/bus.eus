@@ -282,7 +282,7 @@ onUnmounted(() => {
 
         <div ref="scrollEl" data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-[60px] bg-white">
             <div class="flex flex-col">
-                <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name); }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
                         <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
                             <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
