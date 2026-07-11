@@ -62,10 +62,10 @@ describe("kbus provider", () => {
         expect(p.name).toBe("Kbus");
     });
 
-    it("mergeLineCode maps S-H and S-AH to ZIRKULARRA", async () => {
+    it("mergeLineCode passthrough", async () => {
         const mod = await import("../../providers/kbus/index");
-        expect(mod.mergeLineCode?.("S-H")).toBe("ZIRKULARRA");
-        expect(mod.mergeLineCode?.("S-AH")).toBe("ZIRKULARRA");
+        expect(mod.mergeLineCode?.("S-H")).toBe("S-H");
+        expect(mod.mergeLineCode?.("S-AH")).toBe("S-AH");
         expect(mod.mergeLineCode?.("ER-LA")).toBe("ER-LA");
         expect(mod.mergeLineCode?.("CA-KA")).toBe("CA-KA");
     });
@@ -79,10 +79,10 @@ describe("kbus provider", () => {
         expect(mod.lineDirection?.("ER-LA")).toBe("ida");
     });
 
-    it("mergeDescription returns proper descriptions", async () => {
+    it("mergeDescription passthrough", async () => {
         const mod = await import("../../providers/kbus/index");
-        expect(mod.mergeDescription?.("S-H", "")).toBe("Zirkularra / Circular");
-        expect(mod.mergeDescription?.("S-AH", "")).toBe("Zirkularra / Circular");
+        expect(mod.mergeDescription?.("S-H", "Zirkularra Horario")).toBe("Zirkularra Horario");
+        expect(mod.mergeDescription?.("S-AH", "Zirkularra Antihorario")).toBe("Zirkularra Antihorario");
         expect(mod.mergeDescription?.("ER-LA", "Errekatxo/El Regato - Lasesarre")).toBe("Errekatxo/El Regato - Lasesarre");
     });
 

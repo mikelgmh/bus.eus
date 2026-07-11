@@ -145,16 +145,11 @@ async function downloadAndParseGtfs() {
     return tmpDir;
 }
 
-// Kbus circular routes S-H (clockwise) and S-AH (counter-clockwise) are the same line.
-// Merge them into a single "ZIRKULARRA" line with two directions.
-const CIRCULAR_MERGE = new Map<string, string>([["S-H", "ZIRKULARRA"], ["S-AH", "ZIRKULARRA"]]);
-
 export function mergeLineCode(code: string): string {
-    return CIRCULAR_MERGE.get(code) || code;
+    return code;
 }
 
-export function mergeDescription(code: string, origDesc: string): string {
-    if (code === "S-H" || code === "S-AH") return "Zirkularra / Circular";
+export function mergeDescription(_code: string, origDesc: string): string {
     return origDesc;
 }
 
@@ -192,9 +187,7 @@ class KbusProvider implements TransportProvider {
                     set: { description: mergeDescription(r.route_short_name || r.route_id, r.route_long_name || routeCode), operatorCode: COMPANY, company: COMPANY },
                 });
             }
-            // Remove old circular sub-lines that were merged into "ZIRKULARRA"
-            await db.delete(lines).where(and(eq(lines.company, COMPANY), sql`code IN ('S-H', 'S-AH', 'S')`)).catch(() => {});
-            logger.info({ count: routes.length, merged: seen.size }, "kbus: lines synced");
+            logger.info({ count: routes.length }, "kbus: lines synced");
         } catch (e) {
             logger.error(e, "kbus: lines sync failed");
         }
