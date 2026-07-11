@@ -164,11 +164,13 @@ function initMap(center: [number, number]) {
 
 const router = useRouter();
 function onCarouselTouchStart(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    e.stopPropagation();
     (e.currentTarget as any)._swipeStartX = e.touches[0].clientX;
     (e.currentTarget as any)._swipeStartY = e.touches[0].clientY;
 }
 
 function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
+    e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
     const startX = (el as any)._swipeStartX ?? 0;
     const startY = (el as any)._swipeStartY ?? 0;
@@ -180,18 +182,21 @@ function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLi
     if (next === cur) return;
     carouselIdx.value[nl.line] = next;
     const entry = nl.entries[next];
-    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+    if (entry && focusTooltip) map?.removeLayer(focusTooltip);
+    if (entry) focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(L.latLng(entry.stop.latitude, entry.stop.longitude)).setContent(entry.stop.name).addTo(map);
 }
 
 function onCarouselWheel(e: WheelEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
     if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
     e.preventDefault();
+    e.stopPropagation();
     const cur = carouselIdx.value[nl.line] ?? 0;
     const next = e.deltaX > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
     if (next === cur) return;
     carouselIdx.value[nl.line] = next;
     const entry = nl.entries[next];
-    if (entry) focusStop(entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+    if (entry && focusTooltip) map?.removeLayer(focusTooltip);
+    if (entry) focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(L.latLng(entry.stop.latitude, entry.stop.longitude)).setContent(entry.stop.name).addTo(map);
 }
 
 function focusStop(lat: number, lon: number, name: string) {
