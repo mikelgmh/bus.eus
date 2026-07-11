@@ -17,16 +17,19 @@ const cleanupFns: Array<() => void> = [];
 const carouselIdx = ref<Record<string, number>>({});
 const searchQuery = ref("");
 const overflowLines = ref(new Set<string>());
-const marqueeChecked = new Set<string>();
 
-function initMarquee(el: any, lineCode: string) {
-    if (!el || marqueeChecked.has(lineCode)) return;
-    marqueeChecked.add(lineCode);
-    requestAnimationFrame(() => {
-        if (el.scrollWidth > el.clientWidth + 1) {
-            overflowLines.value.add(lineCode);
-            overflowLines.value = new Set(overflowLines.value);
-        }
+function checkMarquees() {
+    nextTick(() => {
+        const tracks = document.querySelectorAll(".marquee-track");
+        const newOverflow = new Set(overflowLines.value);
+        tracks.forEach((el) => {
+            const line = (el as HTMLElement).dataset.line;
+            if (!line) return;
+            if ((el as HTMLElement).scrollWidth > (el as HTMLElement).clientWidth + 1) {
+                newOverflow.add(line);
+            }
+        });
+        overflowLines.value = newOverflow;
     });
 }
 
@@ -142,6 +145,7 @@ function initMap(center: [number, number]) {
                 cleanupFns.push(unsub);
             }
         }
+        checkMarquees();
     }
 
     updateNearbyStops();
@@ -284,7 +288,7 @@ onUnmounted(() => {
                                                 <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm min-w-0 marquee-container">
                                             <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <div :ref="(el) => initMarquee(el, nl.line)" class="marquee-track" :class="{ 'is-overflow': overflowLines.has(nl.line) }">
+                                            <div class="marquee-track" :class="{ 'is-overflow': overflowLines.has(nl.line) }" :data-line="nl.line">
                                                 <span>{{ nl.displayName }}</span>
                                                 <span v-if="overflowLines.has(nl.line)" aria-hidden="true">{{ nl.displayName }}</span>
                                             </div>
