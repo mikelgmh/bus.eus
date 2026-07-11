@@ -286,8 +286,16 @@ onUnmounted(() => {
                                     <phantom-ui :loading="entry.timesLoading">
                                         <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
                                             <div class="flex items-baseline gap-1">
-                                                <div class="text-2xl font-black leading-none">
-                                                    <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                <div class="odometer-container flex relative pr-1.5">
+                                                    <div class="text-2xl font-black leading-none">
+                                                        <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                    </div>
+                                                    <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                                                            <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
+                                                            <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
+                                                        </svg>
+                                                    </div>
                                                 </div>
                                                 <template v-if="entry.times[0].minutes[1] > 0">
                                                     <span class="text-white/50 text-xs font-bold">,</span>
@@ -322,6 +330,10 @@ onUnmounted(() => {
 <style scoped>
 #home-map { width: 100%; height: 100%; }
 :deep(.stop-tooltip) { font-size: 11px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+@keyframes waveInnerPulse { 0%,100% { opacity: 0.25; } 30%,70% { opacity: 1; } }
+@keyframes waveOuterPulse { 0%,100% { opacity: 0.25; } 50%,90% { opacity: 1; } }
+:deep(.animate-arc-inner) { animation: waveInnerPulse 1.8s infinite ease-in-out; }
+:deep(.animate-arc-outer) { animation: waveOuterPulse 1.8s infinite ease-in-out; }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 </style>
