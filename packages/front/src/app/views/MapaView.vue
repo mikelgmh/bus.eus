@@ -163,19 +163,19 @@ function initMap(center: [number, number]) {
 
 const router = useRouter();
 function onCarouselTouchStart(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
-    e.stopPropagation();
     (e.currentTarget as any)._swipeStartX = e.touches[0].clientX;
     (e.currentTarget as any)._swipeStartY = e.touches[0].clientY;
 }
 
 function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
-    e.stopPropagation();
     const el = e.currentTarget as HTMLElement;
     const startX = (el as any)._swipeStartX ?? 0;
     const startY = (el as any)._swipeStartY ?? 0;
     const dx = startX - e.changedTouches[0].clientX;
     const dy = Math.abs(startY - e.changedTouches[0].clientY);
     if (Math.abs(dx) < 30 || Math.abs(dx) < dy) return;
+    e.preventDefault();
+    e.stopPropagation();
     const cur = carouselIdx.value[nl.line] ?? 0;
     const next = dx > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
     if (next === cur) return;
