@@ -243,6 +243,37 @@ class BilbobusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
 
+            // Build route geometries from shapes
+            const shapesData = readCsv(join(dir, "shapes.txt"));
+            const shapePoints = new Map<string, Array<{ lat: number; lon: number; seq: number }>>();
+            for (const s of shapesData) {
+                if (!s.shape_id) continue;
+                if (!shapePoints.has(s.shape_id)) shapePoints.set(s.shape_id, []);
+                shapePoints.get(s.shape_id)!.push({ lat: parseFloat(s.shape_pt_lat), lon: parseFloat(s.shape_pt_lon), seq: parseInt(s.shape_pt_sequence) });
+            }
+            for (const pts of shapePoints.values()) pts.sort((a, b) => a.seq - b.seq);
+            const shapeToLine = new Map<string, { lineCode: string; direction: string }>();
+            for (const t of tripsData) {
+                if (t.shape_id) {
+                    const lc = routeToLine.get(t.route_id) || t.route_id;
+                    const dir = t.direction_id === "0" ? "ida" : "vuelta";
+                    if (!shapeToLine.has(t.shape_id)) shapeToLine.set(t.shape_id, { lineCode: lc, direction: dir });
+                }
+            }
+            const routeGeoms: Record<string, { routeIda?: [number, number][]; routeVuelta?: [number, number][] }> = {};
+            for (const [shapeId, info] of shapeToLine) {
+                const pts = shapePoints.get(shapeId);
+                if (!pts || pts.length < 2) continue;
+                const coords: [number, number][] = pts.map(p => [p.lat, p.lon]);
+                if (!routeGeoms[info.lineCode]) routeGeoms[info.lineCode] = {};
+                if (info.direction === "ida") routeGeoms[info.lineCode].routeIda = coords;
+                else routeGeoms[info.lineCode].routeVuelta = coords;
+            }
+            const routesDir = join(process.cwd(), "src", "data", "routes-bilbobus");
+            mkdirSync(routesDir, { recursive: true });
+            writeFileSync(join(routesDir, "all.json"), JSON.stringify(routeGeoms));
+            logger.info({ lines: Object.keys(routeGeoms).length }, "Bilbobus: route geometries saved");
+
             rmSync(dir, { recursive: true, force: true });
         } catch (e) {
             logger.error(e, "bilbobus: stops sync failed");
@@ -251,45 +282,6 @@ class BilbobusProvider implements TransportProvider {
         fetchStopTimesCsv().then((r) => {
             if (r) logger.info({ rows: r.length }, "Bilbobus: stop-times CSV pre-warmed");
         }).catch(() => {});
-    }
-                // Sort points by sequence for each shape
-                for (const pts of shapePoints.values()) pts.sort((a, b) => a.seq - b.seq);
-
-                // Map shape_id → line_code + direction (from trips.txt)
-                const shapeToLine = new Map<string, { lineCode: string; direction: string }>();
-                for (const t of tripsData) {
-                    if (t.shape_id) {
-                        const lineCode = routeToLine.get(t.route_id) || t.route_id;
-                        const dir = t.direction_id === "0" ? "ida" : "vuelta";
-                        // Only store first occurrence per shape (avoid duplicates)
-                        if (!shapeToLine.has(t.shape_id)) {
-                            shapeToLine.set(t.shape_id, { lineCode, direction: dir });
-                        }
-                    }
-                }
-
-                // Build route geometries per line
-                const routeGeoms: Record<string, { routeIda?: [number, number][]; routeVuelta?: [number, number][] }> = {};
-                for (const [shapeId, lineInfo] of shapeToLine) {
-                    const pts = shapePoints.get(shapeId);
-                    if (!pts || pts.length < 2) continue;
-                    const coords: [number, number][] = pts.map(p => [p.lat, p.lon]);
-                    if (!routeGeoms[lineInfo.lineCode]) routeGeoms[lineInfo.lineCode] = {};
-                    if (lineInfo.direction === "ida") routeGeoms[lineInfo.lineCode].routeIda = coords;
-                    else routeGeoms[lineInfo.lineCode].routeVuelta = coords;
-                }
-
-                // Save to file
-                const routesDir = join(process.cwd(), "src", "data", "routes-bilbobus");
-                mkdirSync(routesDir, { recursive: true });
-                writeFileSync(join(routesDir, "all.json"), JSON.stringify(routeGeoms));
-                logger.info({ lines: Object.keys(routeGeoms).length }, "Bilbobus: route geometries saved");
-            }
-
-            rmSync(dir, { recursive: true, force: true });
-        } catch (e) {
-            logger.error(e, "Bilbobus: GTFS sync failed");
-        }
     }
 
     async syncVehiclePositions(): Promise<void> {
