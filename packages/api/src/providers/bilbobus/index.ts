@@ -12,7 +12,7 @@ const COMPANY = "bilbobus";
 const FETCH_TIMEOUT = 120_000;
 
 async function fetchCsv(url: string): Promise<string> {
-    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT), headers: { "User-Agent": "Mozilla/5.0 (compatible; Bus.eus/1.0)" } });
+    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", Accept: "text/csv,application/json,*/*", Referer: "https://www.bilbao.eus/opendata/es/" } });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.text();
 }
@@ -79,7 +79,7 @@ async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
     if (cachedStopTimes && now - lastFetchTime < CSV_CACHE_TTL) return cachedStopTimes;
     const url = "https://www.bilbao.eus/aytoonline/jsp/opendata/bilbobus/od_horarios.jsp?idioma=c&formato=csv&tipo=espera";
     try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "Mozilla/5.0 (compatible; Bus.eus/1.0)" } });
+        const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", Accept: "text/csv,application/json,*/*", Referer: "https://www.bilbao.eus/opendata/es/" } });
         if (!res.ok) { logger.warn("Bilbobus: stop-times CSV returned %s", res.status); return null; }
         const csv = await res.text();
         const rows = csv.split("\n").map((r) => r.trim()).filter(Boolean);
