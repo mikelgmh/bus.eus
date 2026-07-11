@@ -9,7 +9,10 @@ export default defineConfig({
     output: "server",
     adapter: node({ mode: "standalone" }),
     integrations: [
-        vue({ template: { compilerOptions: { isCustomElement: (tag) => tag === "phantom-ui" } } }),
+        vue({
+            template: { compilerOptions: { isCustomElement: (tag) => tag === "phantom-ui" } },
+            appEntrypoint: "/src/lib/vue-app-setup.ts",
+        }),
     ],
     vite: {
         server: {
