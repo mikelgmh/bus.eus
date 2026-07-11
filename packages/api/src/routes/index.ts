@@ -157,7 +157,7 @@ export const apiRoutes = new Elysia()
                         const destination = direction === "IDA"
                             ? parts[parts.length - 1] || ""
                             : parts[0] || "";
-                        entryMap.set(key, { direction, destination, stop: { code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, distance: d, latitude: slat, longitude: slon } });
+                        entryMap.set(key, { direction, destination, stop: { code: s.code, name: stopNames.get(s.code) || "Parada " + s.code, distance: d, latitude: slat, longitude: slon, company: "bizkaibus" } });
                     }
                 }
             }
@@ -168,6 +168,7 @@ export const apiRoutes = new Elysia()
             stopName: stops.name,
             stopLat: stops.latitude,
             stopLon: stops.longitude,
+            company: stops.company,
             lineCode: lineStops.lineCode,
             direction: lineStops.direction,
         })
@@ -195,7 +196,7 @@ export const apiRoutes = new Elysia()
                 const destination = direction === "IDA"
                     ? parts[parts.length - 1] || ""
                     : parts[0] || "";
-                entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon } });
+                entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon, company: s.company } });
             }
         }
         // If a line has only one direction found, expand search for the other direction
@@ -230,7 +231,7 @@ export const apiRoutes = new Elysia()
                 const destination = missingDir === "IDA"
                     ? parts[parts.length - 1] || ""
                     : parts[0] || "";
-                entryMap.set(missingKey, { direction: missingDir, destination, stop: { code: stopCode, name: stopNames.get(stopCode) || "Parada " + stopCode, distance: d, latitude: slat, longitude: slon } });
+                entryMap.set(missingKey, { direction: missingDir, destination, stop: { code: stopCode, name: stopNames.get(stopCode) || "Parada " + stopCode, distance: d, latitude: slat, longitude: slon, company: "bizkaibus" } });
             }
         }
         const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>();

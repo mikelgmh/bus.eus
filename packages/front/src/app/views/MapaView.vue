@@ -10,7 +10,7 @@ import { getLineColor } from "../../lib/line-colors";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
-type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
+type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
 const nearbyLines = ref<Array<{ line: string; lineName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
@@ -280,7 +280,7 @@ onUnmounted(() => {
                                             <ArrowRightCircle :size="16" />
                                             <span class="truncate">{{ entry.destination }}</span>
                                         </div>
-                                        <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }}</div>
+                                        <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                     </div>
                                 <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
                                     <phantom-ui :loading="entry.timesLoading">
