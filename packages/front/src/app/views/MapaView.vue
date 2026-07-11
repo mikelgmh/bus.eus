@@ -233,82 +233,83 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="absolute inset-0 z-0 w-full h-full">
-        <div id="home-map" class="absolute inset-0 z-0"></div>
+    <div class="relative w-full h-full overflow-y-auto no-scrollbar">
+        <div id="home-map" class="fixed inset-0 z-0"></div>
 
-        <div class="absolute top-14 right-4 flex flex-col gap-3 z-20">
+        <div class="fixed top-14 right-4 flex flex-col gap-3 z-20">
             <button @click="requestLocation" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
                 <span class="material-symbols-outlined text-xl">my_location</span>
             </button>
         </div>
 
-        <div class="absolute top-14 left-4 z-20">
+        <div class="fixed top-14 left-4 z-20">
             <router-link to="/lineas" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
                 <span class="material-symbols-outlined text-xl">search</span>
             </router-link>
         </div>
-    </div>
 
-    <div class="absolute inset-x-0 top-[45%] bottom-0 z-20 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] overflow-y-auto no-scrollbar">
-        <div class="sticky top-0 z-10 bg-white px-5 pt-3 pb-2">
-            <div class="relative group">
-                <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
-                    <span class="material-symbols-outlined text-[22px]">search</span>
+        <div class="min-h-screen pointer-events-none">
+            <div class="h-[45vh]"></div>
+            <div class="relative z-10 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto">
+                <div class="sticky top-0 z-10 bg-white px-5 pt-3 pb-2 rounded-t-3xl">
+                    <div class="relative group">
+                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
+                            <span class="material-symbols-outlined text-[22px]">search</span>
+                        </div>
+                        <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-xl bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
+                    </div>
                 </div>
-                <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-xl bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
-            </div>
-        </div>
 
-        <div class="pb-[60px]">
-            <div class="flex flex-col">
-                <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                    <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
-                        <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
-                            <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
-                                <div class="px-4 py-3 flex items-center justify-between">
-                                    <div class="min-w-0 flex-1">
-                                        <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
-                                        <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
-                                            <ArrowRightCircle :size="16" />
-                                            <span class="truncate">{{ nl.displayName }}</span>
-                                        </div>
-                                        <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
-                                    </div>
-                                <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
-                                    <phantom-ui :loading="entry.timesLoading">
-                                        <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
-                                            <div class="flex items-baseline gap-1">
-                                                <div class="odometer-container flex relative pr-1.5">
-                                                    <div class="text-2xl font-black leading-none">
-                                                        <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
-                                                    </div>
-                                                    <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                            <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                            <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                        </svg>
-                                                    </div>
+                <div class="pb-[60px]">
+                    <div class="flex flex-col">
+                        <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
+                            <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
+                                <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
+                                    <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
+                                        <div class="px-4 py-3 flex items-center justify-between">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
+                                                <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
+                                                    <ArrowRightCircle :size="16" />
+                                                    <span class="truncate">{{ nl.displayName }}</span>
                                                 </div>
-                                                <template v-if="entry.times[0].minutes[1] > 0">
-                                                    <span class="text-white/50 text-xs font-bold">,</span>
-                                                    <div class="text-sm font-bold leading-none">
-                                                        <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
-                                                    </div>
-                                                </template>
+                                                <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                             </div>
-                                            <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                        <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
+                                            <phantom-ui :loading="entry.timesLoading">
+                                                <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
+                                                    <div class="flex items-baseline gap-1">
+                                                        <div class="odometer-container flex relative pr-1.5">
+                                                            <div class="text-2xl font-black leading-none">
+                                                                <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                            </div>
+                                                            <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                                                                    <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
+                                                                    <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
+                                                                </svg>
+                                                            </div>
+                                                        </div>
+                                                        <template v-if="entry.times[0].minutes[1] > 0">
+                                                            <span class="text-white/50 text-xs font-bold">,</span>
+                                                            <div class="text-sm font-bold leading-none">
+                                                                <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
+                                                            </div>
+                                                        </template>
+                                                    </div>
+                                                    <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                                </div>
+                                                <div v-else class="text-white/50 text-xs">--</div>
+                                            </phantom-ui>
                                         </div>
-                                        <div v-else class="text-white/50 text-xs">--</div>
-                                    </phantom-ui>
-                                </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
+                            <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'"></span>
+                            </div>
                         </div>
-                    </div>
-                    <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
-                        <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'"></span>
-                    </div>
-                </div>
 
                 <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-gray-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
@@ -316,6 +317,8 @@ onUnmounted(() => {
                 </div>
             </div>
         </div>
+        </div>
+    </div>
     </div>
 </template>
 
