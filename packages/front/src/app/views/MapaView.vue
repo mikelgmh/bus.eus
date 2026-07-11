@@ -6,6 +6,7 @@ import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import { ArrowRightCircle } from "lucide-vue-next";
 import { inject } from "vue";
+import { getLineColor } from "../../lib/line-colors";
 
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
@@ -36,17 +37,6 @@ let userMarker: L.Marker | null = null;
 let stopMarkers: L.Marker[] = [];
 let vehicleMarkers: L.Marker[] = [];
 let focusTooltip: L.Tooltip | null = null;
-
-const lineColors: Record<string, string> = {
-    A3336: "#059669", A3911: "#16a34a", A3517: "#15803d",
-    A3115: "#65a30d", A3136: "#0d9488", A3515: "#4d7c0f",
-    A3915: "#10b981", A3512: "#34d399", A0651: "#22c55e",
-};
-
-function getLineColor(code: string | null): string {
-    if (!code) return "#6B7280";
-    return lineColors[code] ?? `hsl(${120 + Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 60}, 50%, 40%)`;
-}
 
 function timeAgo(iso: string): string {
     const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);

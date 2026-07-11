@@ -53,14 +53,8 @@ const etas = computed((): Map<string, { eta: number | null }> => {
 const destination = computed(() => line.value?.name?.split(" - ").pop() ?? "");
 const origin = computed(() => line.value?.name?.split(" - ")[0] ?? "");
 
-function lineColor(code: string): string {
-    const map: Record<string, string> = {
-        A3336: "#059669", A3911: "#16a34a", A3517: "#15803d",
-        A3115: "#65a30d", A3136: "#0d9488", A3515: "#4d7c0f",
-        A3915: "#10b981", A3512: "#34d399", A0651: "#22c55e",
-    };
-    return map[code] ?? `hsl(${120 + Math.abs(code.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % 60}, 50%, 40%)`;
-}
+import { getLineColor } from "../../lib/line-colors";
+function lineColor(code: string): string { return getLineColor(code); }
 
 const activeColor = computed(() => lineColor(code));
 const isLineFav = ref(false);
