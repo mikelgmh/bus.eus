@@ -5,7 +5,6 @@ import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import { ArrowRightCircle } from "lucide-vue-next";
-import { inject } from "vue";
 import { getLineColor } from "../../lib/line-colors";
 
 const vehicles = ref<VehiclePos[]>([]);
@@ -202,25 +201,6 @@ function onCarouselWheel(e: WheelEvent, nl: { line: string; entries: NearbyLineE
 function focusStop(lat: number, lon: number, name: string) {
     if (!map) return;
     const latlng = L.latLng(lat, lon);
-    const vh = window.innerHeight;
-    const headerH = 56;
-    const sheetH = vh * 0.55;
-    const visibleCenterY = headerH + (vh - headerH - sheetH) / 2;
-
-    function adjustForSheet() {
-        const pt = map!.latLngToContainerPoint(latlng);
-        const offset = pt.y - (visibleCenterY - headerH);
-        if (Math.abs(offset) > 2) map!.panBy([0, offset], { animate: true, duration: 0.3 });
-    }
-
-    const zoomChanged = map.getZoom() < 15;
-    if (zoomChanged) {
-        map.once("moveend", adjustForSheet);
-        map.panTo(latlng, { animate: true, duration: 0.35 });
-    } else {
-        adjustForSheet();
-    }
-
     if (focusTooltip) map.removeLayer(focusTooltip);
     focusTooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -10), className: "stop-focus-tooltip" })
         .setLatLng(latlng)
@@ -244,12 +224,8 @@ function requestLocation() {
     );
 }
 
-const scrollEl = ref<HTMLElement | null>(null);
-const registerScrollEl = inject<(el: HTMLElement) => () => void>('registerScrollEl');
-
 onMounted(() => {
     requestLocation();
-    if (scrollEl.value && registerScrollEl) registerScrollEl(scrollEl.value);
 });
 onUnmounted(() => {
     for (const fn of cleanupFns) fn();
@@ -273,19 +249,17 @@ onUnmounted(() => {
         </div>
     </div>
 
-    <BottomSheet transparent>
-        <template #header>
-            <div class="px-5 pt-2 pb-0">
-                <div class="relative group">
-                    <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
-                        <span class="material-symbols-outlined text-[22px]">search</span>
-                    </div>
-                    <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-none bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
+    <div class="absolute inset-x-0 top-[45%] bottom-0 z-20 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex flex-col overflow-hidden">
+        <div class="px-5 pt-3 pb-1 shrink-0">
+            <div class="relative group">
+                <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
+                    <span class="material-symbols-outlined text-[22px]">search</span>
                 </div>
+                <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-xl bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
             </div>
-        </template>
+        </div>
 
-        <div ref="scrollEl" data-line-list class="flex-1 overflow-y-auto no-scrollbar pb-[60px] bg-white">
+        <div class="flex-1 overflow-y-auto no-scrollbar pb-[60px]">
             <div class="flex flex-col">
                 <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
@@ -342,7 +316,7 @@ onUnmounted(() => {
                 </div>
             </div>
         </div>
-    </BottomSheet>
+    </div>
 </template>
 
 <style scoped>
