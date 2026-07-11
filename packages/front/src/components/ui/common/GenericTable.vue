@@ -471,6 +471,7 @@ import FormField from '@components/ui/forms/FormField.vue';
 import FormSelect from '@components/ui/forms/FormSelect.vue';
 import type { TableColumn, Filter as TableFilter, BulkAction } from '../../types/table';
 import { saveTableState, loadTableState, clearTableState } from '@lib/tableStateDb';
+import { API_URL } from '@lib/api-url';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -695,7 +696,7 @@ const loadData = async () => {
             }
         }
 
-        const response = await fetch(`${props.endpoint}?${params.toString()}`, {
+        const response = await fetch(`${API_URL}${props.endpoint}?${params.toString()}`, {
             method: 'GET',
             credentials: 'include',
             headers: { 'Content-Type': 'application/json' }
@@ -995,7 +996,7 @@ const handleSelectAllMatching = async () => {
       }
     }
     const url = props.selectAllEndpoint || props.endpoint;
-    const response = await fetch(`${url}?${params.toString()}`, {
+    const response = await fetch(`${API_URL}${url}?${params.toString()}`, {
       method: 'GET',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' }
