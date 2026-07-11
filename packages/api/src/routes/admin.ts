@@ -184,6 +184,16 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             },
         });
     })
+    .put("/lines/:code", async ({ params: { code }, body }) => {
+        const { customDescription } = body as any;
+        const [line] = await db.select().from(lines).where(eq(lines.code, code)).limit(1);
+        if (!line) return { error: "Línea no encontrada" };
+        await db.update(lines).set({
+            customDescription: customDescription || null,
+            updatedAt: new Date(),
+        }).where(eq(lines.code, code));
+        return { success: true };
+    })
     .get("/lines", async ({ query }) => {
         const page = parseInt(query.page as string) || 1;
         const limit = Math.min(parseInt(query.limit as string) || 10, 200);
@@ -194,6 +204,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         const base = db.select({
             code: lines.code,
             description: lines.description,
+            customDescription: lines.customDescription,
             operator: operators.name,
             company: lines.company,
         }).from(lines).leftJoin(operators, sql`${operators.code} = ${lines.operatorCode}`);
