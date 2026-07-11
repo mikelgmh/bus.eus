@@ -13,12 +13,14 @@ const columns = [
     { key: "actions", label: "", type: "Actions" },
 ];
 
-const editingLine = ref<{ code: string; description: string; customDescription: string | null } | null>(null);
+const editingLine = ref<{ code: string; customCode: string | null; description: string; customDescription: string | null } | null>(null);
 const showModal = ref(false);
+const editCustomCode = ref("");
 const editCustomName = ref("");
 
 async function openEdit(line: any) {
-    editingLine.value = { code: line.code, description: line.description, customDescription: line.customDescription || null };
+    editingLine.value = { code: line.code, customCode: line.customCode || null, description: line.description, customDescription: line.customDescription || null };
+    editCustomCode.value = line.customCode || "";
     editCustomName.value = line.customDescription || "";
     showModal.value = true;
 }
@@ -30,13 +32,14 @@ async function saveCustomName() {
     await fetch(`${API_URL}/api/admin/lines/${editingLine.value.code}`, {
         method: "PUT",
         headers: { Authorization: `Bearer ${session.session.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ customDescription: editCustomName.value || null }),
+        body: JSON.stringify({ customCode: editCustomCode.value || null, customDescription: editCustomName.value || null }),
     });
     showModal.value = false;
     editingLine.value = null;
 }
 
-function resetCustomName() {
+function resetAll() {
+    editCustomCode.value = "";
     editCustomName.value = "";
 }
 
@@ -62,6 +65,9 @@ function closeModal() {
                     <Pencil :size="16" />
                 </button>
             </template>
+            <template #cell-code="{ item }">
+                <span class="font-bold">{{ item.customCode || item.code }}</span>
+            </template>
             <template #cell-description="{ item }">
                 <span>{{ item.customDescription || item.description }}</span>
             </template>
@@ -76,6 +82,15 @@ function closeModal() {
         >
             <div class="space-y-4">
                 <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">Código original</label>
+                    <div class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 text-sm">{{ editingLine?.code }}</div>
+                </div>
+                <div>
+                    <label class="block text-sm font-bold text-slate-700 mb-1">Código personalizado</label>
+                    <input v-model="editCustomCode" type="text" placeholder="Dejar vacío para usar el original"
+                        class="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-shadow" />
+                </div>
+                <div>
                     <label class="block text-sm font-bold text-slate-700 mb-1">Nombre original (sincronizado)</label>
                     <div class="w-full px-4 py-3 rounded-xl border border-slate-200 bg-slate-50 text-slate-500 text-sm">{{ editingLine?.description }}</div>
                 </div>
@@ -86,8 +101,8 @@ function closeModal() {
                 </div>
             </div>
             <template #footer>
-                <button @click="resetCustomName" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">
-                    <RotateCcw :size="16" /> Restablecer original
+                <button @click="resetAll" class="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">
+                    <RotateCcw :size="16" /> Restablecer originales
                 </button>
                 <button @click="closeModal" class="px-4 py-2 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">Cancelar</button>
                 <button @click="saveCustomName" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-primary hover:bg-primary/90 transition-colors cursor-pointer">Guardar</button>

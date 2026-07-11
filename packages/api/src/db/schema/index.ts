@@ -17,6 +17,7 @@ export const operators = pgTable("operators", {
 
 export const lines = pgTable("lines", {
     code: varchar("code", { length: 20 }).primaryKey(),
+    customCode: varchar("custom_code", { length: 20 }),
     description: text("description").notNull(),
     customDescription: text("custom_description"),
     operatorCode: varchar("operator_code", { length: 255 }).references(() => operators.code),

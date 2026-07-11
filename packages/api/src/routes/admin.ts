@@ -185,10 +185,11 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         });
     })
     .put("/lines/:code", async ({ params: { code }, body }) => {
-        const { customDescription } = body as any;
+        const { customCode, customDescription } = body as any;
         const [line] = await db.select().from(lines).where(eq(lines.code, code)).limit(1);
         if (!line) return { error: "Línea no encontrada" };
         await db.update(lines).set({
+            customCode: customCode || null,
             customDescription: customDescription || null,
             updatedAt: new Date(),
         }).where(eq(lines.code, code));
@@ -203,6 +204,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
 
         const base = db.select({
             code: lines.code,
+            customCode: lines.customCode,
             description: lines.description,
             customDescription: lines.customDescription,
             operator: operators.name,
