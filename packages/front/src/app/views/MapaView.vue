@@ -249,8 +249,8 @@ onUnmounted(() => {
         </div>
     </div>
 
-    <div class="absolute inset-x-0 top-[45%] bottom-0 z-20 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] flex flex-col overflow-hidden">
-        <div class="px-5 pt-3 pb-1 shrink-0">
+    <div class="absolute inset-x-0 top-[45%] bottom-0 z-20 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] overflow-y-auto no-scrollbar">
+        <div class="sticky top-0 z-10 bg-white px-5 pt-3 pb-2">
             <div class="relative group">
                 <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
                     <span class="material-symbols-outlined text-[22px]">search</span>
@@ -259,7 +259,7 @@ onUnmounted(() => {
             </div>
         </div>
 
-        <div class="flex-1 overflow-y-auto no-scrollbar pb-[60px]">
+        <div class="pb-[60px]">
             <div class="flex flex-col">
                 <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) { const latlng = L.latLng(entry.stop.latitude, entry.stop.longitude); if (focusTooltip) map?.removeLayer(focusTooltip); focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(latlng).setContent(entry.stop.name).addTo(map); } }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
                     <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
