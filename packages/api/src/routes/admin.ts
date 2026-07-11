@@ -6,6 +6,7 @@ import { lines, operators, stops } from "../db/schema";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { logger } from "../lib/logger";
+import { getRecentLogs } from "../lib/log-buffer";
 
 export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     .onBeforeHandle(async (c) => {
@@ -252,6 +253,9 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         cache.clear();
         logger.info("Full data wipe completed");
         return { success: true };
+    })
+    .get("/logs", async () => {
+        return getRecentLogs();
     })
     .get("/status", async () => {
         const vehicleCount = cache.get("vehiclePositions");

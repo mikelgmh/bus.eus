@@ -44,6 +44,7 @@ const routes: RouteRecordRaw[] = [
             { path: "lines", name: "admin-lines", component: () => import("../app/views/admin/LinesView.vue") },
             { path: "stops", name: "admin-stops", component: () => import("../app/views/admin/StopsView.vue") },
             { path: "providers", name: "admin-providers", component: () => import("../app/views/admin/ProvidersView.vue") },
+            { path: "logs", name: "admin-logs", component: () => import("../app/views/admin/LogsView.vue") },
         ],
     },
     {
