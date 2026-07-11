@@ -1,4 +1,4 @@
-import { WS_URL } from "../lib/api-url";
+import { API_URL, WS_URL } from "../lib/api-url";
 
 type MessageHandler = (data: any) => void;
 
@@ -86,7 +86,7 @@ export function useWebSocket() {
         const timer = setTimeout(async () => {
             try {
                 const qs = company ? `?company=${company}` : "";
-                const res = await fetch(`/api/stops-times/${stopCode}${qs}`);
+                const res = await fetch(`${API_URL}/api/stops-times/${stopCode}${qs}`);
                 const data = await res.json();
                 onData(data);
             } catch {}
