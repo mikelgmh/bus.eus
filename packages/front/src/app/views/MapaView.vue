@@ -16,6 +16,17 @@ const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
 const carouselIdx = ref<Record<string, number>>({});
 const searchQuery = ref("");
+const marqueeChecked = new Set<string>();
+
+function initMarquee(el: any, lineCode: string) {
+    if (!el || marqueeChecked.has(lineCode)) return;
+    marqueeChecked.add(lineCode);
+    requestAnimationFrame(() => {
+        if (el.scrollWidth > el.clientWidth) {
+            el.dataset.overflow = "true";
+        }
+    });
+}
 
 const filteredLines = computed(() => {
     const q = searchQuery.value.toLowerCase().trim();
@@ -271,7 +282,7 @@ onUnmounted(() => {
                                                 <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm min-w-0 marquee-container">
                                             <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <div class="marquee-track">
+                                            <div :ref="(el) => initMarquee(el, nl.line)" class="marquee-track" :data-marquee="nl.line">
                                                 <span>{{ nl.displayName }}</span>
                                                 <span aria-hidden="true">{{ nl.displayName }}</span>
                                             </div>
@@ -336,12 +347,16 @@ onUnmounted(() => {
 :deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 .marquee-container {
     overflow: hidden;
+}
+.marquee-container:has([data-overflow]) {
     mask: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
     -webkit-mask: linear-gradient(90deg, transparent, #000 8px, #000 calc(100% - 8px), transparent);
 }
 .marquee-track {
     display: flex;
     width: max-content;
+}
+.marquee-track[data-overflow] {
     animation: dest-scroll 12s linear infinite;
 }
 .marquee-track > span {
