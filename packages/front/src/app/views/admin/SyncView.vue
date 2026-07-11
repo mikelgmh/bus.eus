@@ -4,7 +4,7 @@ import { authClient } from "../../../lib/auth-client";
 import { API_URL } from "../../../lib/api-url";
 
 interface LogEntry {
-    type: "start" | "info" | "success" | "error" | "done";
+    type: "start" | "info" | "success" | "error" | "done" | "warn" | "section";
     message: string;
     data?: unknown;
     timestamp: string;
@@ -138,15 +138,18 @@ onMounted(async () => {
                 <div v-for="(log, i) in logs" :key="i" class="whitespace-pre-wrap">
                     <span class="text-gray-500">{{ log.timestamp.slice(11, 19) }}</span>
                     <span v-if="log.type === 'start'" class="text-blue-400"> │ ▶</span>
+                    <span v-else-if="log.type === 'section'" class="text-white font-bold"> │ ▸</span>
                     <span v-else-if="log.type === 'info'" class="text-gray-400"> │</span>
                     <span v-else-if="log.type === 'success'" class="text-green-400"> │ ✓</span>
                     <span v-else-if="log.type === 'error'" class="text-red-400"> │ ✗</span>
+                    <span v-else-if="log.type === 'warn'" class="text-yellow-400"> │ ⚠</span>
                     <span v-else-if="log.type === 'done'" class="text-yellow-400"> │ ●</span>
                     <span :class="{
                         'text-blue-300': log.type === 'start',
+                        'text-white font-bold': log.type === 'section',
                         'text-green-300': log.type === 'success',
                         'text-red-300': log.type === 'error',
-                        'text-yellow-300': log.type === 'done',
+                        'text-yellow-300': log.type === 'warn' || log.type === 'done',
                     }"> {{ log.message }}</span>
                 </div>
             </div>

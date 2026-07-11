@@ -77,15 +77,37 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                     controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
                 };
 
+                const countForCompany = (table: any) =>
+                    db.select({ count: sql<number>`count(*)` }).from(table).where(sql`${table.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
+
                 try {
-                    send("start", `Iniciando sincronización de ${provider.name}...`);
+                    send("start", `Iniciando sincronización de ${provider.name} (${provider.id})...`);
+
+                    const linesBefore = await countForCompany(lines);
+                    send("info", `Líneas actuales en BD: ${linesBefore}`);
                     send("info", "Sincronizando líneas...");
                     await provider.syncLines();
-                    send("success", "Líneas sincronizadas correctamente");
+                    const linesAfter = await countForCompany(lines);
+                    const linesDiff = linesAfter - linesBefore;
+                    if (linesDiff > 0) send("success", `Líneas: ${linesBefore} → ${linesAfter} (+${linesDiff} añadidas)`);
+                    else if (linesDiff < 0) send("success", `Líneas: ${linesBefore} → ${linesAfter} (${linesDiff} eliminadas)`);
+                    else send("info", `Líneas: ${linesBefore} → ${linesAfter} (sin cambios)`);
+
+                    const stopsBefore = await countForCompany(stops);
+                    send("info", `Paradas actuales en BD: ${stopsBefore}`);
                     send("info", "Sincronizando paradas...");
                     await provider.syncStops();
-                    send("success", "Paradas sincronizadas correctamente");
-                    send("done", "Sincronización completada");
+                    const stopsAfter = await countForCompany(stops);
+                    const stopsDiff = stopsAfter - stopsBefore;
+                    if (stopsDiff > 0) send("success", `Paradas: ${stopsBefore} → ${stopsAfter} (+${stopsDiff} añadidas)`);
+                    else if (stopsDiff < 0) send("success", `Paradas: ${stopsBefore} → ${stopsAfter} (${stopsDiff} eliminadas)`);
+                    else send("info", `Paradas: ${stopsBefore} → ${stopsAfter} (sin cambios)`);
+
+                    const noCoords = await db.select({ count: sql<number>`count(*)` }).from(stops)
+                        .where(sql`${stops.company} = ${company} AND (latitude IS NULL OR longitude IS NULL)` as any).then((r) => Number(r[0]?.count ?? 0));
+                    if (noCoords > 0) send("warn", `${noCoords} paradas sin coordenadas (no aparecerán en el mapa)`);
+
+                    send("done", `Sincronización de ${provider.name} completada`);
                 } catch (e: any) {
                     send("error", `Error: ${e?.message || "Error desconocido"}`);
                     send("done", "Sincronización finalizada con errores");
@@ -115,21 +137,38 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                 send("start", "Iniciando sincronización completa...");
 
                 for (const p of providers) {
-                    send("info", `[${p.name}] Sincronizando líneas...`);
+                    const company = p.id;
+                    send("section", `[${p.name}]`);
+
+                    const linesBefore = await db.select({ count: sql<number>`count(*)` }).from(lines).where(sql`${lines.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
+                    send("info", `[${p.name}] Líneas actuales: ${linesBefore}`);
                     try {
                         await p.syncLines();
-                        send("success", `[${p.name}] Líneas sincronizadas`);
+                        const linesAfter = await db.select({ count: sql<number>`count(*)` }).from(lines).where(sql`${lines.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
+                        const linesDiff = linesAfter - linesBefore;
+                        if (linesDiff > 0) send("success", `[${p.name}] Líneas: ${linesBefore} → ${linesAfter} (+${linesDiff})`);
+                        else if (linesDiff < 0) send("success", `[${p.name}] Líneas: ${linesBefore} → ${linesAfter} (${linesDiff})`);
+                        else send("info", `[${p.name}] Líneas: sin cambios (${linesAfter})`);
                     } catch (e: any) {
                         send("error", `[${p.name}] Error en líneas: ${e?.message || "Error desconocido"}`);
                     }
 
-                    send("info", `[${p.name}] Sincronizando paradas...`);
+                    const stopsBefore = await db.select({ count: sql<number>`count(*)` }).from(stops).where(sql`${stops.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
+                    send("info", `[${p.name}] Paradas actuales: ${stopsBefore}`);
                     try {
                         await p.syncStops();
-                        send("success", `[${p.name}] Paradas sincronizadas`);
+                        const stopsAfter = await db.select({ count: sql<number>`count(*)` }).from(stops).where(sql`${stops.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
+                        const stopsDiff = stopsAfter - stopsBefore;
+                        if (stopsDiff > 0) send("success", `[${p.name}] Paradas: ${stopsBefore} → ${stopsAfter} (+${stopsDiff})`);
+                        else if (stopsDiff < 0) send("success", `[${p.name}] Paradas: ${stopsBefore} → ${stopsAfter} (${stopsDiff})`);
+                        else send("info", `[${p.name}] Paradas: sin cambios (${stopsAfter})`);
                     } catch (e: any) {
                         send("error", `[${p.name}] Error en paradas: ${e?.message || "Error desconocido"}`);
                     }
+
+                    const noCoords = await db.select({ count: sql<number>`count(*)` }).from(stops)
+                        .where(sql`${stops.company} = ${company} AND (latitude IS NULL OR longitude IS NULL)` as any).then((r) => Number(r[0]?.count ?? 0));
+                    if (noCoords > 0) send("warn", `[${p.name}] ${noCoords} paradas sin coordenadas`);
                 }
 
                 send("done", "Sincronización completa finalizada");
