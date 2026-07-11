@@ -94,7 +94,7 @@ export const apiRoutes = new Elysia()
     .get("/api/stops-nearby", async ({ query }) => {
         const lat = parseFloat(query.lat as string);
         const lon = parseFloat(query.lon as string);
-        const radius = parseFloat(query.radius as string) || 2;
+        const radius = parseFloat(query.radius as string) || 1;
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
         const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }> = [];
@@ -132,7 +132,7 @@ export const apiRoutes = new Elysia()
     .get("/api/lines-nearby", async ({ query }) => {
         const lat = parseFloat(query.lat as string);
         const lon = parseFloat(query.lon as string);
-        const radius = parseFloat(query.radius as string) || 2;
+        const radius = parseFloat(query.radius as string) || 1;
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
         const entryMap = new Map<string, { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }>();
@@ -196,6 +196,41 @@ export const apiRoutes = new Elysia()
                     ? parts[parts.length - 1] || ""
                     : parts[0] || "";
                 entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon } });
+            }
+        }
+        // If a line has only one direction found, expand search for the other direction
+        const expandedRadius = radius * 2;
+        const lineDirs = new Map<string, Set<string>>();
+        for (const key of entryMap.keys()) {
+            const [lc, dir] = key.split(":");
+            if (!lineDirs.has(lc)) lineDirs.set(lc, new Set());
+            lineDirs.get(lc)!.add(dir);
+        }
+        for (const [lc, dirs] of lineDirs) {
+            if (dirs.size >= 2) continue;
+            // Try to find the missing direction stops with a larger radius
+            const missingDir = dirs.has("IDA") ? "VUELTA" : "IDA";
+            const missingKey = `${lc}:${missingDir}`;
+            if (entryMap.has(missingKey)) continue;
+            // Search all stops for this line with expanded radius
+            const stopsForLine = lineStopDirs.get(lc);
+            if (!stopsForLine) continue;
+            for (const [stopCode, stopDirs] of stopsForLine) {
+                if (!stopDirs.includes(missingDir)) continue;
+                // Actually search by stop code coordinates
+                const coord = stopsCoordinates.find((sc) => sc.code === stopCode);
+                if (!coord) continue;
+                const slat = parseFloat(coord.coordinates.latitude);
+                const slon = parseFloat(coord.coordinates.longitude);
+                if (isNaN(slat) || isNaN(slon)) continue;
+                const d = haversineKm(lat, lon, slat, slon);
+                if (d > expandedRadius) continue;
+                const lineName = lineNames.get(lc) || lc;
+                const parts = lineName.split(" - ");
+                const destination = missingDir === "IDA"
+                    ? parts[parts.length - 1] || ""
+                    : parts[0] || "";
+                entryMap.set(missingKey, { direction: missingDir, destination, stop: { code: stopCode, name: stopNames.get(stopCode) || "Parada " + stopCode, distance: d, latitude: slat, longitude: slon } });
             }
         }
         const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>();

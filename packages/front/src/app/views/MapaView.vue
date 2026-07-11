@@ -78,7 +78,7 @@ function initMap(center: [number, number]) {
         className: "", iconSize: [22, 22], iconAnchor: [11, 11],
     });
 
-    const RADIUS = 5;
+    const RADIUS = 1;
 
     // Map markers: all nearby stops within radius
     api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${center[0]}&lon=${center[1]}&radius=${RADIUS}`).then((stops) => {
