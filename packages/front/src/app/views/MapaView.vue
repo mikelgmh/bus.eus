@@ -234,7 +234,7 @@ onUnmounted(() => {
 
 <template>
     <div class="relative w-full h-full overflow-y-auto no-scrollbar">
-        <div id="home-map" class="fixed inset-x-0 top-0 z-0" style="height:calc(45vh + 108px)"></div>
+        <div id="home-map" class="fixed inset-x-0 top-0 z-0" style="height:calc(55vh + 52px)"></div>
 
         <div class="fixed top-14 right-4 flex flex-col gap-3 z-5">
             <button @click="requestLocation" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
@@ -249,7 +249,7 @@ onUnmounted(() => {
         </div>
 
         <div class="min-h-screen pointer-events-none">
-            <div style="height:calc(45vh + 108px)"></div>
+            <div style="height:calc(55vh + 52px)"></div>
             <div class="relative z-10 rounded-t-3xl pointer-events-auto">
                 <div class="sticky top-0 z-10 px-5 rounded-t-3xl">
                     <div class="relative group">
