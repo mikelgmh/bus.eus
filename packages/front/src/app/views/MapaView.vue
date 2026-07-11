@@ -251,12 +251,12 @@ onUnmounted(() => {
         <div class="min-h-screen pointer-events-none">
             <div class="h-[45vh]"></div>
             <div class="relative z-10 bg-white rounded-t-3xl shadow-[0_-8px_30px_rgba(0,0,0,0.08)] pointer-events-auto">
-                <div class="sticky top-0 z-10 bg-white px-5 pt-3 pb-2 rounded-t-3xl">
+                <div class="sticky top-0 z-10 px-5 pt-3 pb-2 rounded-t-3xl">
                     <div class="relative group">
                         <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
                             <span class="material-symbols-outlined text-[22px]">search</span>
                         </div>
-                        <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-xl bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
+                        <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-none bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
                     </div>
                 </div>
 
