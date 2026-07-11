@@ -572,28 +572,35 @@ onUnmounted(() => {
                         </div>
                         <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
                             <div class="ml-12 mr-2 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                <phantom-ui :loading="timesLoading">
-                                    <div v-if="!stopTimes.length && !timesLoading" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
-                                    <div v-else-if="!timesLoading">
-                                        <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+                                <div v-if="timesLoading" class="flex flex-col gap-3 py-2 animate-pulse">
+                                    <div v-for="i in 3" :key="i" class="flex items-center justify-between">
                                         <div class="flex items-center gap-2">
-                                            <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
-                                            <span class="text-sm text-slate-600">{{ t.destiny }}</span>
+                                            <div class="h-5 w-10 rounded bg-slate-200"></div>
+                                            <div class="h-4 w-32 rounded bg-slate-200"></div>
                                         </div>
-                                        <div class="text-right">
-                                            <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
-                                            <span v-else class="text-sm font-bold text-primary flex items-baseline gap-0.5">
-                                                <OdometerNumber :value="t.minutes[0]" :duration="600" />
-                                                <span>'</span>
-                                            </span>
-                                            <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
-                                        </div>
+                                        <div class="h-5 w-12 rounded bg-slate-200"></div>
                                     </div>
-                                    <div class="mt-2 text-center">
-                                        <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                </div>
+                                <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                                <div v-else>
+                                    <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
+                                        <span class="text-sm text-slate-600">{{ t.destiny }}</span>
                                     </div>
+                                    <div class="text-right">
+                                        <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
+                                        <span v-else class="text-sm font-bold text-primary flex items-baseline gap-0.5">
+                                            <OdometerNumber :value="t.minutes[0]" :duration="600" />
+                                            <span>'</span>
+                                        </span>
+                                        <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
                                     </div>
-                                </phantom-ui>
+                                </div>
+                                <div class="mt-2 text-center">
+                                    <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                </div>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -276,7 +276,14 @@ onUnmounted(() => {
                                                 <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                             </div>
                                         <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
-                                            <phantom-ui :loading="entry.timesLoading">
+                                            <div v-if="entry.timesLoading" class="flex flex-col items-center animate-pulse">
+                                                <div class="flex items-baseline gap-1">
+                                                    <div class="h-7 w-10 rounded bg-white/30"></div>
+                                                    <div class="h-4 w-6 rounded bg-white/20"></div>
+                                                </div>
+                                                <div class="h-3 w-10 rounded bg-white/20 mt-1"></div>
+                                            </div>
+                                            <phantom-ui v-else :loading="false">
                                                 <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
                                                     <div class="flex items-baseline gap-1">
                                                         <div class="odometer-container flex relative pr-1.5">
