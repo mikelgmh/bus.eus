@@ -27,9 +27,5 @@ function isActive(page: string) {
             <span :class="['material-symbols-outlined text-2xl', isActive('favoritos') ? 'icon-filled text-red-500' : 'text-gray-400 group-hover:text-gray-600']">favorite</span>
             <span :class="isActive('favoritos') ? 'text-red-500' : 'text-gray-400 group-hover:text-gray-600'">Favoritos</span>
         </router-link>
-        <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer group">
-            <span :class="['material-symbols-outlined text-2xl', 'text-gray-400 group-hover:text-gray-600']">person</span>
-            <span class="text-gray-400 group-hover:text-gray-600">Perfil</span>
-        </router-link>
     </div>
 </template>
