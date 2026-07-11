@@ -38,7 +38,7 @@ export function __resetStopMappingForTest() {
 }
 
 function normalizeStopName(name: string): string {
-    return name.trim().toLowerCase().replace(/\s+/g, " ").replace(/\(/g, "(").replace(/\)/g, ")");
+    return name.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").replace(/\(/g, "(").replace(/\)/g, ")");
 }
 
 async function loadMapping(): Promise<void> {
@@ -348,7 +348,7 @@ class KbusProvider implements TransportProvider {
         try {
             const [stop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, stopCode)).limit(1);
             if (stop?.name) {
-                stopNameFromDb = stop.name.trim().toLowerCase();
+                stopNameFromDb = normalizeStopName(stop.name);
                 const dbNodes = mapping.get(stopNameFromDb);
                 if (dbNodes) for (const n of dbNodes) nodesToTry.add(n);
             }
