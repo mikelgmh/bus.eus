@@ -10,6 +10,7 @@ const route = useRoute();
 const router = useRouter();
 const code = route.params.code as string;
 const stopName = ref("Parada " + code);
+const stopCompany = ref("");
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
 const timesLoading = ref(false);
 let unsubTimes: (() => void) | null = null;
@@ -46,9 +47,10 @@ function initStopMap(lat: number, lon: number) {
 }
 
 onMounted(async () => {
-    const stop = await api<{ name: string; latitude?: string; longitude?: string }>(`/api/stops/${code}`);
+    const stop = await api<{ name: string; latitude?: string; longitude?: string; company?: string }>(`/api/stops/${code}`);
     if (stop) {
         stopName.value = stop.name;
+        stopCompany.value = stop.company || "";
         if (stop.latitude && stop.longitude) {
             stopCoords.value = { lat: parseFloat(stop.latitude), lon: parseFloat(stop.longitude) };
             nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
@@ -99,7 +101,7 @@ function fetchTimes() {
     unsubTimes = fetchTimesWithFallback(code, (data: any) => {
         stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
         timesLoading.value = false;
-    });
+    }, 5000, stopCompany.value || undefined);
 }
 </script>
 
