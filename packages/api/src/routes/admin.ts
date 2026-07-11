@@ -3,7 +3,7 @@ import { adminMiddleware } from "../middlewares/admin-middleware";
 import { getAllProviders } from "../providers/registry";
 import { db } from "../db";
 import { lines, operators, stops } from "../db/schema";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { logger } from "../lib/logger";
 
