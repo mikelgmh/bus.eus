@@ -79,7 +79,7 @@ async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
     if (cachedStopTimes && now - lastFetchTime < CSV_CACHE_TTL) return cachedStopTimes;
     const url = "https://www.bilbao.eus/aytoonline/jsp/opendata/bilbobus/od_horarios.jsp?idioma=c&formato=csv&tipo=espera";
     try {
-        const res = await fetch(url, { signal: AbortSignal.timeout(35_000) });
+        const res = await fetch(url, { signal: AbortSignal.timeout(60_000) });
         if (!res.ok) { logger.warn("Bilbobus: stop-times CSV returned %s", res.status); return null; }
         const csv = await res.text();
         const rows = csv.split("\n").map((r) => r.trim()).filter(Boolean);
