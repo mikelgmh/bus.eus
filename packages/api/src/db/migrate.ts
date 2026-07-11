@@ -94,8 +94,11 @@ export async function runMigrations() {
         )
     `);
 
+    // Ensure custom columns exist (schema changes that may not be in migration files)
+    await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_code varchar(20)`);
+    await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_description text`);
+
     // Run SQL migration files ONLY for unapplied migrations
-    // (Skip if tables already exist — bootstrap above handles auth, rest exist in prod)
     const migrationsFolder = findMigrationsFolder();
     if (migrationsFolder) {
         try {
