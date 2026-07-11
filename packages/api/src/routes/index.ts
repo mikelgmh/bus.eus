@@ -127,7 +127,7 @@ export const apiRoutes = new Elysia()
             if (d <= radius) nearby.push({ code, name: s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d });
         }
         nearby.sort((a, b) => a.distance - b.distance);
-        return nearby.slice(0, 50);
+        return nearby.slice(0, 200);
     })
     .get("/api/lines-nearby", async ({ query }) => {
         const lat = parseFloat(query.lat as string);

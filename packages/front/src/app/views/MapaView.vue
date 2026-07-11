@@ -78,29 +78,34 @@ function initMap(center: [number, number]) {
         className: "", iconSize: [22, 22], iconAnchor: [11, 11],
     });
 
-    const RADIUS = 1;
+    async function updateNearbyStops() {
+        if (!map) return;
+        const bounds = map.getBounds();
+        const c = bounds.getCenter();
+        const ne = bounds.getNorthEast();
+        const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
 
-    // Map markers: all nearby stops within radius
-    api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${center[0]}&lon=${center[1]}&radius=${RADIUS}`).then((stops) => {
-        if (!stops) return;
-        const filtered = stops.slice(0, 20);
-        for (const s of filtered) {
-            const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
-            m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-            m.on("click", () => router.push("/paradas/" + s.code));
-            stopMarkers.push(m);
+        // Map markers
+        const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
+        stopMarkers.forEach((m) => { map?.removeLayer(m); });
+        stopMarkers = [];
+        if (stops) {
+            for (const s of stops.slice(0, 80)) {
+                const m = L.marker([s.latitude, s.longitude], { icon: stopIcon }).addTo(map!);
+                m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
+                m.on("click", () => router.push("/paradas/" + s.code));
+                stopMarkers.push(m);
+            }
         }
-    });
 
-    // Nearby lines list from API
-    api<Array<{ line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>>(`/api/lines-nearby?lat=${center[0]}&lon=${center[1]}&radius=${RADIUS}`).then((data) => {
+        // Nearby lines list
+        const data = await api<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
         if (!data) return;
         nearbyLines.value = data.map((l) => ({
             ...l,
             entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
         }));
 
-        // Subscribe to times via WebSocket for each unique stop
         const { fetchTimesWithFallback } = useWebSocket();
         const timesFetched = new Set<string>();
         for (const nl of nearbyLines.value) {
@@ -120,7 +125,10 @@ function initMap(center: [number, number]) {
                 cleanupFns.push(unsub);
             }
         }
-    });
+    }
+
+    updateNearbyStops();
+    map.on("moveend", updateNearbyStops);
 
     // Vehicles
     api<VehiclePos[]>("/api/vehicles").then((v) => {
