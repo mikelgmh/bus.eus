@@ -1,4 +1,4 @@
-const WS_URL = (import.meta.env.PUBLIC_API_URL || "http://localhost:3000").replace(/^http/, "ws") + "/ws";
+import { WS_URL } from "../lib/api-url";
 
 type MessageHandler = (data: any) => void;
 

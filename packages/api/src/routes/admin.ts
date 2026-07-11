@@ -66,6 +66,85 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         }
         return { success: true, results };
     })
+    .get("/sync/:company/stream", async ({ params: { company } }) => {
+        const provider = getAllProviders().find((p) => p.id === company);
+        if (!provider) return { error: "Compañía no encontrada" };
+
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+            async start(controller) {
+                const send = (type: string, message: string, data?: unknown) => {
+                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                };
+
+                try {
+                    send("start", `Iniciando sincronización de ${provider.name}...`);
+                    send("info", "Sincronizando líneas...");
+                    await provider.syncLines();
+                    send("success", "Líneas sincronizadas correctamente");
+                    send("info", "Sincronizando paradas...");
+                    await provider.syncStops();
+                    send("success", "Paradas sincronizadas correctamente");
+                    send("done", "Sincronización completada");
+                } catch (e: any) {
+                    send("error", `Error: ${e?.message || "Error desconocido"}`);
+                    send("done", "Sincronización finalizada con errores");
+                } finally {
+                    controller.close();
+                }
+            },
+        });
+
+        return new Response(stream, {
+            headers: {
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+                Connection: "keep-alive",
+            },
+        });
+    })
+    .get("/sync/stream", async () => {
+        const providers = getAllProviders();
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+            async start(controller) {
+                const send = (type: string, message: string, data?: unknown) => {
+                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                };
+
+                send("start", "Iniciando sincronización completa...");
+
+                for (const p of providers) {
+                    send("info", `[${p.name}] Sincronizando líneas...`);
+                    try {
+                        await p.syncLines();
+                        send("success", `[${p.name}] Líneas sincronizadas`);
+                    } catch (e: any) {
+                        send("error", `[${p.name}] Error en líneas: ${e?.message || "Error desconocido"}`);
+                    }
+
+                    send("info", `[${p.name}] Sincronizando paradas...`);
+                    try {
+                        await p.syncStops();
+                        send("success", `[${p.name}] Paradas sincronizadas`);
+                    } catch (e: any) {
+                        send("error", `[${p.name}] Error en paradas: ${e?.message || "Error desconocido"}`);
+                    }
+                }
+
+                send("done", "Sincronización completa finalizada");
+                controller.close();
+            },
+        });
+
+        return new Response(stream, {
+            headers: {
+                "Content-Type": "text/event-stream",
+                "Cache-Control": "no-cache",
+                Connection: "keep-alive",
+            },
+        });
+    })
     .get("/lines", async ({ query }) => {
         const page = parseInt(query.page as string) || 1;
         const limit = Math.min(parseInt(query.limit as string) || 10, 200);

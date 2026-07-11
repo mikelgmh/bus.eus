@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted } from "vue";
 import { authClient } from "../../lib/auth-client";
-
-const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+import { API_URL } from "../../lib/api-url";
 
 const props = withDefaults(defineProps<{
     endpoint: string;

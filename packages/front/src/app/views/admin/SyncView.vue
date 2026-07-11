@@ -1,47 +1,106 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, onMounted, nextTick } from "vue";
 import { authClient } from "../../../lib/auth-client";
-const API_URL = import.meta.env.PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "http://localhost:3000");
+import { API_URL } from "../../../lib/api-url";
 
-const providers = ref<any[]>([]);
+interface LogEntry {
+    type: "start" | "info" | "success" | "error" | "done";
+    message: string;
+    data?: unknown;
+    timestamp: string;
+}
+
+const providers = ref<{ id: string; name: string }[]>([]);
 const loading = ref(true);
-const results = ref<Record<string, string>>({});
+const syncing = ref(false);
+const logs = ref<LogEntry[]>([]);
+const terminalRef = ref<HTMLDivElement>();
 
-async function getHeaders() {
-    const { data: session } = await authClient.getSession();
-    if (!session) return null;
-    return { Authorization: `Bearer ${session.session.token}` };
-}
-
-async function syncCompany(company: string) {
-    const headers = await getHeaders();
-    if (!headers) return;
-    results.value[company] = "sincronizando...";
-    try {
-        const res = await fetch(`${API_URL}/api/admin/sync/${company}`, { method: "POST", headers });
-        const data = await res.json();
-        results.value[company] = data?.success ? "ok" : "error";
-    } catch { results.value[company] = "error"; }
-}
-
-async function syncAll() {
-    const headers = await getHeaders();
-    if (!headers) return;
-    results.value["all"] = "sincronizando...";
-    try {
-        const res = await fetch(`${API_URL}/api/admin/sync`, { method: "POST", headers });
-        const data = await res.json();
-        if (data?.results) {
-            for (const [k, v] of Object.entries(data.results)) results.value[k] = v as string;
+function addLog(type: LogEntry["type"], message: string, data?: unknown) {
+    logs.value.push({ type, message, data, timestamp: new Date().toISOString() });
+    nextTick(() => {
+        if (terminalRef.value) {
+            terminalRef.value.scrollTop = terminalRef.value.scrollHeight;
         }
-        results.value["all"] = "completado";
-    } catch { results.value["all"] = "error"; }
+    });
+}
+
+async function getToken() {
+    const { data: session } = await authClient.getSession();
+    return session?.session.token || null;
+}
+
+async function startSyncStream(url: string) {
+    const token = await getToken();
+    if (!token) return;
+    syncing.value = true;
+    logs.value = [];
+    addLog("start", "Conectando...");
+
+    try {
+        const res = await fetch(`${API_URL}${url}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+
+        if (!res.ok) {
+            addLog("error", `Error ${res.status}: ${res.statusText}`);
+            syncing.value = false;
+            return;
+        }
+
+        const reader = res.body?.getReader();
+        if (!reader) {
+            addLog("error", "No se pudo leer la respuesta del servidor");
+            syncing.value = false;
+            return;
+        }
+
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const lines = buffer.split("\n");
+            buffer = lines.pop() || "";
+
+            for (const line of lines) {
+                const trimmed = line.trim();
+                if (!trimmed || !trimmed.startsWith("data: ")) continue;
+                try {
+                    const data = JSON.parse(trimmed.slice(6)) as LogEntry;
+                    addLog(data.type, data.message, data.data);
+                    if (data.type === "done") {
+                        syncing.value = false;
+                        return;
+                    }
+                } catch {
+                    addLog("info", trimmed);
+                }
+            }
+        }
+    } catch (e: any) {
+        addLog("error", `Error de conexión: ${e?.message || "Error desconocido"}`);
+    }
+    syncing.value = false;
+}
+
+function syncSingle(company: string) {
+    startSyncStream(`/api/admin/sync/${company}/stream`);
+}
+
+function syncAll() {
+    startSyncStream("/api/admin/sync/stream");
 }
 
 onMounted(async () => {
-    const headers = await getHeaders();
-    if (!headers) { loading.value = false; return; }
-    const res = await fetch(`${API_URL}/api/admin/providers`, { headers });
+    const token = await getToken();
+    if (!token) { loading.value = false; return; }
+    const res = await fetch(`${API_URL}/api/admin/providers`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
     if (res.ok) providers.value = await res.json();
     loading.value = false;
 });
@@ -50,19 +109,46 @@ onMounted(async () => {
 <template>
     <div>
         <h2 class="text-2xl font-black text-gray-900 mb-6">Sincronizar</h2>
+
         <div v-if="loading" class="text-gray-500">Cargando...</div>
+
         <div v-else class="flex flex-col gap-4">
-            <div v-for="p in providers" :key="p.id" class="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex items-center justify-between">
+            <div v-for="p in providers" :key="p.id"
+                class="bg-white rounded-xl p-5 border border-gray-100 shadow-sm flex items-center justify-between">
                 <div>
                     <p class="font-bold text-gray-900">{{ p.name }}</p>
                     <p class="text-sm text-gray-500">{{ p.id }}</p>
-                    <p v-if="results[p.id]" class="text-xs mt-1" :class="results[p.id] === 'ok' ? 'text-green-600' : results[p.id] === 'error' ? 'text-red-600' : 'text-gray-400'">{{ results[p.id] }}</p>
                 </div>
-                <button @click="syncCompany(p.id)" :disabled="results[p.id] === 'sincronizando...'" class="px-4 py-2 bg-primary text-white text-sm font-bold rounded-lg active:scale-95 transition-transform disabled:opacity-50">Sincronizar</button>
+                <button @click="syncSingle(p.id)" :disabled="syncing"
+                    class="px-4 py-2 bg-primary text-white text-sm font-bold rounded-lg active:scale-95 transition-transform disabled:opacity-50">
+                    Sincronizar
+                </button>
             </div>
+
             <div class="mt-4 pt-4 border-t border-gray-200">
-                <button @click="syncAll" class="px-6 py-3 bg-gray-900 text-white font-bold rounded-xl active:scale-95 transition-transform">Sincronizar todas</button>
-                <p v-if="results['all']" class="text-sm mt-2 text-gray-500">{{ results.all }}</p>
+                <button @click="syncAll" :disabled="syncing"
+                    class="px-6 py-3 bg-gray-900 text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50">
+                    {{ syncing ? "Sincronizando..." : "Sincronizar todas" }}
+                </button>
+            </div>
+
+            <div v-if="logs.length"
+                ref="terminalRef"
+                class="mt-4 bg-gray-950 text-green-400 rounded-xl p-4 font-mono text-xs leading-relaxed overflow-auto max-h-96 border border-gray-800">
+                <div v-for="(log, i) in logs" :key="i" class="whitespace-pre-wrap">
+                    <span class="text-gray-500">{{ log.timestamp.slice(11, 19) }}</span>
+                    <span v-if="log.type === 'start'" class="text-blue-400"> │ ▶</span>
+                    <span v-else-if="log.type === 'info'" class="text-gray-400"> │</span>
+                    <span v-else-if="log.type === 'success'" class="text-green-400"> │ ✓</span>
+                    <span v-else-if="log.type === 'error'" class="text-red-400"> │ ✗</span>
+                    <span v-else-if="log.type === 'done'" class="text-yellow-400"> │ ●</span>
+                    <span :class="{
+                        'text-blue-300': log.type === 'start',
+                        'text-green-300': log.type === 'success',
+                        'text-red-300': log.type === 'error',
+                        'text-yellow-300': log.type === 'done',
+                    }"> {{ log.message }}</span>
+                </div>
             </div>
         </div>
     </div>
