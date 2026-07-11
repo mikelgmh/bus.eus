@@ -95,6 +95,26 @@ function syncAll() {
     startSyncStream("/api/admin/sync/stream");
 }
 
+async function deleteAllData() {
+    if (!confirm("¿Eliminar todos los datos? Las líneas, paradas, horarios... Se borrará todo. Luego tendrás que sincronizar de nuevo.")) return;
+    const token = await getToken();
+    if (!token) return;
+    syncing.value = true;
+    logs.value = [];
+    addLog("start", "Eliminando todos los datos...");
+    try {
+        const res = await fetch(`${API_URL}/api/admin/data`, {
+            method: "DELETE",
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.ok) addLog("done", "Datos eliminados correctamente. Ahora sincroniza.");
+        else addLog("error", `Error ${res.status}: ${res.statusText}`);
+    } catch (e: any) {
+        addLog("error", `Error: ${e?.message || "Error desconocido"}`);
+    }
+    syncing.value = false;
+}
+
 onMounted(async () => {
     const token = await getToken();
     if (!token) { loading.value = false; return; }
@@ -125,10 +145,14 @@ onMounted(async () => {
                 </button>
             </div>
 
-            <div class="mt-4 pt-4 border-t border-gray-200">
+            <div class="mt-4 pt-4 border-t border-gray-200 flex gap-3">
                 <button @click="syncAll" :disabled="syncing"
                     class="px-6 py-3 bg-gray-900 text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50">
                     {{ syncing ? "Sincronizando..." : "Sincronizar todas" }}
+                </button>
+                <button @click="deleteAllData" :disabled="syncing"
+                    class="px-6 py-3 bg-red-600 text-white font-bold rounded-xl active:scale-95 transition-transform disabled:opacity-50">
+                    Eliminar todo
                 </button>
             </div>
 

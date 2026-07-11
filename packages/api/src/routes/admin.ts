@@ -238,6 +238,21 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         const data = await db.select().from(stops).where(conditions).limit(limit).offset(offset);
         return { data, total, page, totalPages: Math.ceil(total / limit) };
     })
+    .delete("/data", async () => {
+        logger.warn("Admin triggered full data wipe");
+        await db.execute(sql`DELETE FROM line_stops`);
+        await db.execute(sql`DELETE FROM stop_fares`);
+        await db.execute(sql`DELETE FROM fare_prices`);
+        await db.execute(sql`DELETE FROM schedules`);
+        await db.execute(sql`DELETE FROM vehicle_positions`);
+        await db.execute(sql`DELETE FROM stops`);
+        await db.execute(sql`DELETE FROM lines`);
+        await db.execute(sql`DELETE FROM operators`);
+        await db.execute(sql`DELETE FROM fares`);
+        cache.clear();
+        logger.info("Full data wipe completed");
+        return { success: true };
+    })
     .get("/status", async () => {
         const vehicleCount = cache.get("vehiclePositions");
         return {
