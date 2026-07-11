@@ -1,6 +1,6 @@
 ---
 export interface Props {
-    active: "mapa" | "lineas" | "favoritos" | "perfil";
+    active: "mapa" | "lineas" | "favoritos";
 }
 
 const { active } = Astro.props;
@@ -22,9 +22,5 @@ function isActive(page: string) {
     <a href="/favoritos" class="flex flex-col items-center gap-1 cursor-pointer group">
         <span class={"material-symbols-outlined text-2xl " + (isActive("favoritos") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>star</span>
         <span class={isActive("favoritos") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Favoritos</span>
-    </a>
-    <a href="/perfil" class="flex flex-col items-center gap-1 cursor-pointer group">
-        <span class={"material-symbols-outlined text-2xl " + (isActive("perfil") ? "icon-filled text-primary" : "text-gray-400 group-hover:text-gray-600")}>person</span>
-        <span class={isActive("perfil") ? "text-primary" : "text-gray-400 group-hover:text-gray-600"}>Perfil</span>
     </a>
 </div>
