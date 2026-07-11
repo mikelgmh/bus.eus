@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, mock } from "bun:test";
+import { describe, it, expect, beforeAll, beforeEach, afterAll, mock } from "bun:test";
 import { db } from "../../db";
 import { lines, stops, lineStops } from "../../db/schema";
 import { eq, sql } from "drizzle-orm";
@@ -90,6 +90,11 @@ describe("Bilbobus provider sync", () => {
 
     beforeAll(() => {
         originalFetch = globalThis.fetch;
+    });
+
+    beforeEach(async () => {
+        const { _resetStopTimesCache } = await import("../../providers/bilbobus/index");
+        _resetStopTimesCache();
     });
 
     afterAll(() => {
