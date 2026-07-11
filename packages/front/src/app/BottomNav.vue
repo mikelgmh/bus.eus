@@ -14,18 +14,18 @@ function isActive(page: string) {
 </script>
 
 <template>
-    <div class="fixed bottom-0 left-0 right-0 z-40 border-t border-gray-100 bg-white/80 backdrop-blur-lg px-6 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex justify-between items-center text-[10px] font-bold uppercase tracking-widest">
-        <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer group">
-            <span :class="['material-symbols-outlined text-2xl', isActive('mapa') ? 'icon-filled text-primary' : 'text-gray-400 group-hover:text-gray-600']">map</span>
-            <span :class="isActive('mapa') ? 'text-primary' : 'text-gray-400 group-hover:text-gray-600'">Mapa</span>
+    <div class="fixed bottom-0 left-0 w-full bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-8 pt-3 px-8 flex justify-between items-center z-30">
+        <router-link to="/" class="flex flex-col items-center gap-1 cursor-pointer active:text-primary">
+            <span :class="['material-symbols-outlined text-[26px]', isActive('mapa') ? 'icon-filled text-primary' : 'text-slate-400']">map</span>
+            <span :class="['text-[10px] font-bold uppercase tracking-tight', isActive('mapa') ? 'text-primary' : 'text-slate-400']">Mapa</span>
         </router-link>
-        <router-link to="/lineas" class="flex flex-col items-center gap-1 cursor-pointer group">
-            <span :class="['material-symbols-outlined text-2xl', isActive('lineas') ? 'icon-filled text-primary' : 'text-gray-400 group-hover:text-gray-600']">directions_bus</span>
-            <span :class="isActive('lineas') ? 'text-primary' : 'text-gray-400 group-hover:text-gray-600'">Líneas</span>
+        <router-link to="/lineas" class="flex flex-col items-center gap-1 cursor-pointer active:text-primary">
+            <span :class="['material-symbols-outlined text-[26px]', isActive('lineas') ? 'icon-filled text-primary' : 'text-slate-400']">directions_bus</span>
+            <span :class="['text-[10px] font-bold uppercase tracking-tight', isActive('lineas') ? 'text-primary' : 'text-slate-400']">Líneas</span>
         </router-link>
-        <router-link to="/favoritos" class="flex flex-col items-center gap-1 cursor-pointer group">
-            <span :class="['material-symbols-outlined text-2xl', isActive('favoritos') ? 'icon-filled text-red-500' : 'text-gray-400 group-hover:text-gray-600']">favorite</span>
-            <span :class="isActive('favoritos') ? 'text-red-500' : 'text-gray-400 group-hover:text-gray-600'">Favoritos</span>
+        <router-link to="/favoritos" class="flex flex-col items-center gap-1 cursor-pointer active:text-primary">
+            <span :class="['material-symbols-outlined text-[26px]', isActive('favoritos') ? 'icon-filled text-primary' : 'text-slate-400']">favorite</span>
+            <span :class="['text-[10px] font-bold uppercase tracking-tight', isActive('favoritos') ? 'text-primary' : 'text-slate-400']">Favoritos</span>
         </router-link>
     </div>
 </template>
