@@ -151,7 +151,7 @@ export const apiRoutes = new Elysia()
                 const lineName = lineNames.get(lineCode) || lineCode;
                 const parts = lineName.split(" - ");
                 for (const direction of dirs) {
-                    const key = `${lineCode}:${direction}`;
+                    const key = `${lineCode}:bizkaibus:${direction}`;
                     const existing = entryMap.get(key);
                     if (!existing || d < existing.stop.distance) {
                         const destination = direction === "IDA"
@@ -168,16 +168,17 @@ export const apiRoutes = new Elysia()
             stopName: stops.name,
             stopLat: stops.latitude,
             stopLon: stops.longitude,
-            company: stops.company,
+            company: lines.company,
             lineCode: lineStops.lineCode,
             direction: lineStops.direction,
         })
         .from(lineStops)
-        .leftJoin(stops, eq(stops.code, lineStops.stopCode))
-        .where(sql`stops.company != 'bizkaibus' AND stops.latitude IS NOT NULL AND stops.longitude IS NOT NULL`);
+        .innerJoin(lines, eq(lines.code, lineStops.lineCode))
+        .leftJoin(stops, sql`${stops.code} = ${lineStops.stopCode} AND ${stops.company} = ${lines.company}`)
+        .where(sql`lines.company != 'bizkaibus' AND stops.latitude IS NOT NULL AND stops.longitude IS NOT NULL`);
         const dbLineInfo = new Map<string, string>();
-        const dbLines = await db.select({ code: lines.code, description: lines.description }).from(lines).where(sql`company != 'bizkaibus'`);
-        for (const l of dbLines) dbLineInfo.set(l.code, l.description || l.code);
+        const dbLines = await db.select({ code: lines.code, description: lines.description, company: lines.company }).from(lines).where(sql`company != 'bizkaibus'`);
+        for (const l of dbLines) dbLineInfo.set(`${l.code}:${l.company}`, l.description || l.code);
         for (const s of dbLineStops) {
             const code = String(parseInt(s.stopCode, 10)) || s.stopCode;
             if (seen.has(code)) continue;
@@ -187,10 +188,11 @@ export const apiRoutes = new Elysia()
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
             if (d > radius) continue;
-            const lineName = dbLineInfo.get(s.lineCode) || s.lineCode;
+            const lineCompanyKey = `${s.lineCode}:${s.company}`;
+            const lineName = dbLineInfo.get(lineCompanyKey) || s.lineCode;
             const parts = lineName.split(" - ");
             const direction = s.direction === "vuelta" ? "VUELTA" : "IDA";
-            const key = `${s.lineCode}:${direction}`;
+            const key = `${s.lineCode}:${s.company}:${direction}`;
             const existing = entryMap.get(key);
             if (!existing || d < existing.stop.distance) {
                 const destination = direction === "IDA"
@@ -203,7 +205,10 @@ export const apiRoutes = new Elysia()
         const expandedRadius = radius * 2;
         const lineDirs = new Map<string, Set<string>>();
         for (const key of entryMap.keys()) {
-            const [lc, dir] = key.split(":");
+            const parts = key.split(":");
+            const lc = parts[0];
+            const company = parts[1];
+            const dir = parts[2];
             if (!lineDirs.has(lc)) lineDirs.set(lc, new Set());
             lineDirs.get(lc)!.add(dir);
         }
@@ -211,7 +216,7 @@ export const apiRoutes = new Elysia()
             if (dirs.size >= 2) continue;
             // Try to find the missing direction stops with a larger radius
             const missingDir = dirs.has("IDA") ? "VUELTA" : "IDA";
-            const missingKey = `${lc}:${missingDir}`;
+            const missingKey = `${lc}:bizkaibus:${missingDir}`;
             if (entryMap.has(missingKey)) continue;
             // Search all stops for this line with expanded radius
             const stopsForLine = lineStopDirs.get(lc);
@@ -234,14 +239,17 @@ export const apiRoutes = new Elysia()
                 entryMap.set(missingKey, { direction: missingDir, destination, stop: { code: stopCode, name: stopNames.get(stopCode) || "Parada " + stopCode, distance: d, latitude: slat, longitude: slon, company: "bizkaibus" } });
             }
         }
-        const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }[] }>();
+        const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>();
         for (const [key, entry] of entryMap) {
-            const [lineCode] = key.split(":");
-            const ln = lineNames.get(lineCode) || dbLineInfo.get(lineCode) || lineCode;
-            if (!grouped.has(lineCode)) {
-                grouped.set(lineCode, { line: lineCode, lineName: ln, entries: [] });
+            const parts = key.split(":");
+            const lineCode = parts[0];
+            const company = parts[1];
+            const ln = lineNames.get(lineCode) || dbLineInfo.get(`${lineCode}:${company}`) || lineCode;
+            const groupKey = `${lineCode}:${company}`;
+            if (!grouped.has(groupKey)) {
+                grouped.set(groupKey, { line: lineCode, lineName: ln, entries: [] });
             }
-            grouped.get(lineCode)!.entries.push(entry);
+            grouped.get(groupKey)!.entries.push(entry);
         }
         const result = Array.from(grouped.values());
         result.sort((a, b) => Math.min(...a.entries.map((e) => e.stop.distance)) - Math.min(...b.entries.map((e) => e.stop.distance)));
