@@ -4,7 +4,7 @@ import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 
 const pendingRequests = new Map<string, Promise<unknown[]>>();
-const PROVIDER_TIMEOUT = 8_000;
+const PROVIDER_TIMEOUT = 35_000;
 
 async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
     return Promise.race([
