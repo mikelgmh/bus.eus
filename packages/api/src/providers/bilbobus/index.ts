@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, inArray } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import AdmZip from "adm-zip";
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "fs";
@@ -172,6 +172,24 @@ class BilbobusProvider implements TransportProvider {
                     allLineStops.push({ lineCode, stopCode: s.stopCode, orderIndex: s.order, direction });
                 }
             }
+            // Ensure all referenced line codes exist in the lines table (syncLines may have failed)
+            const lineCodes = new Set(allLineStops.map((ls) => ls.lineCode));
+            const existingLines = await db.select({ code: lines.code }).from(lines)
+                .where(inArray(lines.code, Array.from(lineCodes)));
+            const existingCodes = new Set(existingLines.map((l) => l.code));
+            const missingCodes = Array.from(lineCodes).filter((c) => !existingCodes.has(c));
+            if (missingCodes.length) {
+                const routeMap = new Map(routesData.map((r) => [r.route_short_name || r.route_id, r.route_long_name || r.route_short_name || r.route_id]));
+                for (const code of missingCodes) {
+                    await db.insert(lines).values({
+                        code,
+                        description: routeMap.get(code) || code,
+                        company: COMPANY,
+                    }).onConflictDoNothing();
+                }
+                logger.info({ count: missingCodes.length }, "Bilbobus: inserted missing lines from GTFS");
+            }
+
             let lineStopsInserted = 0;
             if (allLineStops.length) {
                 await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
