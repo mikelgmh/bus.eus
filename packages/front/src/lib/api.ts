@@ -8,10 +8,13 @@ async function fetchJson<T>(path: string): Promise<T> {
 
 export interface Line {
     code: string;
+    customCode?: string | null;
     description: string;
+    customDescription?: string | null;
     operator: string | null;
     fareCode: string | null;
     type: string | null;
+    company: string;
 }
 
 export interface Stop {

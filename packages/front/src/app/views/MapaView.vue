@@ -11,7 +11,7 @@ import { getLineColor } from "../../lib/line-colors";
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
 type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
-const nearbyLines = ref<Array<{ line: string; lineName: string; entries: NearbyLineEntry[] }>>([]);
+const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
@@ -275,10 +275,10 @@ onUnmounted(() => {
                             <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
                                 <div class="px-4 py-3 flex items-center justify-between">
                                     <div class="min-w-0 flex-1">
-                                        <div class="text-white font-black text-[32px] leading-none">{{ nl.line }}</div>
+                                        <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
                                         <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm">
                                             <ArrowRightCircle :size="16" />
-                                            <span class="truncate">{{ entry.destination }}</span>
+                                            <span class="truncate">{{ nl.displayName }}</span>
                                         </div>
                                         <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
                                     </div>

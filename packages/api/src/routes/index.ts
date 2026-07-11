@@ -239,15 +239,26 @@ export const apiRoutes = new Elysia()
                 entryMap.set(missingKey, { direction: missingDir, destination, stop: { code: stopCode, name: stopNames.get(stopCode) || "Parada " + stopCode, distance: d, latitude: slat, longitude: slon, company: "bizkaibus" } });
             }
         }
-        const grouped = new Map<string, { line: string; lineName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>();
+        const customOverrides = new Map<string, { customCode: string | null; customDescription: string | null }>();
+        const dbCustom = await db.select({ code: lines.code, customCode: lines.customCode, customDescription: lines.customDescription }).from(lines);
+        for (const l of dbCustom) customOverrides.set(l.code, { customCode: l.customCode, customDescription: l.customDescription });
+
+        const grouped = new Map<string, { line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>();
         for (const [key, entry] of entryMap) {
             const parts = key.split(":");
             const lineCode = parts[0];
             const company = parts[1];
+            const override = customOverrides.get(lineCode);
             const ln = lineNames.get(lineCode) || dbLineInfo.get(`${lineCode}:${company}`) || lineCode;
             const groupKey = `${lineCode}:${company}`;
             if (!grouped.has(groupKey)) {
-                grouped.set(groupKey, { line: lineCode, lineName: ln, entries: [] });
+                grouped.set(groupKey, {
+                    line: lineCode,
+                    displayCode: override?.customCode || lineCode,
+                    lineName: ln,
+                    displayName: override?.customDescription || ln,
+                    entries: [],
+                });
             }
             grouped.get(groupKey)!.entries.push(entry);
         }
@@ -259,7 +270,9 @@ export const apiRoutes = new Elysia()
         const q = db
             .select({
                 code: lines.code,
+                customCode: lines.customCode,
                 description: lines.description,
+                customDescription: lines.customDescription,
                 operator: operators.name,
                 fareCode: lines.fareCode,
                 type: lines.typeEs,

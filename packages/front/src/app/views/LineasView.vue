@@ -31,7 +31,9 @@ const filteredLines = computed(() => {
     }
     if (search.value) {
         const q = search.value.toLowerCase();
-        result = result.filter((l) => l.code.toLowerCase().includes(q) || l.description.toLowerCase().includes(q));
+        const displayCode = (l: Line) => l.customCode || l.code;
+        const displayName = (l: Line) => l.customDescription || l.description;
+        result = result.filter((l) => displayCode(l).toLowerCase().includes(q) || displayName(l).toLowerCase().includes(q));
     }
     return result;
 });
@@ -119,10 +121,10 @@ onMounted(async () => {
 
         <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
             <div class="shrink-0 flex items-center justify-center size-10 rounded-lg text-white font-extrabold text-[11px] tracking-tight shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
-                {{ line.code }}
+                {{ line.customCode || line.code }}
             </div>
             <div class="flex flex-col flex-1 min-w-0">
-                <p class="text-slate-900 text-sm font-semibold truncate">{{ line.description }}</p>
+                <p class="text-slate-900 text-sm font-semibold truncate">{{ line.customDescription || line.description }}</p>
                 <p class="text-slate-500 text-xs truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
             </div>
             <div class="shrink-0 flex items-center gap-1">

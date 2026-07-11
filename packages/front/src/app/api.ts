@@ -46,8 +46,11 @@ export interface RouteData {
 
 export interface Line {
     code: string;
+    customCode?: string | null;
     description: string;
+    customDescription?: string | null;
     operator: string | null;
     fareCode: string | null;
     type: string | null;
+    company: string;
 }
