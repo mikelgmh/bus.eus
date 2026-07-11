@@ -243,18 +243,15 @@ class BilbobusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
 
-            // Build shape geometries from shapes.txt
-            const shapesData = readCsv(join(dir, "shapes.txt"));
-            if (shapesData.length) {
-                const shapePoints = new Map<string, Array<{ lat: number; lon: number; seq: number }>>();
-                for (const pt of shapesData) {
-                    if (!shapePoints.has(pt.shape_id)) shapePoints.set(pt.shape_id, []);
-                    shapePoints.get(pt.shape_id)!.push({
-                        lat: parseFloat(pt.shape_pt_lat),
-                        lon: parseFloat(pt.shape_pt_lon),
-                        seq: parseInt(pt.shape_pt_sequence || "0"),
-                    });
-                }
+            rmSync(dir, { recursive: true, force: true });
+        } catch (e) {
+            logger.error(e, "bilbobus: stops sync failed");
+        }
+        // Pre-warm stop-times CSV cache so times are available immediately
+        fetchStopTimesCsv().then((r) => {
+            if (r) logger.info({ rows: r.length }, "Bilbobus: stop-times CSV pre-warmed");
+        }).catch(() => {});
+    }
                 // Sort points by sequence for each shape
                 for (const pts of shapePoints.values()) pts.sort((a, b) => a.seq - b.seq);
 
@@ -325,3 +322,8 @@ class BilbobusProvider implements TransportProvider {
 }
 
 export const bilbobusProvider = new BilbobusProvider();
+
+// Pre-warm stop-times CSV on module load
+fetchStopTimesCsv().then((r) => {
+    if (r) logger.info({ rows: r.length }, "Bilbobus: stop-times CSV pre-warmed on startup");
+}).catch(() => {});
