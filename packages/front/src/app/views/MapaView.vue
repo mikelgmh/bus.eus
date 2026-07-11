@@ -236,13 +236,13 @@ onUnmounted(() => {
     <div class="relative w-full h-full overflow-y-auto no-scrollbar">
         <div id="home-map" class="fixed inset-0 z-0"></div>
 
-        <div class="fixed top-14 right-4 flex flex-col gap-3 z-20">
+        <div class="fixed top-14 right-4 flex flex-col gap-3 z-5">
             <button @click="requestLocation" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
                 <span class="material-symbols-outlined text-xl">my_location</span>
             </button>
         </div>
 
-        <div class="fixed top-14 left-4 z-20">
+        <div class="fixed top-14 left-4 z-5">
             <router-link to="/lineas" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
                 <span class="material-symbols-outlined text-xl">search</span>
             </router-link>
