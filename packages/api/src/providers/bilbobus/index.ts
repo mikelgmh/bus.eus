@@ -82,27 +82,47 @@ let sessionTimestamp = 0;
 const SESSION_TTL = 300_000; // 5 min
 
 async function ensureSession(): Promise<string> {
-    if (sessionCookie && Date.now() - sessionTimestamp < SESSION_TTL) return sessionCookie;
+    if (sessionCookie && Date.now() - sessionTimestamp < SESSION_TTL) {
+        logger.trace({ sessionCookie: !!sessionCookie }, "Bilbobus: session reused from cache");
+        return sessionCookie;
+    }
     try {
+        logger.info("Bilbobus: fetching new session from bilbao.eus");
         const res = await fetch("https://www.bilbao.eus/cs/Satellite/bilbobus/es/lineas-bilbobus/horarios-y-tiempos-de-espera", {
             headers: { "User-Agent": "Mozilla/5.0" },
             signal: AbortSignal.timeout(10_000),
         });
+        logger.info({ status: res.status, statusText: res.statusText }, "Bilbobus: session GET response");
         const setCookie = res.headers.get("set-cookie");
         if (setCookie) {
             const match = setCookie.match(/JSESSIONID=[^;]+/);
-            if (match) sessionCookie = match[0];
+            if (match) {
+                sessionCookie = match[0];
+                logger.info({ sessionCookie: sessionCookie.slice(0, 20) + "..." }, "Bilbobus: session cookie obtained");
+            } else {
+                logger.warn({ setCookie: setCookie?.slice(0, 100) }, "Bilbobus: no JSESSIONID found in set-cookie");
+            }
+        } else {
+            logger.warn("Bilbobus: no set-cookie header in session response");
         }
         sessionTimestamp = Date.now();
-    } catch {}
+    } catch (e) {
+        logger.warn(e, "Bilbobus: session fetch failed");
+    }
     return sessionCookie;
 }
 
 async function fetchLineLiveTimes(lineCode: string): Promise<Array<{ codParada: string; tiempo: number }> | null> {
     const cached = liveLineCache.get(lineCode);
-    if (cached && Date.now() - cached.timestamp < LIVE_LINE_CACHE_TTL) return cached.data;
+    if (cached && Date.now() - cached.timestamp < LIVE_LINE_CACHE_TTL) {
+        logger.debug({ lineCode, age: Date.now() - cached.timestamp }, "Bilbobus: live line cache hit");
+        return cached.data;
+    }
+    logger.info({ lineCode }, "Bilbobus: fetching live times for line");
     try {
         const cookie = await ensureSession();
+        const hasCookie = !!cookie;
+        logger.info({ lineCode, hasCookie }, "Bilbobus: POSTing to Satellite API");
         const res = await fetch("https://www.bilbao.eus/cs/Satellite?pagename=Bilbaonet%2FComunes%2FPresentacion%2FBBUS_pintarRecorrido_Ajax", {
             method: "POST",
             headers: {
@@ -115,10 +135,24 @@ async function fetchLineLiveTimes(lineCode: string): Promise<Array<{ codParada: 
             body: `codLinea=${lineCode}&temporada=23&language=es`,
             signal: AbortSignal.timeout(10_000),
         });
-        if (!res.ok) return null;
-        const data = await res.json();
-        if (!Array.isArray(data)) return null;
+        logger.info({ lineCode, status: res.status, statusText: res.statusText }, "Bilbobus: Satellite API response");
+        if (!res.ok) {
+            logger.warn({ lineCode, status: res.status }, "Bilbobus: Satellite API returned non-ok, falling back");
+            return null;
+        }
+        const text = await res.text();
+        logger.info({ lineCode, bodyLength: text.length, preview: text.slice(0, 120) }, "Bilbobus: Satellite API body");
+        let data: any;
+        try { data = JSON.parse(text); } catch {
+            logger.warn({ lineCode, preview: text.slice(0, 200) }, "Bilbobus: Satellite API returned non-JSON");
+            return null;
+        }
+        if (!Array.isArray(data)) {
+            logger.warn({ lineCode, typeofData: typeof data }, "Bilbobus: Satellite API returned non-array");
+            return null;
+        }
         liveLineCache.set(lineCode, { data, timestamp: Date.now() });
+        logger.info({ lineCode, stops: data.length }, "Bilbobus: live times cached");
         return data;
     } catch (e) {
         logger.warn(e, "Bilbobus: live times fetch failed for line %s", lineCode);
@@ -354,12 +388,14 @@ class BilbobusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        logger.info({ stopCode, company: COMPANY }, "Bilbobus: fetchStopTimes called");
         // Try API per line first
         try {
             const lineCodes = await db.select({ lineCode: lineStops.lineCode })
                 .from(lineStops)
                 .innerJoin(lines, eq(lines.code, lineStops.lineCode))
                 .where(and(eq(lineStops.stopCode, stopCode), eq(lines.company, COMPANY)));
+            logger.info({ stopCode, lineCodes: lineCodes.map((l) => l.lineCode) }, "Bilbobus: found lines for stop");
             if (lineCodes.length) {
                 const results: ProviderStopTime[] = [];
                 const seen = new Set<string>();
@@ -367,9 +403,15 @@ class BilbobusProvider implements TransportProvider {
                     if (seen.has(lineCode)) continue;
                     seen.add(lineCode);
                     const lineData = await fetchLineLiveTimes(lineCode);
-                    if (!lineData) continue;
+                    if (!lineData) {
+                        logger.warn({ stopCode, lineCode }, "Bilbobus: no live data for line, skipping");
+                        continue;
+                    }
                     const stopEntry = lineData.find((e) => e.codParada === stopCode);
-                    if (stopEntry === undefined) continue;
+                    if (stopEntry === undefined) {
+                        logger.warn({ stopCode, lineCode, availableStops: lineData.map((s) => s.codParada).slice(0, 10) }, "Bilbobus: stop not found in line response");
+                        continue;
+                    }
                     const [lineInfo] = await db.select({ description: lines.description })
                         .from(lines).where(eq(lines.code, lineCode)).limit(1);
                     const description = lineInfo?.description || lineCode;
@@ -377,17 +419,24 @@ class BilbobusProvider implements TransportProvider {
                     results.push({ minutes: [stopEntry.tiempo, 0], destiny, line: lineCode });
                 }
                 if (results.length > 0) {
-                    logger.info({ stopCode, count: results.length }, "Bilbobus: live times");
+                    logger.info({ stopCode, count: results.length, results }, "Bilbobus: live times SUCCESS");
                     return results;
                 }
+                logger.warn({ stopCode, lineCodes: Array.from(seen) }, "Bilbobus: live times returned no results for any line");
+            } else {
+                logger.warn({ stopCode }, "Bilbobus: no lines found for this stop in DB");
             }
         } catch (e) {
             logger.warn(e, "Bilbobus: live times failed for stop %s", stopCode);
         }
 
         // Fallback: CSV-based approach
+        logger.info({ stopCode }, "Bilbobus: falling back to CSV endpoint");
         const data = await fetchStopTimesCsv();
-        if (!data) return [];
+        if (!data) {
+            logger.warn({ stopCode }, "Bilbobus: CSV fallback returned no data");
+            return [];
+        }
         const results: ProviderStopTime[] = [];
         const seen = new Set<string>();
         for (const row of data) {
@@ -398,6 +447,7 @@ class BilbobusProvider implements TransportProvider {
             const destiny = row.description.split(" - ").pop()?.trim() || "";
             results.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
         }
+        logger.info({ stopCode, count: results.length, source: "csv" }, "Bilbobus: CSV fallback times");
         return results;
     }
 }
