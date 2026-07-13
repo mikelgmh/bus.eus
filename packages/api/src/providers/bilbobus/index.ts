@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, sql, inArray } from "drizzle-orm";
+import { eq, sql, inArray, and } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import AdmZip from "adm-zip";
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "fs";
@@ -69,14 +69,66 @@ function readCsv(path: string): Array<Record<string, string>> {
     });
 }
 
-// Cache for the full stop-times CSV (refreshed periodically)
+// Cache for live times per line (primary source)
+const liveLineCache = new Map<string, { data: Array<{ codParada: string; tiempo: number }>; timestamp: number }>();
+const LIVE_LINE_CACHE_TTL = 30_000;
+// Cache for the full stop-times CSV (fallback)
 let cachedStopTimes: Array<{ lineCode: string; description: string; stopCode: string; stopName: string; minutes: number }> | null = null;
-let lastFetchTime = 0;
-const CSV_CACHE_TTL = 60_000; // refresh CSV every 60s
+let lastCsvFetchTime = 0;
+const CSV_CACHE_TTL = 60_000;
+// Reusable session cookie for line API
+let sessionCookie = "";
+let sessionTimestamp = 0;
+const SESSION_TTL = 300_000; // 5 min
+
+async function ensureSession(): Promise<string> {
+    if (sessionCookie && Date.now() - sessionTimestamp < SESSION_TTL) return sessionCookie;
+    try {
+        const res = await fetch("https://www.bilbao.eus/cs/Satellite/bilbobus/es/lineas-bilbobus/horarios-y-tiempos-de-espera", {
+            headers: { "User-Agent": "Mozilla/5.0" },
+            signal: AbortSignal.timeout(10_000),
+        });
+        const setCookie = res.headers.get("set-cookie");
+        if (setCookie) {
+            const match = setCookie.match(/JSESSIONID=[^;]+/);
+            if (match) sessionCookie = match[0];
+        }
+        sessionTimestamp = Date.now();
+    } catch {}
+    return sessionCookie;
+}
+
+async function fetchLineLiveTimes(lineCode: string): Promise<Array<{ codParada: string; tiempo: number }> | null> {
+    const cached = liveLineCache.get(lineCode);
+    if (cached && Date.now() - cached.timestamp < LIVE_LINE_CACHE_TTL) return cached.data;
+    try {
+        const cookie = await ensureSession();
+        const res = await fetch("https://www.bilbao.eus/cs/Satellite?pagename=Bilbaonet%2FComunes%2FPresentacion%2FBBUS_pintarRecorrido_Ajax", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+                "X-Requested-With": "XMLHttpRequest",
+                "User-Agent": "Mozilla/5.0",
+                Referer: `https://www.bilbao.eus/cs/Satellite/bilbobus/es/linea?temporada_linea=23&codLinea=${lineCode}`,
+                ...(cookie ? { Cookie: cookie } : {}),
+            },
+            body: `codLinea=${lineCode}&temporada=23&language=es`,
+            signal: AbortSignal.timeout(10_000),
+        });
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (!Array.isArray(data)) return null;
+        liveLineCache.set(lineCode, { data, timestamp: Date.now() });
+        return data;
+    } catch (e) {
+        logger.warn(e, "Bilbobus: live times fetch failed for line %s", lineCode);
+        return null;
+    }
+}
 
 async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
     const now = Date.now();
-    if (cachedStopTimes && now - lastFetchTime < CSV_CACHE_TTL) return cachedStopTimes;
+    if (cachedStopTimes && now - lastCsvFetchTime < CSV_CACHE_TTL) return cachedStopTimes;
     const url = "https://www.bilbao.eus/aytoonline/jsp/opendata/bilbobus/od_horarios.jsp?idioma=c&formato=csv&tipo=espera";
     try {
         const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36", Accept: "text/csv,application/json,*/*", Referer: "https://www.bilbao.eus/opendata/es/" } });
@@ -97,19 +149,22 @@ async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
             }
         }
         cachedStopTimes = results;
-        lastFetchTime = now;
+        lastCsvFetchTime = now;
         logger.info({ rows: results.length }, "Bilbobus: stop-times CSV refreshed");
         return results;
     } catch (e) {
         logger.error(e, "Bilbobus: stop-times CSV fetch failed");
-        return cachedStopTimes; // return stale cache on error
+        return cachedStopTimes;
     }
 }
 
-/** @internal used in tests to reset the CSV cache between test runs */
+/** @internal used in tests to reset caches between test runs */
 export function _resetStopTimesCache() {
     cachedStopTimes = null;
-    lastFetchTime = 0;
+    lastCsvFetchTime = 0;
+    liveLineCache.clear();
+    sessionCookie = "";
+    sessionTimestamp = 0;
 }
 
 class BilbobusProvider implements TransportProvider {
@@ -278,10 +333,12 @@ class BilbobusProvider implements TransportProvider {
         } catch (e) {
             logger.error(e, "bilbobus: stops sync failed");
         }
-        // Pre-warm stop-times CSV cache so times are available immediately
-        fetchStopTimesCsv().then((r) => {
-            if (r) logger.info({ rows: r.length }, "Bilbobus: stop-times CSV pre-warmed");
-        }).catch(() => {});
+        // Pre-warm session and line caches so times are available immediately
+        ensureSession().catch(() => {});
+        const dbLines = await db.select({ code: lines.code }).from(lines).where(eq(lines.company, COMPANY));
+        for (const l of dbLines.slice(0, 5)) {
+            fetchLineLiveTimes(l.code).catch(() => {});
+        }
     }
 
     async syncVehiclePositions(): Promise<void> {
@@ -297,6 +354,38 @@ class BilbobusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        // Try API per line first
+        try {
+            const lineCodes = await db.select({ lineCode: lineStops.lineCode })
+                .from(lineStops)
+                .innerJoin(lines, eq(lines.code, lineStops.lineCode))
+                .where(and(eq(lineStops.stopCode, stopCode), eq(lines.company, COMPANY)));
+            if (lineCodes.length) {
+                const results: ProviderStopTime[] = [];
+                const seen = new Set<string>();
+                for (const { lineCode } of lineCodes) {
+                    if (seen.has(lineCode)) continue;
+                    seen.add(lineCode);
+                    const lineData = await fetchLineLiveTimes(lineCode);
+                    if (!lineData) continue;
+                    const stopEntry = lineData.find((e) => e.codParada === stopCode);
+                    if (stopEntry === undefined) continue;
+                    const [lineInfo] = await db.select({ description: lines.description })
+                        .from(lines).where(eq(lines.code, lineCode)).limit(1);
+                    const description = lineInfo?.description || lineCode;
+                    const destiny = description.split(" - ").pop()?.trim() || "";
+                    results.push({ minutes: [stopEntry.tiempo, 0], destiny, line: lineCode });
+                }
+                if (results.length > 0) {
+                    logger.info({ stopCode, count: results.length }, "Bilbobus: live times");
+                    return results;
+                }
+            }
+        } catch (e) {
+            logger.warn(e, "Bilbobus: live times failed for stop %s", stopCode);
+        }
+
+        // Fallback: CSV-based approach
         const data = await fetchStopTimesCsv();
         if (!data) return [];
         const results: ProviderStopTime[] = [];
@@ -315,7 +404,5 @@ class BilbobusProvider implements TransportProvider {
 
 export const bilbobusProvider = new BilbobusProvider();
 
-// Pre-warm stop-times CSV on module load
-fetchStopTimesCsv().then((r) => {
-    if (r) logger.info({ rows: r.length }, "Bilbobus: stop-times CSV pre-warmed on startup");
-}).catch(() => {});
+// Pre-warm session on module load
+ensureSession().catch(() => {});
