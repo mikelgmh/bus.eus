@@ -124,10 +124,12 @@ function initMap(center: [number, number]) {
             for (const entry of nl.entries) {
                 if (timesFetched.has(entry.stop.code)) continue;
                 timesFetched.add(entry.stop.code);
-                const unsub = fetchTimesWithFallback(entry.stop.code, (data: any) => {
+                const _code = entry.stop.code;
+                const unsub = fetchTimesWithFallback(_code, (data: any) => {
+                    console.log("[MapaView] WS times recv for", _code, "data:", data?.length, "entries");
                     for (const nl2 of nearbyLines.value) {
                         for (const e of nl2.entries) {
-                            if (e.stop.code === entry.stop.code) {
+                            if (e.stop.code === _code) {
                                 e.times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
                                 e.timesLoading = false;
                             }
