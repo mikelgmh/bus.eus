@@ -126,15 +126,18 @@ function initMap(center: [number, number]) {
                 timesFetched.add(entry.stop.code);
                 const _code = entry.stop.code;
                 const unsub = fetchTimesWithFallback(_code, (data: any) => {
-                    console.log("[MapaView] WS times recv for", _code, "data:", data?.length, "entries");
-                    for (const nl2 of nearbyLines.value) {
+                    const arr = nearbyLines.value;
+                    let changed = false;
+                    for (const nl2 of arr) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === _code) {
                                 e.times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
                                 e.timesLoading = false;
+                                changed = true;
                             }
                         }
                     }
+                    if (changed) nearbyLines.value = arr.slice();
                 }, 5000, entry.stop.company);
                 cleanupFns.push(unsub);
             }
