@@ -95,7 +95,7 @@ async function ensureSession(): Promise<string> {
     try {
         logger.info("Bilbobus: fetching new session from bilbao.eus");
         const res = await fetch("https://www.bilbao.eus/cs/Satellite/bilbobus/es/lineas-bilbobus/horarios-y-tiempos-de-espera", {
-            headers: { "User-Agent": "Mozilla/5.0" },
+            headers: BROWSER_HEADERS,
             signal: AbortSignal.timeout(10_000),
         });
         logger.info({ status: res.status, statusText: res.statusText, statusOk: res.ok }, "Bilbobus: session GET response");
@@ -147,10 +147,13 @@ async function fetchLineLiveTimes(lineCode: string): Promise<Array<{ codParada: 
         const res = await fetch("https://www.bilbao.eus/cs/Satellite?pagename=Bilbaonet%2FComunes%2FPresentacion%2FBBUS_pintarRecorrido_Ajax", {
             method: "POST",
             headers: {
+                ...BROWSER_HEADERS,
                 "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
                 "X-Requested-With": "XMLHttpRequest",
-                "User-Agent": "Mozilla/5.0",
                 Referer: `https://www.bilbao.eus/cs/Satellite/bilbobus/es/linea?temporada_linea=23&codLinea=${lineCode}`,
+                "sec-fetch-dest": "empty",
+                "sec-fetch-mode": "cors",
+                "sec-fetch-site": "same-origin",
                 ...(cookie ? { Cookie: cookie } : {}),
             },
             body: `codLinea=${lineCode}&temporada=23&language=es`,
@@ -214,6 +217,16 @@ async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
 }
 
 const MSG_GTFS = "GTFS schedule";
+const BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8",
+    "Accept-Language": "es-ES,es;q=0.9",
+    "Cache-Control": "no-cache",
+    "Pragma": "no-cache",
+    "sec-ch-ua": '"Not;A=Brand";v="8", "Chromium";v="120", "Brave";v="120"',
+    "sec-ch-ua-mobile": "?0",
+    "sec-ch-ua-platform": '"Windows"',
+};
 
 /** Compute next bus minutes from GTFS static schedule for a given stop code */
 function computeGtfsTimes(stopCode: string): Array<{ lineCode: string; minutes: number; description: string }> | null {
