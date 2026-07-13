@@ -7,6 +7,14 @@ import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import { ArrowRightCircle } from "lucide-vue-next";
 import { getLineColor } from "../../lib/line-colors";
 
+function fmtMin(minutes: number): string {
+    if (minutes > 70) {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return `${h}h ${m}min`;
+    }
+    return `${minutes} min`;
+}
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
 type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
@@ -286,22 +294,27 @@ onUnmounted(() => {
                                             <phantom-ui v-else :loading="false">
                                                 <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
                                                     <div class="flex items-baseline gap-1">
-                                                        <div class="odometer-container flex relative pr-1.5">
-                                                            <div class="text-2xl font-black leading-none">
-                                                                <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                        <template v-if="entry.times[0].minutes[0] > 70">
+                                                            <div class="text-xl font-black leading-none whitespace-nowrap">{{ fmtMin(entry.times[0].minutes[0]) }}</div>
+                                                        </template>
+                                                        <template v-else>
+                                                            <div class="odometer-container flex relative pr-1.5">
+                                                                <div class="text-2xl font-black leading-none">
+                                                                    <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                                </div>
+                                                                <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                                                                        <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
+                                                                        <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
+                                                                    </svg>
+                                                                </div>
                                                             </div>
-                                                            <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                    <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                    <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                </svg>
-                                                            </div>
-                                                        </div>
-                                                        <template v-if="entry.times[0].minutes[1] > 0">
-                                                            <span class="text-white/50 text-xs font-bold">,</span>
-                                                            <div class="text-sm font-bold leading-none">
-                                                                <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
-                                                            </div>
+                                                            <template v-if="entry.times[0].minutes[1] > 0">
+                                                                <span class="text-white/50 text-xs font-bold">,</span>
+                                                                <div class="text-sm font-bold leading-none">
+                                                                    <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
+                                                                </div>
+                                                            </template>
                                                         </template>
                                                     </div>
                                                     <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>

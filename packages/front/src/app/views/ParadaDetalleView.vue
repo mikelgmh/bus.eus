@@ -95,6 +95,15 @@ function formatTime(minutes: number): string {
     return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 }
 
+function fmtMin(minutes: number): string {
+    if (minutes > 70) {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return `${h}h ${m}min`;
+    }
+    return `${minutes} min`;
+}
+
 function fetchTimes() {
     timesLoading.value = true;
     const { fetchTimesWithFallback } = useWebSocket();
@@ -179,10 +188,11 @@ function fetchTimes() {
                 <div class="flex items-center justify-between pt-2 border-t border-slate-50">
                     <div class="flex flex-col">
                         <span v-if="t.minutes[0] <= 0" :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">Ahora</span>
-                        <span v-else :class="['text-xl font-black tracking-tight flex items-baseline gap-0.5', statusClass(t.minutes[0])]">
-                            <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-xl font-black tracking-tight" />
-                            <span class="text-base font-bold">min</span>
-                        </span>
+                            <span v-else-if="t.minutes[0] > 70" :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">{{ fmtMin(t.minutes[0]) }}</span>
+                            <span v-else :class="['text-xl font-black tracking-tight flex items-baseline gap-0.5', statusClass(t.minutes[0])]">
+                                <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-xl font-black tracking-tight" />
+                                <span class="text-base font-bold">min</span>
+                            </span>
                         <span :class="['text-[10px] font-bold uppercase', t.minutes[0] <= 0 ? 'text-green-600/70' : 'text-primary/70']">{{ statusLabel(t.minutes[0]) }}</span>
                     </div>
                     <div class="text-right">

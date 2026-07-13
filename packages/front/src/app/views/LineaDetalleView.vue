@@ -99,6 +99,14 @@ function checkNameOverflow() {
         nameOverflows.value = nameText.value.scrollWidth > nameWrapper.value.clientWidth;
     }
 }
+function fmtMin(minutes: number): string {
+    if (minutes > 70) {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return `${h}h ${m}min`;
+    }
+    return `${minutes} min`;
+}
 const expandedStopCode = ref<string | null>(null);
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
 const timesLoading = ref(false);
@@ -590,6 +598,7 @@ onUnmounted(() => {
                                     </div>
                                     <div class="text-right">
                                         <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
+                                        <span v-else-if="t.minutes[0] > 70" class="text-sm font-bold text-primary">{{ fmtMin(t.minutes[0]) }}</span>
                                         <span v-else class="text-sm font-bold text-primary flex items-baseline gap-0.5">
                                             <OdometerNumber :value="t.minutes[0]" :duration="600" />
                                             <span>'</span>

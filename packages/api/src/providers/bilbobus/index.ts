@@ -479,6 +479,7 @@ class BilbobusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
+        const _start = Date.now();
         // Extract numeric code (strip company: prefix if present)
         const numericCode = stopCode.includes(":") ? stopCode.split(":").pop()! : stopCode;
         logger.info({ stopCode, numericCode, company: COMPANY }, "Bilbobus: fetchStopTimes called");
@@ -513,7 +514,7 @@ class BilbobusProvider implements TransportProvider {
                     results.push({ minutes: [stopEntry.tiempo, 0], destiny, line: lineCode });
                 }
                 if (results.length > 0) {
-                    logger.info({ stopCode, count: results.length, results }, "Bilbobus: live times SUCCESS");
+                    logger.info({ stopCode, count: results.length, elapsed: Date.now() - _start }, "Bilbobus: live times SUCCESS");
                     return results;
                 }
                 logger.warn({ stopCode, lineCodes: Array.from(seen) }, "Bilbobus: live times returned no results for any line");
@@ -539,7 +540,7 @@ class BilbobusProvider implements TransportProvider {
                 csvResults.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
             }
             if (csvResults.length > 0) {
-                logger.info({ stopCode, numericCode, count: csvResults.length, source: "csv" }, "Bilbobus: CSV fallback times");
+                logger.info({ stopCode, numericCode, count: csvResults.length, elapsed: Date.now() - _start, source: "csv" }, "Bilbobus: CSV fallback times");
                 return csvResults;
             }
         }
@@ -556,7 +557,7 @@ class BilbobusProvider implements TransportProvider {
             return results;
         }
 
-        logger.warn({ stopCode }, "Bilbobus: all sources failed");
+        logger.warn({ stopCode, elapsed: Date.now() - _start }, "Bilbobus: all sources failed");
         return [];
     }
 }
