@@ -76,6 +76,12 @@ const LIVE_LINE_CACHE_TTL = 30_000;
 let cachedStopTimes: Array<{ lineCode: string; description: string; stopCode: string; stopName: string; minutes: number }> | null = null;
 let lastCsvFetchTime = 0;
 const CSV_CACHE_TTL = 60_000;
+// GTFS schedule fallback: stopCode → scheduled arrivals (computed from stop_times.txt during sync)
+let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
+let gtfsTrips: Map<string, { routeId: string; direction: string }> | null = null;
+let gtfsRoutes: Map<string, string> | null = null;
+// Description cache for line codes (avoids repeated DB queries)
+const lineDescCache = new Map<string, string>();
 // Reusable session cookies for line API (all cookies including TS)
 let sessionCookies = "";
 let sessionTimestamp = 0;
@@ -207,6 +213,34 @@ async function fetchStopTimesCsv(): Promise<typeof cachedStopTimes> {
     }
 }
 
+const MSG_GTFS = "GTFS schedule";
+
+/** Compute next bus minutes from GTFS static schedule for a given stop code */
+function computeGtfsTimes(stopCode: string): Array<{ lineCode: string; minutes: number; description: string }> | null {
+    if (!gtfsSchedule) return null;
+    const entries = gtfsSchedule.get(stopCode);
+    if (!entries || entries.length === 0) return null;
+    const now = new Date();
+    const currentSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    // Group by line, take the next arrival per line (allow wrap past midnight)
+    const byLine = new Map<string, number[]>();
+    for (const e of entries) {
+        if (!byLine.has(e.lineCode)) byLine.set(e.lineCode, []);
+        byLine.get(e.lineCode)!.push(e.arrivalSeconds);
+    }
+    const results: Array<{ lineCode: string; minutes: number; description: string }> = [];
+    for (const [lineCode, arrivals] of byLine) {
+        arrivals.sort((a, b) => a - b);
+        let nextSecs = arrivals.find((s) => s >= currentSecs);
+        // If no more today, wrap to first tomorrow
+        if (nextSecs === undefined) nextSecs = arrivals[0] + 86400;
+        const diffMin = Math.round((nextSecs - currentSecs) / 60);
+        const desc = lineDescCache.get(lineCode) || lineCode;
+        results.push({ lineCode, minutes: Math.max(0, diffMin), description: desc });
+    }
+    return results;
+}
+
 /** @internal used in tests to reset caches between test runs */
 export function _resetStopTimesCache() {
     cachedStopTimes = null;
@@ -214,6 +248,10 @@ export function _resetStopTimesCache() {
     liveLineCache.clear();
     sessionCookies = "";
     sessionTimestamp = 0;
+    gtfsSchedule = null;
+    gtfsTrips = null;
+    gtfsRoutes = null;
+    lineDescCache.clear();
 }
 
 class BilbobusProvider implements TransportProvider {
@@ -347,6 +385,31 @@ class BilbobusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
 
+            // Build GTFS schedule cache from stop_times for fallback
+            try {
+                const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
+                const tripsMap = new Map<string, { routeId: string; direction: string }>();
+                const routesMap = new Map<string, string>();
+                for (const r of routesData) routesMap.set(r.route_id, r.route_short_name || r.route_id);
+                for (const t of tripsData) tripsMap.set(t.trip_id, { routeId: t.route_id, direction: t.direction_id === "0" ? "ida" : "vuelta" });
+                for (const st of stopTimesData) {
+                    const tripInfo = tripsMap.get(st.trip_id);
+                    if (!tripInfo) continue;
+                    const lineCode = routesMap.get(tripInfo.routeId) || tripInfo.routeId;
+                    const publicCode = stopIdToCode.get(st.stop_id) || st.stop_id;
+                    const parts = (st.arrival_time || "00:00:00").split(":");
+                    const secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                    if (!schedule.has(publicCode)) schedule.set(publicCode, []);
+                    schedule.get(publicCode)!.push({ lineCode, arrivalSeconds: secs, tripId: st.trip_id });
+                }
+                gtfsSchedule = schedule;
+                gtfsTrips = tripsMap;
+                gtfsRoutes = routesMap;
+                logger.info({ stops: schedule.size, entries: Array.from(schedule.values()).reduce((a, b) => a + b.length, 0) }, "Bilbobus: GTFS schedule cached");
+            } catch (e) {
+                logger.warn(e, "Bilbobus: GTFS schedule build failed");
+            }
+
             // Build route geometries from shapes
             const shapesData = readCsv(join(dir, "shapes.txt"));
             const shapePoints = new Map<string, Array<{ lat: number; lon: number; seq: number }>>();
@@ -448,25 +511,40 @@ class BilbobusProvider implements TransportProvider {
             logger.warn(e, "Bilbobus: live times failed for stop %s", stopCode);
         }
 
-        // Fallback: CSV-based approach — CSV uses numeric codes
+        // Fallback 1: CSV-based approach — CSV uses numeric codes
         logger.info({ stopCode, numericCode }, "Bilbobus: falling back to CSV endpoint");
-        const data = await fetchStopTimesCsv();
-        if (!data) {
-            logger.warn({ stopCode }, "Bilbobus: CSV fallback returned no data");
-            return [];
+        const csvData = await fetchStopTimesCsv();
+        if (csvData) {
+            const csvResults: ProviderStopTime[] = [];
+            const seen = new Set<string>();
+            for (const row of csvData) {
+                if (row.stopCode !== numericCode) continue;
+                const key = `${row.lineCode}:${row.description}`;
+                if (seen.has(key)) continue;
+                seen.add(key);
+                const destiny = row.description.split(" - ").pop()?.trim() || "";
+                csvResults.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
+            }
+            if (csvResults.length > 0) {
+                logger.info({ stopCode, numericCode, count: csvResults.length, source: "csv" }, "Bilbobus: CSV fallback times");
+                return csvResults;
+            }
         }
-        const results: ProviderStopTime[] = [];
-        const seen = new Set<string>();
-        for (const row of data) {
-            if (row.stopCode !== numericCode) continue;
-            const key = `${row.lineCode}:${row.description}`;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            const destiny = row.description.split(" - ").pop()?.trim() || "";
-            results.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
+
+        // Fallback 2: GTFS static schedule (no real-time, but better than nothing)
+        logger.info({ stopCode, numericCode }, "Bilbobus: falling back to GTFS schedule");
+        const gtfsTimes = computeGtfsTimes(numericCode);
+        if (gtfsTimes && gtfsTimes.length > 0) {
+            const results: ProviderStopTime[] = gtfsTimes.map((t) => {
+                const destiny = t.description.split(" - ").pop()?.trim() || "";
+                return { minutes: [t.minutes, 0], destiny, line: t.lineCode };
+            });
+            logger.info({ stopCode, count: results.length, source: MSG_GTFS }, "Bilbobus: GTFS schedule times");
+            return results;
         }
-        logger.info({ stopCode, numericCode, count: results.length, source: "csv" }, "Bilbobus: CSV fallback times");
-        return results;
+
+        logger.warn({ stopCode }, "Bilbobus: all sources failed");
+        return [];
     }
 }
 
