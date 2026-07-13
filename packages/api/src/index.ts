@@ -10,7 +10,7 @@ import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
-import { setPublisher } from "./services/broadcast";
+import { setPublisher, setWsPublisher } from "./services/broadcast";
 import { auth } from "./utils/auth";
 
 runMigrations().catch((e) => logger.warn(e, "Migration failed, continuing..."));
@@ -34,6 +34,8 @@ const app = new Elysia()
             (ws as any).connId = id;
             (ws as any).topics = new Set<string>();
             ws.send({ type: "connected", id });
+            // Store a ws.publish reference for broadcasting (Bun server.publish may not work)
+            setWsPublisher((topic, data) => (ws as any).publish(topic, data));
         },
         message(ws, raw) {
             const msg = raw as any;
