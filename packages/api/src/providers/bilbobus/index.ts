@@ -76,15 +76,15 @@ const LIVE_LINE_CACHE_TTL = 30_000;
 let cachedStopTimes: Array<{ lineCode: string; description: string; stopCode: string; stopName: string; minutes: number }> | null = null;
 let lastCsvFetchTime = 0;
 const CSV_CACHE_TTL = 60_000;
-// Reusable session cookie for line API
-let sessionCookie = "";
+// Reusable session cookies for line API (all cookies including TS)
+let sessionCookies = "";
 let sessionTimestamp = 0;
 const SESSION_TTL = 300_000; // 5 min
 
 async function ensureSession(): Promise<string> {
-    if (sessionCookie && Date.now() - sessionTimestamp < SESSION_TTL) {
-        logger.trace({ sessionCookie: !!sessionCookie }, "Bilbobus: session reused from cache");
-        return sessionCookie;
+    if (sessionCookies && Date.now() - sessionTimestamp < SESSION_TTL) {
+        logger.trace({ haveCookies: true }, "Bilbobus: session reused from cache");
+        return sessionCookies;
     }
     try {
         logger.info("Bilbobus: fetching new session from bilbao.eus");
@@ -92,24 +92,39 @@ async function ensureSession(): Promise<string> {
             headers: { "User-Agent": "Mozilla/5.0" },
             signal: AbortSignal.timeout(10_000),
         });
-        logger.info({ status: res.status, statusText: res.statusText }, "Bilbobus: session GET response");
-        const setCookie = res.headers.get("set-cookie");
-        if (setCookie) {
-            const match = setCookie.match(/JSESSIONID=[^;]+/);
-            if (match) {
-                sessionCookie = match[0];
-                logger.info({ sessionCookie: sessionCookie.slice(0, 20) + "..." }, "Bilbobus: session cookie obtained");
-            } else {
-                logger.warn({ setCookie: setCookie?.slice(0, 100) }, "Bilbobus: no JSESSIONID found in set-cookie");
+        logger.info({ status: res.status, statusText: res.statusText, statusOk: res.ok }, "Bilbobus: session GET response");
+        // Collect ALL cookies from response (JSESSIONID, TS cookies, etc.)
+        const allCookies: string[] = [];
+        // Bun/standard fetch supports getSetCookie() returning an array
+        if (typeof res.headers.getSetCookie === "function") {
+            const setCookieHeaders = res.headers.getSetCookie();
+            logger.info({ cookieCount: setCookieHeaders.length }, "Bilbobus: raw set-cookie headers");
+            for (const sc of setCookieHeaders) {
+                const nameVal = sc.split(";")[0]; // Take only name=value part
+                if (nameVal) allCookies.push(nameVal);
             }
         } else {
-            logger.warn("Bilbobus: no set-cookie header in session response");
+            // Fallback: parse single set-cookie header
+            const sc = res.headers.get("set-cookie");
+            if (sc) {
+                const parts = sc.split(",").map((s) => s.trim());
+                for (const part of parts) {
+                    const nameVal = part.split(";")[0];
+                    if (nameVal) allCookies.push(nameVal);
+                }
+            }
+        }
+        if (allCookies.length > 0) {
+            sessionCookies = allCookies.join("; ");
+            logger.info({ cookieCount: allCookies.length, cookies: allCookies.map((c) => c.split("=")[0]) }, "Bilbobus: session cookies obtained");
+        } else {
+            logger.warn("Bilbobus: no cookies received in session response");
         }
         sessionTimestamp = Date.now();
     } catch (e) {
         logger.warn(e, "Bilbobus: session fetch failed");
     }
-    return sessionCookie;
+    return sessionCookies;
 }
 
 async function fetchLineLiveTimes(lineCode: string): Promise<Array<{ codParada: string; tiempo: number }> | null> {
@@ -197,7 +212,7 @@ export function _resetStopTimesCache() {
     cachedStopTimes = null;
     lastCsvFetchTime = 0;
     liveLineCache.clear();
-    sessionCookie = "";
+    sessionCookies = "";
     sessionTimestamp = 0;
 }
 
@@ -388,14 +403,16 @@ class BilbobusProvider implements TransportProvider {
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
-        logger.info({ stopCode, company: COMPANY }, "Bilbobus: fetchStopTimes called");
-        // Try API per line first
+        // Extract numeric code (strip company: prefix if present)
+        const numericCode = stopCode.includes(":") ? stopCode.split(":").pop()! : stopCode;
+        logger.info({ stopCode, numericCode, company: COMPANY }, "Bilbobus: fetchStopTimes called");
+        // Try API per line first — query DB with numeric code
         try {
             const lineCodes = await db.select({ lineCode: lineStops.lineCode })
                 .from(lineStops)
                 .innerJoin(lines, eq(lines.code, lineStops.lineCode))
-                .where(and(eq(lineStops.stopCode, stopCode), eq(lines.company, COMPANY)));
-            logger.info({ stopCode, lineCodes: lineCodes.map((l) => l.lineCode) }, "Bilbobus: found lines for stop");
+                .where(and(eq(lineStops.stopCode, numericCode), eq(lines.company, COMPANY)));
+            logger.info({ stopCode, numericCode, lineCodes: lineCodes.map((l) => l.lineCode) }, "Bilbobus: found lines for stop");
             if (lineCodes.length) {
                 const results: ProviderStopTime[] = [];
                 const seen = new Set<string>();
@@ -407,9 +424,10 @@ class BilbobusProvider implements TransportProvider {
                         logger.warn({ stopCode, lineCode }, "Bilbobus: no live data for line, skipping");
                         continue;
                     }
-                    const stopEntry = lineData.find((e) => e.codParada === stopCode);
+                    // Match using numeric code (Satellite API returns numeric codParada)
+                    const stopEntry = lineData.find((e) => e.codParada === numericCode);
                     if (stopEntry === undefined) {
-                        logger.warn({ stopCode, lineCode, availableStops: lineData.map((s) => s.codParada).slice(0, 10) }, "Bilbobus: stop not found in line response");
+                        logger.warn({ stopCode, numericCode, lineCode, availableStops: lineData.map((s) => s.codParada).slice(0, 10) }, "Bilbobus: stop not found in line response");
                         continue;
                     }
                     const [lineInfo] = await db.select({ description: lines.description })
@@ -424,14 +442,14 @@ class BilbobusProvider implements TransportProvider {
                 }
                 logger.warn({ stopCode, lineCodes: Array.from(seen) }, "Bilbobus: live times returned no results for any line");
             } else {
-                logger.warn({ stopCode }, "Bilbobus: no lines found for this stop in DB");
+                logger.warn({ stopCode, numericCode }, "Bilbobus: no lines found for this stop in Bilbobus DB");
             }
         } catch (e) {
             logger.warn(e, "Bilbobus: live times failed for stop %s", stopCode);
         }
 
-        // Fallback: CSV-based approach
-        logger.info({ stopCode }, "Bilbobus: falling back to CSV endpoint");
+        // Fallback: CSV-based approach — CSV uses numeric codes
+        logger.info({ stopCode, numericCode }, "Bilbobus: falling back to CSV endpoint");
         const data = await fetchStopTimesCsv();
         if (!data) {
             logger.warn({ stopCode }, "Bilbobus: CSV fallback returned no data");
@@ -440,14 +458,14 @@ class BilbobusProvider implements TransportProvider {
         const results: ProviderStopTime[] = [];
         const seen = new Set<string>();
         for (const row of data) {
-            if (row.stopCode !== stopCode) continue;
+            if (row.stopCode !== numericCode) continue;
             const key = `${row.lineCode}:${row.description}`;
             if (seen.has(key)) continue;
             seen.add(key);
             const destiny = row.description.split(" - ").pop()?.trim() || "";
             results.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
         }
-        logger.info({ stopCode, count: results.length, source: "csv" }, "Bilbobus: CSV fallback times");
+        logger.info({ stopCode, numericCode, count: results.length, source: "csv" }, "Bilbobus: CSV fallback times");
         return results;
     }
 }
