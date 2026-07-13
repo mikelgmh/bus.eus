@@ -65,23 +65,9 @@ onMounted(async () => {
     fetchTimes();
 });
 
-const timesPollTimer = ref<ReturnType<typeof setInterval> | null>(null);
-
-onMounted(() => {
-    // Poll times every 30s via HTTP (WS may not deliver for GTFS-based providers)
-    timesPollTimer.value = setInterval(async () => {
-        try {
-            const res = await fetch(`/api/stops-times/${code}`);
-            const data = await res.json();
-            stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
-        } catch {}
-    }, 30_000);
-});
-
 onUnmounted(() => {
     if (stopMap) { stopMap.remove(); stopMap = null; }
     if (unsubTimes) unsubTimes();
-    if (timesPollTimer.value) clearInterval(timesPollTimer.value);
 });
 
 import { getLineColor } from "../../lib/line-colors";

@@ -24,13 +24,14 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
     const pending = pendingRequests.get(pendingKey);
     if (pending) return pending;
 
+    const wsTopic = company ? `stop-times:${company}:${code}` : `stop-times:${code}`;
     const promise = (async () => {
         if (company) {
             const provider = getProvider(company);
             if (!provider) return [];
             const result = await fetchWithTimeout(() => provider.fetchStopTimes(code), PROVIDER_TIMEOUT);
             cache.set(cacheKey, result);
-            broadcast(cacheKey, { type: "stop-times", code, data: result, company });
+            broadcast(wsTopic, { type: "stop-times", code, data: result, company });
             return result;
         }
 
@@ -43,7 +44,7 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
         for (const r of results) {
             if (r.status === "fulfilled" && r.value.length > 0) {
                 cache.set(cacheKey, r.value);
-                broadcast(cacheKey, { type: "stop-times", code, data: r.value });
+                broadcast(wsTopic, { type: "stop-times", code, data: r.value });
                 return r.value;
             }
         }
