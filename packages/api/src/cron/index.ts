@@ -1,7 +1,9 @@
 import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates } from "../services/sync";
 import { syncAllRoutes } from "../services/wfs-routes";
-import { getCachedStopTimes } from "../routes/times";
+import { refreshStopTimes } from "../routes/times";
 import { getTopicsWithSubscribers } from "../routes/ws";
+import { cache } from "../services/cache";
+import { broadcast } from "../services/broadcast";
 import { logger } from "../lib/logger";
 
 const VEHICLE_INTERVAL = 30_000;
@@ -16,15 +18,16 @@ let stopTimesTimer: ReturnType<typeof setInterval> | null = null;
 
 async function refreshPopularStops() {
     const topics = getTopicsWithSubscribers();
-    for (const topic of topics) {
-        if (!topic.startsWith("stop-times:")) continue;
-        const code = topic.replace("stop-times:", "");
-        try {
-            await getCachedStopTimes(code);
-        } catch (e) {
-            logger.error(e, "Failed to refresh stop times for %s", code);
-        }
-    }
+    // Refresh all subscribed stops in parallel (no cache bypass)
+    await Promise.all(topics
+        .filter((t) => t.startsWith("stop-times:"))
+        .map((t) => t.replace("stop-times:", ""))
+        .map((code) =>
+            refreshStopTimes(code).catch((e) =>
+                logger.error(e, "Failed to refresh stop times for %s", code)
+            )
+        )
+    );
 }
 
 export function startCronJobs() {

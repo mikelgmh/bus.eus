@@ -4,7 +4,7 @@ import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 
 const pendingRequests = new Map<string, Promise<unknown[]>>();
-const PROVIDER_TIMEOUT = 6_000;
+const PROVIDER_TIMEOUT = 65_000;
 
 async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
     return Promise.race([
@@ -17,18 +17,28 @@ async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Pro
 
 async function firstSuccessfulResult(code: string): Promise<unknown[]> {
     const providers = getAllProviders();
-    const errors: Error[] = [];
 
-    // Try each provider sequentially, return first non-empty result
-    for (const p of providers) {
-        try {
-            const result = await fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT);
-            if (result.length > 0) return result;
-        } catch (e) {
-            errors.push(e as Error);
+    return new Promise((resolve) => {
+        let settled = 0;
+        let resolved = false;
+
+        for (const p of providers) {
+            fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT)
+                .then((result) => {
+                    if (!resolved && result.length > 0) {
+                        resolved = true;
+                        resolve(result);
+                    }
+                })
+                .catch(() => {})
+                .finally(() => {
+                    settled++;
+                    if (settled === providers.length && !resolved) {
+                        resolve([]);
+                    }
+                });
         }
-    }
-    return [];
+    });
 }
 
 export async function getCachedStopTimes(code: string, company?: string): Promise<unknown[]> {
@@ -66,6 +76,22 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
         return result;
     } finally {
         pendingRequests.delete(pendingKey);
+    }
+}
+
+/**
+ * Forces a refresh of stop times from providers, bypasses cache, always broadcasts.
+ * Used by the cron job to push real-time updates to WebSocket subscribers.
+ */
+export async function refreshStopTimes(code: string): Promise<void> {
+    const result = await firstSuccessfulResult(code);
+    const wsTopic = `stop-times:${code}`;
+    if (result.length > 0) {
+        cache.set(`stops-times:${code}`, result);
+        broadcast(wsTopic, { type: "stop-times", code, data: result });
+    } else {
+        // Still broadcast the result (may be empty) so subscribers know we tried
+        broadcast(wsTopic, { type: "stop-times", code, data: result });
     }
 }
 
