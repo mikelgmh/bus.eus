@@ -4,6 +4,7 @@ import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 
 const pendingRequests = new Map<string, Promise<unknown[]>>();
+const pendingProviders = new Set<string>();
 const PROVIDER_TIMEOUT = 65_000;
 
 async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
@@ -21,8 +22,12 @@ async function firstSuccessfulResult(code: string): Promise<unknown[]> {
     return new Promise((resolve) => {
         let settled = 0;
         let resolved = false;
+        let total = 0;
 
         for (const p of providers) {
+            if (pendingProviders.has(p.id)) continue; // skip providers still in-flight
+            total++;
+            pendingProviders.add(p.id);
             fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT)
                 .then((result) => {
                     if (!resolved && result.length > 0) {
@@ -32,12 +37,15 @@ async function firstSuccessfulResult(code: string): Promise<unknown[]> {
                 })
                 .catch(() => {})
                 .finally(() => {
+                    pendingProviders.delete(p.id);
                     settled++;
-                    if (settled === providers.length && !resolved) {
+                    if (settled === total && !resolved) {
                         resolve([]);
                     }
                 });
         }
+
+        if (total === 0) resolve([]); // all providers were already pending
     });
 }
 
