@@ -10,7 +10,7 @@ import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
-import { setPublisher } from "./services/broadcast";
+import { setPublisher, addWsPublisher } from "./services/broadcast";
 import { auth } from "./utils/auth";
 
 runMigrations().catch((e) => logger.warn(e, "Migration failed, continuing..."));
@@ -33,6 +33,9 @@ const app = new Elysia()
             const id = crypto.randomUUID();
             (ws as any).connId = id;
             (ws as any).topics = new Set<string>();
+            (ws as any).cleanupPublish = addWsPublisher(
+                (topic, data) => (ws as any).publish(topic, data)
+            );
             ws.send({ type: "connected", id });
         },
         message(ws, raw) {
@@ -54,11 +57,8 @@ const app = new Elysia()
                     const parts = msg.topic.replace("stop-times:", "").split(":");
                     const code = parts[parts.length - 1];
                     const company = parts.length > 1 ? parts[0] : undefined;
-                    getCachedStopTimes(code, company).then((data) => {
-                        ws.send({ type: "stop-times", code, data });
-                    }).catch((e) => {
+                    getCachedStopTimes(code, company).catch((e) => {
                         logger.error(e as Error, "WS fetch stop times error for %s", code);
-                        ws.send({ type: "error", message: e.message });
                     });
                 }
                 return;
@@ -82,6 +82,7 @@ const app = new Elysia()
                     if (activeTopics.get(topic)?.size === 0) activeTopics.delete(topic);
                 }
             }
+            if ((ws as any).cleanupPublish) (ws as any).cleanupPublish();
         },
     })
     .listen(3000);
