@@ -125,13 +125,17 @@ function initMap(center: [number, number]) {
                 if (timesFetched.has(entry.stop.code)) continue;
                 timesFetched.add(entry.stop.code);
                 const _code = entry.stop.code;
+                const _line = nl.line;
                 const unsub = fetchTimesWithFallback(_code, (data: any) => {
+                    const allTimes = data as Array<{ minutes: number[]; destiny: string; line: string }>;
                     const arr = nearbyLines.value;
                     let changed = false;
                     for (const nl2 of arr) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === _code) {
-                                e.times = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+                                // Filter times to only include this entry's line
+                                const lineTimes = allTimes.filter((t) => t.line === nl2.line || t.line === nl2.displayCode);
+                                e.times = lineTimes.length > 0 ? lineTimes : allTimes;
                                 e.timesLoading = false;
                                 changed = true;
                             }
