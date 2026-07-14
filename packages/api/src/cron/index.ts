@@ -25,17 +25,14 @@ async function refreshPopularStops() {
     }
     logger.info({ topicCount: stopTopics.length, topics: stopTopics }, "cron: refreshing stop times");
 
-    const codes = stopTopics.map((t) => {
-        const parts = t.split(":");
-        return parts[parts.length - 1];
-    });
-
     const results = await Promise.allSettled(
-        codes.map((code) =>
-            refreshStopTimes(code).catch((e) => {
-                logger.error({ err: e, code }, "cron: refresh failed for stop");
-            })
-        )
+        stopTopics.map((fullTopic) => {
+            const parts = fullTopic.split(":");
+            const code = parts[parts.length - 1];
+            return refreshStopTimes(code, fullTopic).catch((e) => {
+                logger.error({ err: e, code, fullTopic }, "cron: refresh failed for stop");
+            });
+        })
     );
 
     const succeeded = results.filter((r) => r.status === "fulfilled").length;

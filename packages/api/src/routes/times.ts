@@ -112,21 +112,24 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
 /**
  * Forces a refresh of stop times from providers, bypasses cache, always broadcasts.
  * Used by the cron job to push real-time updates to WebSocket subscribers.
+ * @param code - The stop code (e.g., "6104")
+ * @param fullTopic - The exact topic to broadcast to (e.g., "stop-times:kbus:6104").
+ *                    If omitted, uses "stop-times:{code}".
  */
-export async function refreshStopTimes(code: string): Promise<void> {
+export async function refreshStopTimes(code: string, fullTopic?: string): Promise<void> {
     const start = Date.now();
-    logger.info({ code }, "refreshStopTimes: fetching from providers");
+    logger.info({ code, fullTopic }, "refreshStopTimes: fetching from providers");
     const result = await firstSuccessfulResult(code);
     const elapsed = Date.now() - start;
-    const wsTopic = `stop-times:${code}`;
-    logger.info({ code, elapsed, dataLength: result.length }, "refreshStopTimes: got result, broadcasting");
+    const wsTopic = fullTopic || `stop-times:${code}`;
+    logger.info({ code, fullTopic, elapsed, dataLength: result.length, wsTopic }, "refreshStopTimes: got result, broadcasting");
     if (result.length > 0) {
         cache.set(`stops-times:${code}`, result);
         broadcast(wsTopic, { type: "stop-times", code, data: result });
     } else {
         broadcast(wsTopic, { type: "stop-times", code, data: result });
     }
-    logger.info({ code, elapsed }, "refreshStopTimes: broadcast complete");
+    logger.info({ code, wsTopic, elapsed }, "refreshStopTimes: broadcast complete");
 }
 
 export const timesRoutes = new Elysia({ prefix: "/api" })
