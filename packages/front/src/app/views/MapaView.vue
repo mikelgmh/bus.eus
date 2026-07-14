@@ -23,6 +23,7 @@ const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
 const carouselIdx = ref<Record<string, number>>({});
+const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
 
 const filteredLines = computed(() => {
@@ -118,7 +119,6 @@ function initMap(center: [number, number]) {
             entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
         }));
 
-        const { fetchTimesWithFallback } = useWebSocket();
         const timesFetched = new Set<string>();
         for (const nl of nearbyLines.value) {
             for (const entry of nl.entries) {
