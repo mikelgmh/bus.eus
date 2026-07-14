@@ -10,7 +10,7 @@ import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
-import { setPublisher, addWsPublisher } from "./services/broadcast";
+import { setPublisher } from "./services/broadcast";
 import { auth } from "./utils/auth";
 
 runMigrations().catch((e) => logger.warn(e, "Migration failed, continuing..."));
@@ -33,9 +33,6 @@ const app = new Elysia()
             const id = crypto.randomUUID();
             (ws as any).connId = id;
             (ws as any).topics = new Set<string>();
-            (ws as any).cleanupPublish = addWsPublisher(
-                (topic, data) => (ws as any).publish(topic, data)
-            );
             ws.send({ type: "connected", id });
         },
         message(ws, raw) {
@@ -82,7 +79,6 @@ const app = new Elysia()
                     if (activeTopics.get(topic)?.size === 0) activeTopics.delete(topic);
                 }
             }
-            if ((ws as any).cleanupPublish) (ws as any).cleanupPublish();
         },
     })
     .listen(3000);
