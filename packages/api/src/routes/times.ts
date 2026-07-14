@@ -4,7 +4,7 @@ import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 
 const pendingRequests = new Map<string, Promise<unknown[]>>();
-const PROVIDER_TIMEOUT = 65_000;
+const PROVIDER_TIMEOUT = 6_000;
 
 async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
     return Promise.race([
@@ -13,6 +13,22 @@ async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Pro
             setTimeout(() => reject(new Error("timeout")), timeoutMs)
         ),
     ]);
+}
+
+async function firstSuccessfulResult(code: string): Promise<unknown[]> {
+    const providers = getAllProviders();
+    const errors: Error[] = [];
+
+    // Try each provider sequentially, return first non-empty result
+    for (const p of providers) {
+        try {
+            const result = await fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT);
+            if (result.length > 0) return result;
+        } catch (e) {
+            errors.push(e as Error);
+        }
+    }
+    return [];
 }
 
 export async function getCachedStopTimes(code: string, company?: string): Promise<unknown[]> {
@@ -35,18 +51,11 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
             return result;
         }
 
-        const providers = getAllProviders();
-        const results = await Promise.allSettled(
-            providers.map((p) =>
-                fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT)
-            )
-        );
-        for (const r of results) {
-            if (r.status === "fulfilled" && r.value.length > 0) {
-                cache.set(cacheKey, r.value);
-                broadcast(wsTopic, { type: "stop-times", code, data: r.value });
-                return r.value;
-            }
+        const result = await firstSuccessfulResult(code);
+        if (result.length > 0) {
+            cache.set(cacheKey, result);
+            broadcast(wsTopic, { type: "stop-times", code, data: result });
+            return result;
         }
         return [];
     })();
