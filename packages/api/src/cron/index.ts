@@ -18,10 +18,13 @@ let stopTimesTimer: ReturnType<typeof setInterval> | null = null;
 
 async function refreshPopularStops() {
     const topics = getTopicsWithSubscribers();
-    // Refresh all subscribed stops in parallel (no cache bypass)
     await Promise.all(topics
         .filter((t) => t.startsWith("stop-times:"))
-        .map((t) => t.replace("stop-times:", ""))
+        .map((t) => {
+            // Extract just the stop code: topic can be "stop-times:CODE" or "stop-times:COMPANY:CODE"
+            const parts = t.split(":");
+            return parts[parts.length - 1]; // Always take the last segment
+        })
         .map((code) =>
             refreshStopTimes(code).catch((e) =>
                 logger.error(e, "Failed to refresh stop times for %s", code)
