@@ -36,7 +36,7 @@ async function refreshPopularStops() {
     );
 
     const succeeded = results.filter((r) => r.status === "fulfilled").length;
-    logger.info({ total: codes.length, succeeded }, "cron: stop times refresh cycle complete");
+    logger.info({ total: stopTopics.length, succeeded }, "cron: stop times refresh cycle complete");
 }
 
 export function startCronJobs() {
