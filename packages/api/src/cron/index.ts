@@ -18,19 +18,28 @@ let stopTimesTimer: ReturnType<typeof setInterval> | null = null;
 
 async function refreshPopularStops() {
     const topics = getTopicsWithSubscribers();
-    await Promise.all(topics
-        .filter((t) => t.startsWith("stop-times:"))
-        .map((t) => {
-            // Extract just the stop code: topic can be "stop-times:CODE" or "stop-times:COMPANY:CODE"
-            const parts = t.split(":");
-            return parts[parts.length - 1]; // Always take the last segment
-        })
-        .map((code) =>
-            refreshStopTimes(code).catch((e) =>
-                logger.error(e, "Failed to refresh stop times for %s", code)
-            )
+    const stopTopics = topics.filter((t) => t.startsWith("stop-times:"));
+    if (stopTopics.length === 0) {
+        logger.info("cron: no active stop-times topics to refresh");
+        return;
+    }
+    logger.info({ topicCount: stopTopics.length, topics: stopTopics }, "cron: refreshing stop times");
+
+    const codes = stopTopics.map((t) => {
+        const parts = t.split(":");
+        return parts[parts.length - 1];
+    });
+
+    const results = await Promise.allSettled(
+        codes.map((code) =>
+            refreshStopTimes(code).catch((e) => {
+                logger.error({ err: e, code }, "cron: refresh failed for stop");
+            })
         )
     );
+
+    const succeeded = results.filter((r) => r.status === "fulfilled").length;
+    logger.info({ total: codes.length, succeeded }, "cron: stop times refresh cycle complete");
 }
 
 export function startCronJobs() {

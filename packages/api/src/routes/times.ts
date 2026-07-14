@@ -2,6 +2,7 @@ import { Elysia } from "elysia";
 import { getProvider, getAllProviders } from "../providers/registry";
 import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
+import { logger } from "../lib/logger";
 
 const pendingRequests = new Map<string, Promise<unknown[]>>();
 const pendingProviders = new Map<string, Set<string>>(); // code → Set<providerId>
@@ -24,34 +25,49 @@ async function firstSuccessfulResult(code: string): Promise<unknown[]> {
         pendingProviders.set(code, pendingForCode);
     }
 
+    logger.info({ code, providers: providers.map((p) => p.id), pending: [...pendingForCode] }, "firstSuccessfulResult: starting");
+
     return new Promise((resolve) => {
         let settled = 0;
         let resolved = false;
         let total = 0;
+        const start = Date.now();
 
         for (const p of providers) {
-            if (pendingForCode!.has(p.id)) continue;
+            if (pendingForCode!.has(p.id)) {
+                logger.info({ code, provider: p.id }, "firstSuccessfulResult: skipping, already pending");
+                continue;
+            }
             total++;
             pendingForCode!.add(p.id);
+            const providerStart = Date.now();
             fetchWithTimeout(() => p.fetchStopTimes(code), PROVIDER_TIMEOUT)
                 .then((result) => {
+                    logger.info({ code, provider: p.id, elapsed: Date.now() - providerStart, resultLength: result.length }, "firstSuccessfulResult: provider completed");
                     if (!resolved && result.length > 0) {
                         resolved = true;
+                        logger.info({ code, provider: p.id, elapsed: Date.now() - start }, "firstSuccessfulResult: resolved with data");
                         resolve(result);
                     }
                 })
-                .catch(() => {})
+                .catch((e) => {
+                    logger.warn({ code, provider: p.id, err: (e as Error).message }, "firstSuccessfulResult: provider failed");
+                })
                 .finally(() => {
                     pendingForCode!.delete(p.id);
                     if (pendingForCode!.size === 0) pendingProviders.delete(code);
                     settled++;
                     if (settled === total && !resolved) {
+                        logger.warn({ code, elapsed: Date.now() - start }, "firstSuccessfulResult: all providers exhausted, returning empty");
                         resolve([]);
                     }
                 });
         }
 
-        if (total === 0) resolve([]);
+        if (total === 0) {
+            logger.warn({ code, pending: [...pendingForCode] }, "firstSuccessfulResult: all providers were pending, returning empty");
+            resolve([]);
+        }
     });
 }
 
@@ -98,15 +114,19 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
  * Used by the cron job to push real-time updates to WebSocket subscribers.
  */
 export async function refreshStopTimes(code: string): Promise<void> {
+    const start = Date.now();
+    logger.info({ code }, "refreshStopTimes: fetching from providers");
     const result = await firstSuccessfulResult(code);
+    const elapsed = Date.now() - start;
     const wsTopic = `stop-times:${code}`;
+    logger.info({ code, elapsed, dataLength: result.length }, "refreshStopTimes: got result, broadcasting");
     if (result.length > 0) {
         cache.set(`stops-times:${code}`, result);
         broadcast(wsTopic, { type: "stop-times", code, data: result });
     } else {
-        // Still broadcast the result (may be empty) so subscribers know we tried
         broadcast(wsTopic, { type: "stop-times", code, data: result });
     }
+    logger.info({ code, elapsed }, "refreshStopTimes: broadcast complete");
 }
 
 export const timesRoutes = new Elysia({ prefix: "/api" })
