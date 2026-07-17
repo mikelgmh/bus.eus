@@ -17,11 +17,27 @@ const FETCH_TIMEOUT = 120_000;
 
 const METRO_LINES = ["l1", "l2", "l3"];
 
-// Station info cache from API
-let stationNames = new Map<string, string>(); // code → name
+const STATION_NAMES: Record<string, string> = {
+    ABA: "Abando", ABT: "Abatxolo", AIB: "Aiboa", ALG: "Algorta",
+    ANS: "Ansio", ARE: "Areeta", ARZ: "Ariz", AST: "Astrabudua",
+    BAG: "Bagatza", BAR: "Barakaldo", BAS: "Basarrate", BER: "Berango",
+    BID: "Bidezabal", BOL: "Bolueta", BSR: "Basauri", CAV: "Zazpikaleak/Casco Viejo",
+    DEU: "Deustu", ERA: "Erandio", ETX: "Etxebarri", GOB: "Gobela",
+    GUR: "Gurutzeta/Cruces", IBB: "Ibarbengoa", IND: "Indautxu", KAB: "Kabiezes",
+    LAM: "Lamiako", LAR: "Larrabasterra", LEI: "Leioa", LUT: "Lutxana",
+    MOY: "Eliptikoa", NEG: "Neguri", PEN: "Peñota", PLE: "Plentzia",
+    POR: "Portugalete", SAM: "San Mamés", SAN: "Santutxu", SAR: "Sarriko",
+    SES: "Sestao", SIN: "San Ignazio", SOP: "Sopela", STZ: "Santurtzi",
+    URB: "Urbinaga", URD: "Urduliz", ZZA: "Matiko", ZZB: "Uribarri",
+    ZZC: "Zazpikaleak/Casco Viejo", ZZD: "Zurbaranbarri", ZZE: "Txurdinaga",
+    ZZF: "Otxarkoaga", ZZG: "Kukullaga",
+};
+
+// Station info cache from API (uses hardcoded map as baseline)
+let stationNames = new Map(Object.entries(STATION_NAMES));
 
 async function loadStations(): Promise<void> {
-    if (stationNames.size > 0) return;
+    if (stationNames.size > Object.keys(STATION_NAMES).length) return;
     try {
         const res = await fetch(HOME_API, {
             headers: { accept: "application/json" },
@@ -35,7 +51,7 @@ async function loadStations(): Promise<void> {
             }
         }
     } catch (e) {
-        logger.warn(e, "metro: failed to load stations");
+        logger.warn(e, "metro: failed to load stations, using fallback names");
     }
 }
 
