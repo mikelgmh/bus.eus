@@ -28,10 +28,12 @@ const page = ref(0);
 const dragX = ref(0);
 const startX = ref<number | null>(null);
 const widthRef = ref(0);
+const wasDragged = ref(false);
 const containerRef = ref<HTMLDivElement | null>(null);
 
 function onDown(e: PointerEvent) {
     startX.value = e.clientX;
+    wasDragged.value = false;
     widthRef.value = containerRef.value?.offsetWidth ?? 1;
     (e.target as Element).setPointerCapture?.(e.pointerId);
 }
@@ -39,6 +41,7 @@ function onDown(e: PointerEvent) {
 function onMove(e: PointerEvent) {
     if (startX.value === null) return;
     const dx = e.clientX - startX.value;
+    if (Math.abs(dx) > 5) wasDragged.value = true;
     const min = page.value === 1 ? -widthRef.value * 0.4 : -widthRef.value;
     const max = page.value === 0 ? widthRef.value * 0.4 : widthRef.value;
     dragX.value = Math.max(min, Math.min(max, dx));
@@ -57,6 +60,11 @@ function onUp() {
     page.value = next;
     dragX.value = 0;
     startX.value = null;
+}
+
+function onClick(code: string) {
+    if (wasDragged.value) return;
+    router.push("/paradas/" + code);
 }
 
 const translate = computed(() => {
@@ -89,7 +97,7 @@ function fmtMin(minutes: number): string {
                 @pointerup="onUp"
                 @pointercancel="onUp"
             >
-                <div v-for="entry in entries" :key="entry.direction" class="w-full flex-shrink-0" @click="router.push('/paradas/' + entry.stop.code)">
+                <div v-for="entry in entries" :key="entry.direction" class="w-full flex-shrink-0" @click="onClick(entry.stop.code)">
                     <div class="px-4 py-3 pb-5 flex items-center justify-between gap-3">
                         <div class="min-w-0 flex-1">
                             <div class="text-white font-black text-[26px] leading-none tracking-tight">{{ displayCode }}</div>
