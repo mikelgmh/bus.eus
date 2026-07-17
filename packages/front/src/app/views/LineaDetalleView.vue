@@ -687,8 +687,11 @@ onUnmounted(() => {
                                         </div>
                                     </div>
                                     <!-- View more link -->
-                                    <div class="text-center pt-1">
-                                        <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                    <div class="text-center py-1">
+                                        <button @click.stop="goToStop(stop.code)" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-semibold text-xs active:scale-95 transition-all cursor-pointer">
+                                            Ver más
+                                            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                                        </button>
                                     </div>
                                 </div>
                             </div>
