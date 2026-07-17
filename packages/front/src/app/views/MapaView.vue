@@ -3,26 +3,15 @@ import { api, type VehiclePos, type Line } from "../api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
-import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import { getLineColor } from "../../lib/line-colors";
-import Skeleton from "boneyard-js/vue";
+import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 
-function fmtMin(minutes: number): string {
-    if (minutes > 70) {
-        const h = Math.floor(minutes / 60);
-        const m = minutes % 60;
-        return `${h}h ${m}min`;
-    }
-    return `${minutes} min`;
-}
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
-type NearbyLineEntry = { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string }; times: Array<{ minutes: number[]; destiny: string; line: string }> | null; timesLoading: boolean };
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
 const cleanupFns: Array<() => void> = [];
-const carouselIdx = ref<Record<string, number>>({});
 const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
 
@@ -169,42 +158,6 @@ function initMap(center: [number, number]) {
 }
 
 const router = useRouter();
-function onCarouselTouchStart(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
-    (e.currentTarget as any)._swipeStartX = e.touches[0].clientX;
-    (e.currentTarget as any)._swipeStartY = e.touches[0].clientY;
-}
-
-function onCarouselTouchEnd(e: TouchEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
-    const el = e.currentTarget as HTMLElement;
-    const startX = (el as any)._swipeStartX ?? 0;
-    const startY = (el as any)._swipeStartY ?? 0;
-    const dx = startX - e.changedTouches[0].clientX;
-    const dy = Math.abs(startY - e.changedTouches[0].clientY);
-    if (Math.abs(dx) < 30 || Math.abs(dx) < dy) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const cur = carouselIdx.value[nl.line] ?? 0;
-    const next = dx > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
-    if (next === cur) return;
-    carouselIdx.value[nl.line] = next;
-    const entry = nl.entries[next];
-    if (entry && focusTooltip) map?.removeLayer(focusTooltip);
-    if (entry) focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(L.latLng(entry.stop.latitude, entry.stop.longitude)).setContent(entry.stop.name).addTo(map);
-}
-
-function onCarouselWheel(e: WheelEvent, nl: { line: string; entries: NearbyLineEntry[] }) {
-    if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    const cur = carouselIdx.value[nl.line] ?? 0;
-    const next = e.deltaX > 0 ? Math.min(cur + 1, nl.entries.length - 1) : Math.max(cur - 1, 0);
-    if (next === cur) return;
-    carouselIdx.value[nl.line] = next;
-    const entry = nl.entries[next];
-    if (entry && focusTooltip) map?.removeLayer(focusTooltip);
-    if (entry) focusTooltip = L.tooltip({ permanent: true, direction: 'top', offset: L.point(0, -10), className: 'stop-focus-tooltip' }).setLatLng(L.latLng(entry.stop.latitude, entry.stop.longitude)).setContent(entry.stop.name).addTo(map);
-}
-
 function focusStop(lat: number, lon: number, name: string) {
     if (!map) return;
     const latlng = L.latLng(lat, lon);
@@ -273,70 +226,13 @@ onUnmounted(() => {
 
                 <ul class="px-4 mt-2 space-y-2.5">
                     <li v-for="nl in filteredLines" :key="nl.line">
-                        <article class="relative rounded-2xl overflow-hidden shadow-sm active:scale-[0.99] transition-transform cursor-pointer select-none" :style="{ backgroundColor: getLineColor(nl.line) }">
-                            <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" class="relative overflow-hidden touch-pan-y">
-                                <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
-                                    <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
-                                        <div class="px-4 py-3 flex items-center justify-between gap-3" @click="() => router.push('/paradas/' + entry.stop.code)">
-                                            <div class="min-w-0 flex-1">
-                                                <div class="text-white font-black text-[26px] leading-none tracking-tight">{{ nl.displayCode }}</div>
-                                                <div class="flex items-center gap-1 mt-1 text-white/85 text-sm overflow-hidden">
-                                                    <span class="material-symbols-outlined text-[16px] shrink-0">arrow_forward</span>
-                                                    <span class="truncate font-semibold">{{ entry.destination }}</span>
-                                                </div>
-                                                <div class="text-white/65 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
-                                            </div>
-
-                                            <div class="flex-shrink-0 text-center min-w-[52px]">
-                                                <Skeleton name="mapa-card-times" :loading="entry.timesLoading" transition animate="pulse" color="rgba(255,255,255,0.15)" dark-color="rgba(255,255,255,0.15)">
-                                                    <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
-                                                        <div class="flex items-baseline gap-1">
-                                                            <template v-if="entry.times[0].minutes[0] > 70">
-                                                                <div class="text-xl font-black leading-none whitespace-nowrap">{{ fmtMin(entry.times[0].minutes[0]) }}</div>
-                                                            </template>
-                                                            <template v-else>
-                                                                <div class="odometer-container flex relative pr-1.5">
-                                                                    <div class="text-2xl font-black leading-none">
-                                                                        <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
-                                                                    </div>
-                                                                    <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                            <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                            <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                        </svg>
-                                                                    </div>
-                                                                </div>
-                                                                <template v-if="entry.times[0].minutes[1] > 0">
-                                                                    <span class="text-white/50 text-xs font-bold">,</span>
-                                                                    <div class="text-sm font-bold leading-none">
-                                                                        <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
-                                                                    </div>
-                                                                </template>
-                                                            </template>
-                                                        </div>
-                                                        <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
-                                                    </div>
-                                                    <div v-else class="text-white/50 text-xs">--</div>
-                                                    <template #fallback>
-                                                        <div class="flex flex-col items-center animate-pulse">
-                                                            <div class="flex items-baseline gap-1">
-                                                                <div class="h-7 w-10 rounded bg-white/30"></div>
-                                                                <div class="h-4 w-6 rounded bg-white/20"></div>
-                                                            </div>
-                                                            <div class="h-3 w-10 rounded bg-white/20 mt-1"></div>
-                                                        </div>
-                                                    </template>
-                                                </Skeleton>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <!-- Dots -->
-                            <div v-if="nl.entries.length > 1" class="absolute bottom-1.5 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
-                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="h-1.5 w-1.5 rounded-full transition-colors" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'" />
-                            </div>
-                        </article>
+                        <NearbyLineCard
+                            :line="nl.line"
+                            :display-code="nl.displayCode"
+                            :line-name="nl.lineName"
+                            :entries="nl.entries"
+                            @focus-stop="(lat, lon, name) => focusStop(lat, lon, name)"
+                        />
                     </li>
                 </ul>
 

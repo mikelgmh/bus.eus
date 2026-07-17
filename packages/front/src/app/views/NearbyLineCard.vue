@@ -1,0 +1,156 @@
+<script setup lang="ts">
+import OdometerNumber from "../../components/ui/OdometerNumber.vue";
+import Skeleton from "boneyard-js/vue";
+import { getLineColor } from "../../lib/line-colors";
+
+export type NearbyLineEntry = {
+    direction: string;
+    destination: string;
+    stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string };
+    times: Array<{ minutes: number[]; destiny: string; line: string }> | null;
+    timesLoading: boolean;
+};
+
+const props = defineProps<{
+    line: string;
+    displayCode: string;
+    lineName: string;
+    entries: NearbyLineEntry[];
+}>();
+
+const router = useRouter();
+
+const emit = defineEmits<{
+    focusStop: [lat: number, lon: number, name: string];
+}>();
+
+const page = ref(0);
+const dragX = ref(0);
+const startX = ref<number | null>(null);
+const widthRef = ref(0);
+const containerRef = ref<HTMLDivElement | null>(null);
+
+function onDown(e: PointerEvent) {
+    startX.value = e.clientX;
+    widthRef.value = containerRef.value?.offsetWidth ?? 1;
+    (e.target as Element).setPointerCapture?.(e.pointerId);
+}
+
+function onMove(e: PointerEvent) {
+    if (startX.value === null) return;
+    const dx = e.clientX - startX.value;
+    const min = page.value === 1 ? -widthRef.value * 0.4 : -widthRef.value;
+    const max = page.value === 0 ? widthRef.value * 0.4 : widthRef.value;
+    dragX.value = Math.max(min, Math.min(max, dx));
+}
+
+function onUp() {
+    if (startX.value === null) return;
+    const threshold = widthRef.value * 0.2;
+    let next = page.value;
+    if (dragX.value < -threshold && page.value === 0) next = 1;
+    else if (dragX.value > threshold && page.value === 1) next = 0;
+    if (next !== page.value) {
+        const entry = props.entries[next];
+        if (entry) emit("focusStop", entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+    }
+    page.value = next;
+    dragX.value = 0;
+    startX.value = null;
+}
+
+const translate = computed(() => {
+    return `calc(${-page.value * 100}% + ${dragX.value}px)`;
+});
+
+const isDragging = computed(() => startX.value !== null);
+
+function fmtMin(minutes: number): string {
+    if (minutes > 70) {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return `${h}h ${m}min`;
+    }
+    return `${minutes} min`;
+}
+</script>
+
+<template>
+    <article class="relative rounded-2xl overflow-hidden shadow-sm active:scale-[0.99] transition-transform cursor-pointer select-none" :style="{ backgroundColor: getLineColor(line) }">
+        <div ref="containerRef" class="relative overflow-hidden touch-pan-y">
+            <div
+                class="flex"
+                :style="{
+                    transform: `translateX(${translate})`,
+                    transitionDuration: isDragging ? '0ms' : '300ms',
+                }"
+                @pointerdown="onDown"
+                @pointermove="onMove"
+                @pointerup="onUp"
+                @pointercancel="onUp"
+            >
+                <div v-for="entry in entries" :key="entry.direction" class="w-full flex-shrink-0" @click="router.push('/paradas/' + entry.stop.code)">
+                    <div class="px-4 py-3 pb-5 flex items-center justify-between gap-3">
+                        <div class="min-w-0 flex-1">
+                            <div class="text-white font-black text-[26px] leading-none tracking-tight">{{ displayCode }}</div>
+                            <div class="flex items-center gap-1 mt-1 text-white/85 text-sm overflow-hidden">
+                                <span class="material-symbols-outlined text-[16px] shrink-0">arrow_forward</span>
+                                <span class="truncate font-semibold">{{ entry.destination }}</span>
+                            </div>
+                            <div class="text-white/65 text-xs mt-0.5 truncate">
+                                {{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}
+                            </div>
+                        </div>
+
+                        <div class="flex-shrink-0 text-center min-w-[52px]">
+                            <Skeleton :name="'mapa-card-times-' + line" :loading="entry.timesLoading" transition animate="pulse" color="rgba(255,255,255,0.15)" dark-color="rgba(255,255,255,0.15)">
+                                <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
+                                    <div class="flex items-baseline gap-1">
+                                        <template v-if="entry.times[0].minutes[0] > 70">
+                                            <div class="text-xl font-black leading-none whitespace-nowrap">{{ fmtMin(entry.times[0].minutes[0]) }}</div>
+                                        </template>
+                                        <template v-else>
+                                            <div class="odometer-container flex relative pr-1.5">
+                                                <div class="text-2xl font-black leading-none">
+                                                    <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                </div>
+                                                <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                                                        <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
+                                                        <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
+                                                    </svg>
+                                                </div>
+                                            </div>
+                                            <template v-if="entry.times[0].minutes[1] > 0">
+                                                <span class="text-white/50 text-xs font-bold">,</span>
+                                                <div class="text-sm font-bold leading-none">
+                                                    <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
+                                                </div>
+                                            </template>
+                                        </template>
+                                    </div>
+                                    <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                </div>
+                                <div v-else class="text-white/50 text-xs">--</div>
+                                <template #fallback>
+                                    <div class="flex flex-col items-center animate-pulse">
+                                        <div class="flex items-baseline gap-1">
+                                            <div class="h-7 w-10 rounded bg-white/30"></div>
+                                            <div class="h-4 w-6 rounded bg-white/20"></div>
+                                        </div>
+                                        <div class="h-3 w-10 rounded bg-white/20 mt-1"></div>
+                                    </div>
+                                </template>
+                            </Skeleton>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dots -->
+        <div v-if="entries.length > 1" class="absolute bottom-1.5 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+            <span v-for="(_, i) in entries" :key="i" class="h-1.5 w-1.5 rounded-full transition-colors" :class="i === page ? 'bg-white' : 'bg-white/40'" />
+        </div>
+    </article>
+</template>
