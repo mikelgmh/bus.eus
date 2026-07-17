@@ -122,6 +122,9 @@ function fetchStopTimes(stopCode: string) {
     }, 5000, line.value?.company || undefined);
 }
 
+const mainTimes = computed(() => stopTimes.value.filter((t) => t.line === code));
+const otherTimes = computed(() => stopTimes.value.filter((t) => t.line !== code));
+
 function toggleStopTimes(code: string) {
     if (expandedStopCode.value === code) {
         expandedStopCode.value = null;
@@ -355,6 +358,10 @@ function goToStop(code: string) {
     router.push({ path: `/paradas/${code}`, query: { line: route.params.code as string } });
 }
 
+function goToLine(lineCode: string) {
+    router.push({ path: `/lineas/${lineCode}` });
+}
+
 function scrollToStop(code: string) {
     const el = document.querySelector(`[data-stop-code="${code}"]`);
     if (el) {
@@ -578,37 +585,86 @@ onUnmounted(() => {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:340px">
-                            <div class="ml-12 mr-2 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                <div v-if="timesLoading" class="flex flex-col gap-3 py-2 animate-pulse">
-                                    <div v-for="i in 3" :key="i" class="flex items-center justify-between">
-                                        <div class="flex items-center gap-2">
-                                            <div class="h-5 w-10 rounded bg-slate-200"></div>
-                                            <div class="h-4 w-32 rounded bg-slate-200"></div>
+                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:500px">
+                            <div class="ml-12 mr-2 mb-2">
+                                <!-- Loading skeleton -->
+                                <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200 p-4 animate-pulse">
+                                    <div class="flex items-center justify-between">
+                                        <div class="flex items-center gap-3">
+                                            <div class="w-14 h-9 rounded-lg bg-slate-200"></div>
+                                            <div>
+                                                <div class="h-3 w-20 rounded bg-slate-200 mb-1.5"></div>
+                                                <div class="h-4 w-36 rounded bg-slate-200"></div>
+                                            </div>
                                         </div>
-                                        <div class="h-5 w-12 rounded bg-slate-200"></div>
+                                        <div class="text-right">
+                                            <div class="h-7 w-16 rounded bg-slate-200 mb-1"></div>
+                                            <div class="h-3 w-12 rounded bg-slate-200"></div>
+                                        </div>
                                     </div>
                                 </div>
+                                <!-- No data -->
                                 <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
-                                <div v-else>
-                                    <div v-for="t in stopTimes" :key="t.line + t.destiny" class="flex items-center justify-between py-1.5 border-b border-slate-100 last:border-0">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-xs font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-700">{{ t.line }}</span>
-                                        <span class="text-sm text-slate-600">{{ t.destiny }}</span>
+                                <!-- Times data -->
+                                <div v-else class="space-y-3">
+                                    <!-- Main Line Feature Card -->
+                                    <div v-if="mainTimes.length" class="bg-white rounded-2xl p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)] border border-slate-200/80">
+                                        <div v-for="(t, i) in mainTimes" :key="t.line + t.destiny">
+                                            <div v-if="i > 0" class="h-px bg-slate-100 my-3"></div>
+                                            <div class="flex items-center justify-between">
+                                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                                    <div class="w-14 h-9 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
+                                                        {{ t.line }}
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Próximo bus</p>
+                                                        <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                    </div>
+                                                </div>
+                                                <div class="text-right shrink-0 ml-3">
+                                                    <p v-if="t.minutes[0] <= 0" class="text-lg font-black text-green-600">Ahora</p>
+                                                    <p v-else-if="t.minutes[0] > 70" class="text-lg font-black text-primary flex items-baseline gap-0.5">
+                                                        <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black" />
+                                                        <span class="text-sm font-bold">min</span>
+                                                    </p>
+                                                    <p v-else class="text-lg font-black text-primary flex items-baseline gap-0.5">
+                                                        <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black" />
+                                                        <span class="text-sm font-bold">min</span>
+                                                    </p>
+                                                    <p v-if="t.minutes[0] <= 3" class="text-[10px] font-bold text-green-600 uppercase">Llegando</p>
+                                                    <p v-else class="text-[10px] font-bold text-primary/60 uppercase">En marcha</p>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                    <div class="text-right">
-                                        <span v-if="t.minutes[0] === 0" class="text-sm font-bold text-green-600">Llegando</span>
-                                        <span v-else-if="t.minutes[0] > 70" class="text-sm font-bold text-primary">{{ fmtMin(t.minutes[0]) }}</span>
-                                        <span v-else class="text-sm font-bold text-primary flex items-baseline gap-0.5">
-                                            <OdometerNumber :value="t.minutes[0]" :duration="600" />
-                                            <span>'</span>
-                                        </span>
-                                        <span v-if="t.minutes[1] > 0" class="text-xs text-slate-400 ml-1">+{{ t.minutes[1] }}'</span>
+                                    <!-- Connecting Lines Section -->
+                                    <div v-if="otherTimes.length">
+                                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-2 px-1">Otras conexiones</p>
+                                        <div class="space-y-2">
+                                            <div v-for="t in otherTimes" :key="t.line + t.destiny" @click.stop="goToLine(t.line)" class="flex items-center justify-between py-2.5 px-3 bg-white rounded-xl border border-slate-200/70 active:scale-[0.98] transition-all cursor-pointer">
+                                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                                    <div class="w-10 h-7 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
+                                                        {{ t.line }}
+                                                    </div>
+                                                    <div class="min-w-0">
+                                                        <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                    </div>
+                                                </div>
+                                                <div class="text-right shrink-0 ml-2">
+                                                    <span v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600">Ahora</span>
+                                                    <span v-else-if="t.minutes[0] > 70" class="text-sm font-black text-primary">{{ fmtMin(t.minutes[0]) }}</span>
+                                                    <span v-else class="text-sm font-black text-primary flex items-baseline gap-0.5">
+                                                        <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-sm font-black" />
+                                                        <span class="text-xs font-bold">min</span>
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
                                     </div>
-                                </div>
-                                <div class="mt-2 text-center">
-                                    <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
-                                </div>
+                                    <!-- View more link -->
+                                    <div class="text-center pt-1">
+                                        <span @click.stop="goToStop(stop.code)" class="text-xs font-semibold text-primary hover:underline cursor-pointer">Ver más</span>
+                                    </div>
                                 </div>
                             </div>
                         </div>
