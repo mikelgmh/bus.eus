@@ -491,7 +491,7 @@ onUnmounted(() => {
         </div>
 
         <!-- Header (sticky at top) -->
-        <header class="sticky top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-12 md:pt-4 pb-3 bg-white/95 backdrop-blur-md border-b border-slate-100">
+        <header class="sticky top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-3 md:pt-4 pb-3 bg-white/95 backdrop-blur-md border-b border-slate-100">
             <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
