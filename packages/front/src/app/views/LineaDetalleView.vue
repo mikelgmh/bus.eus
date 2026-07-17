@@ -485,7 +485,7 @@ onUnmounted(() => {
 <template>
     <div class="relative h-dvh overflow-y-auto no-scrollbar bg-white">
         <!-- Fixed map background -->
-        <div class="fixed top-0 inset-x-0 z-0" style="height:45vh">
+        <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
             <div id="line-map" class="w-full h-full"></div>
             <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-white/90 z-10"></div>
         </div>
@@ -532,7 +532,7 @@ onUnmounted(() => {
         </Teleport>
 
         <!-- Scrollable sheet -->
-        <div class="relative z-10 mt-[40vh]">
+        <div class="relative z-10 mt-[45vh]">
             <section class="rounded-t-3xl bg-white shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[65vh] pb-6">
                 <!-- Handle -->
                 <div class="pt-2.5 pb-1 flex justify-center">
