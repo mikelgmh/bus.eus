@@ -63,7 +63,7 @@ onMounted(async () => {
 <template>
     <main class="h-dvh overflow-y-auto bg-slate-50 text-slate-900 pb-32 no-scrollbar">
         <!-- Header with gradient -->
-        <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-blue-400 text-white rounded-b-3xl shadow-lg shadow-primary/20">
+        <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-primary-glow text-white rounded-b-3xl shadow-lg shadow-primary/20">
             <div class="h-12 w-full shrink-0"></div>
             <div class="px-5 pt-2 pb-5">
                 <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
