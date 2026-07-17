@@ -5,6 +5,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
+import Skeleton from "boneyard-js/vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -12,7 +13,7 @@ const code = route.params.code as string;
 const stopName = ref("Parada " + code);
 const stopCompany = ref("");
 const stopTimes = ref<Array<{ minutes: number[]; destiny: string; line: string }>>([]);
-const timesLoading = ref(false);
+const timesLoading = ref(true);
 let unsubTimes: (() => void) | null = null;
 const isFav = ref(false);
 const favLines = ref<string[]>([]);
@@ -165,32 +166,9 @@ function fetchTimes() {
                 </div>
             </div>
 
-            <div v-if="timesLoading" class="mx-4 my-3 flex flex-col gap-4">
-                <div v-for="i in 3" :key="i" class="p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] animate-pulse">
-                    <div class="flex items-center justify-between mb-3">
-                        <div class="flex items-center gap-3">
-                            <div class="h-11 w-14 rounded-xl bg-slate-200"></div>
-                            <div class="flex flex-col gap-1.5">
-                                <div class="h-4 w-40 rounded bg-slate-200"></div>
-                                <div class="h-3 w-24 rounded bg-slate-100"></div>
-                            </div>
-                        </div>
-                        <div class="h-5 w-5 rounded-full bg-slate-200"></div>
-                    </div>
-                    <div class="flex items-center justify-between pt-2 border-t border-slate-50">
-                        <div class="flex flex-col gap-1.5">
-                            <div class="h-7 w-16 rounded bg-slate-200"></div>
-                            <div class="h-3 w-12 rounded bg-slate-100"></div>
-                        </div>
-                        <div class="flex flex-col gap-1.5 items-end">
-                            <div class="h-3 w-20 rounded bg-slate-100"></div>
-                            <div class="h-4 w-14 rounded bg-slate-200"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div v-else-if="stopTimes.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
-            <div v-else>
+            <Skeleton name="stop-detail-times" :loading="timesLoading" transition animate="pulse">
+                <div v-if="stopTimes.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
+                <div v-else>
                 <div v-for="t in stopTimes" :key="t.line + t.destiny" class="mx-4 my-3 p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)]">
                 <div class="flex items-center justify-between mb-3">
                     <router-link :to="`/lineas/${t.line}`" class="flex items-center gap-3 overflow-hidden">
@@ -224,6 +202,7 @@ function fetchTimes() {
                 </div>
             </div>
             </div>
+            </Skeleton>
         </div>
 
         <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 px-8 flex justify-between items-center z-30">
