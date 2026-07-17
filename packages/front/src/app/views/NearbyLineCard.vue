@@ -32,6 +32,7 @@ const wasDragged = ref(false);
 const containerRef = ref<HTMLDivElement | null>(null);
 
 function onDown(e: PointerEvent) {
+    if (props.entries.length <= 1) return;
     startX.value = e.clientX;
     wasDragged.value = false;
     widthRef.value = containerRef.value?.offsetWidth ?? 1;
