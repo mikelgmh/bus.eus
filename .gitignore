@@ -4,6 +4,6 @@ dist
 *.local
 bun.lock
 drizzle
-bones/*.json
-bones/*.ts
-!bones/registry.ts
+packages/front/src/bones/*.bones.json
+packages/front/src/bones/*.ts
+!packages/front/src/bones/registry.ts
