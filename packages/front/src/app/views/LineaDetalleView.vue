@@ -6,6 +6,7 @@ import { inject } from "vue";
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
+import Skeleton from "boneyard-js/vue";
 
 const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
 
@@ -13,6 +14,7 @@ const route = useRoute();
 const router = useRouter();
 const code = route.params.code as string;
 
+const loading = ref(true);
 const line = ref<LineDetail | null>(null);
 const vehicles = ref<VehiclePos[]>([]);
 const alerts = ref<Alert[]>([]);
@@ -443,6 +445,7 @@ onMounted(async () => {
     if (a) alerts.value = a;
     if (r) routeData.value = r;
     isLineFav.value = await isFavoriteLine(code);
+    loading.value = false;
 
     nextTick(() => {
         initMap();
@@ -516,8 +519,9 @@ onUnmounted(() => {
             <div class="px-4 pb-3 border-b border-slate-100 shrink-0 cursor-grab active:cursor-grabbing" @mousedown="sheetDragStart" @touchstart="sheetDragStart">
                 <div class="flex items-center justify-between mb-3">
                     <div class="flex items-center gap-3 flex-1 min-w-0">
-                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: activeColor }">{{ code }}</div>
-                        <div ref="nameWrapper" class="overflow-hidden whitespace-nowrap relative min-w-0" :class="nameOverflows ? 'marquee-fade' : ''">
+                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: loading ? '#cbd5e1' : activeColor }">{{ code }}</div>
+                        <div v-if="loading" class="h-5 w-44 rounded bg-slate-200 animate-pulse"></div>
+                        <div v-else ref="nameWrapper" class="overflow-hidden whitespace-nowrap relative min-w-0" :class="nameOverflows ? 'marquee-fade' : ''">
                             <div class="flex" :class="nameOverflows ? 'marquee' : ''">
                                 <div class="marquee-track shrink-0">
                                     <div ref="nameText" class="font-bold text-base">{{ line?.name ?? code }}</div>
@@ -530,18 +534,34 @@ onUnmounted(() => {
                     </div>
                 </div>
                 <div class="bg-slate-50 p-1 rounded-xl flex">
-                    <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                        Hacia {{ destination || "Ida" }}
-                    </button>
-                    <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                        Hacia {{ origin || "Vuelta" }}
-                    </button>
+                    <div v-if="loading" class="flex-1 flex gap-1">
+                        <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
+                        <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
+                    </div>
+                    <template v-else>
+                        <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                            Hacia {{ destination || "Ida" }}
+                        </button>
+                        <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                            Hacia {{ origin || "Vuelta" }}
+                        </button>
+                    </template>
                 </div>
             </div>
 
             <div data-stop-list class="flex-1 overflow-y-auto px-4 py-2 no-scrollbar">
                 <div class="relative">
-                    <div v-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
+                    <!-- Loading skeleton -->
+                    <div v-if="loading" class="flex flex-col gap-4 py-4">
+                        <div v-for="i in 6" :key="i" class="flex items-start gap-4 py-2 animate-pulse">
+                            <div class="w-8 h-8 rounded-full bg-slate-200 shrink-0 mt-0.5"></div>
+                            <div class="flex-1">
+                                <div class="h-4 w-48 rounded bg-slate-200 mb-2"></div>
+                                <div class="h-3 w-32 rounded bg-slate-100"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div v-else-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
                         <span class="material-symbols-outlined text-4xl mb-3">route</span>
                         <p class="text-base font-medium">No hay datos de paradas</p>
                     </div>
