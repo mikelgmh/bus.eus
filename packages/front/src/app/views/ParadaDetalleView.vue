@@ -62,6 +62,13 @@ onMounted(async () => {
         nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
     }
     isFav.value = await isFavoriteStop(code);
+    const lineQuery = route.query.line as string | undefined;
+    if (lineQuery) {
+        const bizkaibusLines = await api<string[]>(`/api/stops/${code}/lines`);
+        if (bizkaibusLines?.includes(lineQuery)) {
+            stopCompany.value = "bizkaibus";
+        }
+    }
     fetchTimes();
 });
 

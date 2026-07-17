@@ -118,13 +118,22 @@ export async function getCachedStopTimes(code: string, company?: string): Promis
  */
 export async function refreshStopTimes(code: string, fullTopic?: string): Promise<void> {
     const start = Date.now();
-    logger.info({ code, fullTopic }, "refreshStopTimes: fetching from providers");
-    const result = await firstSuccessfulResult(code);
+    const parts = fullTopic ? fullTopic.replace("stop-times:", "").split(":") : [];
+    const company = parts.length > 1 ? parts[0] : undefined;
+    logger.info({ code, fullTopic, company }, "refreshStopTimes: fetching from providers");
+    let result: unknown[];
+    if (company) {
+        const provider = getProvider(company);
+        result = provider ? await fetchWithTimeout(() => provider.fetchStopTimes(code), PROVIDER_TIMEOUT) : [];
+    } else {
+        result = await firstSuccessfulResult(code);
+    }
     const elapsed = Date.now() - start;
     const wsTopic = fullTopic || `stop-times:${code}`;
-    logger.info({ code, fullTopic, elapsed, dataLength: result.length, wsTopic }, "refreshStopTimes: got result, broadcasting");
+    logger.info({ code, fullTopic, company, elapsed, dataLength: result.length, wsTopic }, "refreshStopTimes: got result, broadcasting");
     if (result.length > 0) {
-        cache.set(`stops-times:${code}`, result);
+        const cacheKey = company ? `stops-times:${company}:${code}` : `stops-times:${code}`;
+        cache.set(cacheKey, result);
         broadcast(wsTopic, { type: "stop-times", code, data: result });
     } else {
         broadcast(wsTopic, { type: "stop-times", code, data: result });
