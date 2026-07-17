@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@plugin "daisyui";
+
 @theme {
     --font-sans: "Inter", sans-serif;
     --font-display: "Inter", sans-serif;
@@ -11,8 +13,6 @@
 }
 
 @variant dark (&:where(.dark, .dark *));
-
-@plugin "daisyui";
 
 @layer base {
     html, body {
