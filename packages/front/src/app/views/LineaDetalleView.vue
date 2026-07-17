@@ -585,7 +585,7 @@ onUnmounted(() => {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:550px">
+                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden">
                             <div class="ml-12">
                                 <!-- Loading skeleton -->
                                 <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
