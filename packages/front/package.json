@@ -34,6 +34,7 @@
         "esbuild": "^0.28.1",
         "fake-indexeddb": "^6.2.5",
         "happy-dom": "^20.10.6",
+        "playwright": "^1.61.1",
         "tailwindcss": "^4.0.0",
         "typescript": "^5.7.0",
         "unplugin-auto-import": "^19.0.0",
