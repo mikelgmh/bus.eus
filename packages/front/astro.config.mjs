@@ -4,13 +4,13 @@ import vue from "@astrojs/vue";
 import tailwindcss from "@tailwindcss/vite";
 import Components from "unplugin-vue-components/vite";
 import AutoImport from "unplugin-auto-import/vite";
+import { boneyardPlugin } from "boneyard-js/vite";
 
 export default defineConfig({
     output: "server",
     adapter: node({ mode: "standalone" }),
     integrations: [
         vue({
-            template: { compilerOptions: { isCustomElement: (tag) => tag === "phantom-ui" } },
             appEntrypoint: "/src/lib/vue-app-setup.ts",
         }),
     ],
@@ -22,6 +22,7 @@ export default defineConfig({
         },
         plugins: [
             tailwindcss(),
+            boneyardPlugin(),
             Components({
                 dirs: ["src/components/ui"],
                 extensions: ["vue"],

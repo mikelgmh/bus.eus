@@ -1,5 +1,6 @@
 import type { App } from "vue";
 import { createI18n } from "vue-i18n";
+import "../bones/registry";
 
 const i18n = createI18n({
     locale: "es",
