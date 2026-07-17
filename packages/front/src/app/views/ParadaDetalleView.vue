@@ -28,6 +28,15 @@ function goBack() {
     }
 }
 
+function shareUrl(path: string) {
+    const url = window.location.origin + path;
+    if (navigator.share) {
+        navigator.share({ url });
+    } else {
+        navigator.clipboard?.writeText(url);
+    }
+}
+
 async function toggleFav() {
     const apiLines = await api<string[]>(`/api/stops/${code}/lines`);
     const timesLines = stopTimes.value.map((t) => t.line).filter(Boolean);
@@ -123,7 +132,7 @@ function fetchTimes() {
 
 <template>
     <div class="font-display bg-slate-50 h-dvh overflow-hidden flex flex-col">
-        <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-12 md:pt-4 pb-3 justify-between sticky top-0 z-20">
+        <div class="flex items-center bg-white/80 backdrop-blur-xl px-4 pt-3 md:pt-4 pb-3 justify-between sticky top-0 z-20">
             <button @click="goBack" class="text-slate-900 flex size-10 shrink-0 items-center justify-center rounded-full active:bg-slate-100 transition-colors cursor-pointer">
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>
             </button>
@@ -131,7 +140,10 @@ function fetchTimes() {
                 <span class="text-[10px] font-bold text-slate-500 uppercase tracking-[0.1em]">Parada {{ code }}</span>
                 <h2 class="text-slate-900 text-lg font-extrabold leading-tight tracking-tight text-center truncate w-full">{{ stopName }}</h2>
             </div>
-            <div class="flex size-10 items-center justify-center">
+            <div class="flex items-center gap-1">
+                <button @click="shareUrl(`/paradas/${code}`)" class="flex items-center justify-center rounded-full size-10 text-slate-400 active:scale-95 transition-transform">
+                    <span class="material-symbols-outlined text-[24px]">share</span>
+                </button>
                 <button @click="toggleFav" class="flex items-center justify-center rounded-full size-10 active:scale-95 transition-transform" :class="isFav ? 'text-rose-500' : 'text-slate-300'">
                     <span class="material-symbols-outlined text-[24px]" :class="isFav ? 'icon-filled' : ''">favorite</span>
                 </button>

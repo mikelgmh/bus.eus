@@ -127,6 +127,15 @@ function fetchStopTimes(stopCode: string) {
 const mainTimes = computed(() => stopTimes.value.filter((t) => t.line === code));
 const otherTimes = computed(() => stopTimes.value.filter((t) => t.line !== code));
 
+function shareUrl(path: string) {
+    const url = window.location.origin + path;
+    if (navigator.share) {
+        navigator.share({ url });
+    } else {
+        navigator.clipboard?.writeText(url);
+    }
+}
+
 function toggleStopTimes(code: string) {
     if (expandedStopCode.value === code) {
         expandedStopCode.value = null;
@@ -484,6 +493,9 @@ onUnmounted(() => {
             </div>
             <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-amber-50">
                 <span class="material-symbols-outlined">warning</span>
+            </button>
+            <button @click="shareUrl(`/lineas/${code}`)" class="w-10 h-10 flex items-center justify-center text-slate-400 active:scale-95 transition-transform rounded-full hover:bg-slate-100">
+                <span class="material-symbols-outlined">share</span>
             </button>
             <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-slate-100" :class="isLineFav ? 'text-rose-500' : 'text-slate-300'">
                 <span class="material-symbols-outlined" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
