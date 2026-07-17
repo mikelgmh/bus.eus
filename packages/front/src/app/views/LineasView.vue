@@ -61,7 +61,7 @@ onMounted(async () => {
 </script>
 
 <template>
-    <main class="min-h-screen bg-slate-50 text-slate-900 pb-32">
+    <main class="h-dvh overflow-y-auto bg-slate-50 text-slate-900 pb-32 no-scrollbar">
         <!-- Header with gradient -->
         <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-blue-600 text-white rounded-b-3xl shadow-lg shadow-primary/20">
             <div class="h-12 w-full shrink-0"></div>
