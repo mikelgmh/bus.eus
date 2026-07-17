@@ -1,16 +1,12 @@
 <script setup lang="ts">
 import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
+import { getLineColor } from "../../lib/line-colors";
 
-const allLines = ref<Line[]>([]);
 const search = ref("");
 const favoriteCodes = ref<Set<string>>(new Set());
 const activeFilter = ref<string>("todas");
 const alertLines = ref<Set<string>>(new Set());
-
-function getLineColor(_code: string): string {
-    return "#059669";
-}
 
 const route = useRoute();
 const router = useRouter();
@@ -36,6 +32,29 @@ const filteredLines = computed(() => {
         result = result.filter((l) => displayCode(l).toLowerCase().includes(q) || displayName(l).toLowerCase().includes(q));
     }
     return result;
+});
+
+const companyOrder = ["bizkaibus", "bilbobus", "kbus"];
+
+const companyNames: Record<string, string> = {
+    bizkaibus: "Bizkaibus",
+    bilbobus: "Bilbobus",
+    kbus: "Kbus",
+};
+
+const groupedLines = computed(() => {
+    const groups = new Map<string, Line[]>();
+    for (const l of filteredLines.value) {
+        const company = l.company || "otras";
+        if (!groups.has(company)) groups.set(company, []);
+        groups.get(company)!.push(l);
+    }
+    const sorted = Array.from(groups.entries()).sort(([a], [b]) => {
+        const ia = companyOrder.indexOf(a);
+        const ib = companyOrder.indexOf(b);
+        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
+    });
+    return sorted;
 });
 
 function goToLine(code: string) {
@@ -114,29 +133,38 @@ onMounted(async () => {
         </div>
     </header>
 
-    <main class="flex-1 overflow-y-auto px-4 py-2 space-y-3 no-scrollbar">
-        <div class="flex items-center pt-2">
-            <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Líneas ({{ filteredLines.length }})</h3>
-        </div>
-
-        <div v-for="line in filteredLines" :key="line.code" @click="goToLine(line.code)" class="flex items-center gap-3 bg-white p-3 rounded-xl border border-slate-200/80 shadow-sm active:bg-slate-50 transition-colors cursor-pointer">
-            <div class="shrink-0 flex items-center justify-center size-10 rounded-lg text-white font-extrabold text-[11px] tracking-tight shadow-sm" :style="{ backgroundColor: getLineColor(line.code) }">
-                {{ line.customCode || line.code }}
-            </div>
-            <div class="flex flex-col flex-1 min-w-0">
-                <p class="text-slate-900 text-sm font-semibold truncate">{{ line.customDescription || line.description }}</p>
-                <p class="text-slate-500 text-xs truncate mt-0.5">{{ line.operator ?? "Bizkaibus" }}</p>
-            </div>
-            <div class="shrink-0 flex items-center gap-1">
-                <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-lg">warning</span>
-                <span class="material-symbols-outlined text-slate-300 text-xl">chevron_right</span>
-            </div>
-        </div>
-
+    <main class="flex-1 overflow-y-auto no-scrollbar">
         <div v-if="lines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
             <span class="material-symbols-outlined text-5xl mb-4">directions_bus_off</span>
             <p class="text-base font-medium">No se pudieron cargar las líneas</p>
         </div>
+        <div v-else-if="groupedLines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
+            <span class="material-symbols-outlined text-5xl mb-4">search_off</span>
+            <p class="text-base font-medium">Sin resultados</p>
+        </div>
+
+        <section v-for="[company, groupLines] in groupedLines" :key="company" class="mb-4">
+            <!-- Sticky Header -->
+            <div class="sticky top-0 z-40 bg-white/95 backdrop-blur-md px-4 py-2 border-b border-slate-100 flex justify-between items-center">
+                <h3 class="text-sm font-bold text-slate-900">{{ companyNames[company] || company }}</h3>
+                <span class="text-xs text-slate-500">{{ groupLines.length }} línea{{ groupLines.length !== 1 ? 's' : '' }}</span>
+            </div>
+            <div class="flex flex-col">
+                <button v-for="line in groupLines" :key="line.code" @click="goToLine(line.code)" class="w-full flex items-center gap-4 px-4 py-4 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group">
+                    <div class="w-14 h-12 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-sm shrink-0" :style="{ backgroundColor: getLineColor(line.code) }">
+                        {{ line.customCode || line.code }}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <h4 class="text-sm font-bold text-slate-900 truncate">{{ line.customDescription || line.description }}</h4>
+                        <p class="text-xs text-slate-500 truncate">{{ line.operator ?? '' }}</p>
+                    </div>
+                    <div class="flex flex-col items-end gap-1 shrink-0">
+                        <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-lg" style="font-variation-settings:'FILL' 1">warning</span>
+                        <span v-else class="material-symbols-outlined text-slate-300 group-hover:text-primary transition-colors text-xl">chevron_right</span>
+                    </div>
+                </button>
+            </div>
+        </section>
 
         <div class="h-10"></div>
     </main>
