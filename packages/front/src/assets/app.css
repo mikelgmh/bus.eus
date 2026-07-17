@@ -12,6 +12,11 @@
     --color-map-land: #f1f3f4;
 }
 
+/* DaisyUI overrides its own primary with purple — force our blue */
+:root {
+    --color-primary: #005bb7;
+}
+
 @variant dark (&:where(.dark, .dark *));
 
 @layer base {
