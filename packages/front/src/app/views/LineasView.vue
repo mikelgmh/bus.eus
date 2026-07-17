@@ -4,91 +4,56 @@ import { getAllFavoriteLines } from "../favorites";
 import { getLineColor } from "../../lib/line-colors";
 
 const search = ref("");
-const favoriteCodes = ref<Set<string>>(new Set());
-const activeFilter = ref<string>("todas");
+const activeCompany = ref<string | null>(null);
 const alertLines = ref<Set<string>>(new Set());
 
 const route = useRoute();
 const router = useRouter();
 
-const companyQuery = computed(() => {
-    if (activeFilter.value === "bizkaibus") return "bizkaibus";
-    if (activeFilter.value === "bilbobus") return "bilbobus";
-    if (activeFilter.value === "kbus") return "kbus";
-    return undefined;
-});
-
 const lines = ref<Line[]>([]);
+
+const companies = computed(() => {
+    return Array.from(new Set(lines.value.map((l) => l.company)));
+});
 
 const filteredLines = computed(() => {
     let result = lines.value;
-    if (activeFilter.value === "favoritas") {
-        result = result.filter((l) => favoriteCodes.value.has(l.code));
+    if (activeCompany.value) {
+        result = result.filter((l) => l.company === activeCompany.value);
     }
     if (search.value) {
         const q = search.value.toLowerCase();
         const displayCode = (l: Line) => l.customCode || l.code;
         const displayName = (l: Line) => l.customDescription || l.description;
-        result = result.filter((l) => displayCode(l).toLowerCase().includes(q) || displayName(l).toLowerCase().includes(q));
+        result = result.filter((l) => displayCode(l).toLowerCase().includes(q) || displayName(l).toLowerCase().includes(q) || (l.company && l.company.toLowerCase().includes(q)));
     }
     return result;
 });
 
-const companyOrder = ["bizkaibus", "bilbobus", "kbus"];
-
-const companyNames: Record<string, string> = {
-    bizkaibus: "Bizkaibus",
-    bilbobus: "Bilbobus",
-    kbus: "Kbus",
-};
-
 const groupedLines = computed(() => {
-    const groups = new Map<string, Line[]>();
+    const map = new Map<string, Line[]>();
     for (const l of filteredLines.value) {
-        const company = l.company || "otras";
-        if (!groups.has(company)) groups.set(company, []);
-        groups.get(company)!.push(l);
+        const company = l.company || "Otras";
+        if (!map.has(company)) map.set(company, []);
+        map.get(company)!.push(l);
     }
-    const sorted = Array.from(groups.entries()).sort(([a], [b]) => {
-        const ia = companyOrder.indexOf(a);
-        const ib = companyOrder.indexOf(b);
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-    });
-    return sorted;
+    return Array.from(map.entries());
 });
 
 function goToLine(code: string) {
-    const filter = activeFilter.value !== "todas" ? activeFilter.value : undefined;
-    router.push({ path: `/lineas/${code}`, query: filter ? { filter } : undefined });
+    router.push({ path: `/lineas/${code}` });
 }
 
 async function loadLines() {
-    const company = companyQuery.value;
-    const url = company ? `/api/lines?company=${company}` : "/api/lines";
-    const data = await api<Line[]>(url);
+    const data = await api<Line[]>("/api/lines");
     if (data) lines.value = data;
 }
 
-async function loadFavorites() {
-    const faves = await getAllFavoriteLines();
-    favoriteCodes.value = new Set(faves.map((f) => f.code));
-}
-
-watch(activeFilter, async (val) => {
-    router.replace({ query: val !== "todas" ? { filter: val } : undefined });
-    await loadLines();
-});
-
 onMounted(async () => {
-    if (route.query.filter === "favoritas" || route.query.filter === "bilbobus" || route.query.filter === "kbus" || route.query.filter === "bizkaibus") {
-        activeFilter.value = route.query.filter as string;
-    }
-    const company = companyQuery.value;
-    const url = company ? `/api/lines?company=${company}` : "/api/lines";
     const [data, alerts] = await Promise.all([
-        api<Line[]>(url),
+        api<Line[]>("/api/lines"),
         api<Alert[]>("/api/alerts"),
-        loadFavorites(),
+        getAllFavoriteLines(),
     ]);
     if (data) lines.value = data;
     if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
@@ -96,77 +61,112 @@ onMounted(async () => {
 </script>
 
 <template>
-    <div class="h-dvh overflow-hidden flex flex-col">
-    <div class="h-12 w-full shrink-0 bg-background-ios"></div>
+    <main class="min-h-screen bg-slate-50 text-slate-900 pb-32">
+        <!-- Header with gradient -->
+        <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-blue-600 text-white rounded-b-3xl shadow-lg shadow-primary/20">
+            <div class="h-12 w-full shrink-0"></div>
+            <div class="px-5 pt-2 pb-5">
+                <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
+                    Transporte
+                </p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">Líneas de autobús</h1>
 
-    <header class="px-4 pb-2 bg-background-ios shrink-0 z-10">
-        <div class="flex items-center justify-between mb-4">
-            <h1 class="text-3xl font-bold tracking-tight text-slate-900">Líneas</h1>
-            <button class="p-2 rounded-full hover:bg-black/5 transition-colors">
-                <span class="material-symbols-outlined text-slate-900 text-[28px]">tune</span>
-            </button>
-        </div>
+                <!-- Search -->
+                <div class="mt-4 relative">
+                    <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-primary/60">search</span>
+                    <input
+                        v-model="search"
+                        placeholder="Buscar línea, destino o compañía"
+                        class="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/95 text-slate-900 placeholder:text-slate-500 text-sm font-medium shadow-sm outline-none focus:ring-2 focus:ring-white/60"
+                    />
+                    <button
+                        v-if="search"
+                        @click="search = ''"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 h-7 w-7 grid place-items-center rounded-full bg-slate-200 text-slate-500 hover:bg-slate-300"
+                        aria-label="Limpiar búsqueda"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">close</span>
+                    </button>
+                </div>
 
-        <div class="relative w-full">
-            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <span class="material-symbols-outlined text-slate-500">search</span>
+                <!-- Company chips -->
+                <div class="mt-4 -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <button
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', !activeCompany ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeCompany = null"
+                    >
+                        Todas
+                    </button>
+                    <button
+                        v-for="c in companies"
+                        :key="c"
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeCompany === c ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeCompany = activeCompany === c ? null : c"
+                    >
+                        {{ c }}
+                    </button>
+                </div>
             </div>
-            <input v-model="search" class="block w-full rounded-xl border-none bg-slate-200/60 py-2.5 pl-10 pr-4 text-base text-slate-900 placeholder:text-slate-500 focus:ring-2 focus:ring-primary focus:outline-none transition-all" placeholder="Buscar por número o destino..." type="text" />
-        </div>
+        </header>
 
-        <div class="flex gap-2.5 mt-4 pb-1 overflow-x-auto no-scrollbar">
-            <button @click="activeFilter = 'todas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'todas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
-                <span class="text-sm font-semibold">Todas</span>
-            </button>
-            <button @click="activeFilter = 'bizkaibus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'bizkaibus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
-                <span class="text-sm font-medium">Bizkaibus</span>
-            </button>
-            <button @click="activeFilter = 'bilbobus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'bilbobus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
-                <span class="text-sm font-medium">Bilbobus</span>
-            </button>
-            <button @click="activeFilter = 'kbus'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'kbus' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
-                <span class="text-sm font-medium">Kbus</span>
-            </button>
-            <button @click="activeFilter = 'favoritas'" :class="['flex h-8 shrink-0 items-center justify-center gap-x-2 rounded-full px-4 shadow-sm active:scale-95 transition-transform', activeFilter === 'favoritas' ? 'bg-primary text-white' : 'bg-white border border-slate-200 text-slate-700']">
-                <span class="text-sm font-medium">Favoritas</span>
-            </button>
-        </div>
-    </header>
-
-    <main class="flex-1 overflow-y-auto no-scrollbar">
-        <div v-if="lines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
-            <span class="material-symbols-outlined text-5xl mb-4">directions_bus_off</span>
-            <p class="text-base font-medium">No se pudieron cargar las líneas</p>
-        </div>
-        <div v-else-if="groupedLines.length === 0" class="flex flex-col items-center justify-center py-20 text-slate-400">
-            <span class="material-symbols-outlined text-5xl mb-4">search_off</span>
-            <p class="text-base font-medium">Sin resultados</p>
-        </div>
-
-        <section v-for="[company, groupLines] in groupedLines" :key="company" class="mb-4">
-            <!-- Sticky Header -->
-            <div class="sticky top-0 z-40 bg-slate-50/95 backdrop-blur-md px-4 py-2 border-b border-slate-100 flex justify-between items-center">
-                <h3 class="text-sm font-bold text-slate-900">{{ companyNames[company] || company }}</h3>
-                <span class="text-xs text-slate-500">{{ groupLines.length }} línea{{ groupLines.length !== 1 ? 's' : '' }}</span>
+        <!-- List -->
+        <section class="px-4 mt-4">
+            <div v-if="lines.length === 0" class="text-center py-16 text-slate-500 text-sm">
+                Cargando líneas...
             </div>
-            <div class="flex flex-col">
-                <button v-for="line in groupLines" :key="line.code" @click="goToLine(line.code)" class="w-full flex items-center gap-4 px-4 py-4 border-b border-slate-100 hover:bg-slate-50 active:bg-slate-100 transition-colors text-left group">
-                    <div class="w-14 h-12 rounded-xl flex items-center justify-center text-white font-black text-sm shadow-sm shrink-0" :style="{ backgroundColor: getLineColor(line.code) }">
-                        {{ line.customCode || line.code }}
+            <div v-else-if="groupedLines.length === 0" class="text-center py-16 text-slate-500 text-sm">
+                No hay líneas que coincidan con tu búsqueda.
+            </div>
+
+            <div v-for="[company, groupLines] in groupedLines" :key="company" class="mb-4">
+                <!-- Sticky section header -->
+                <div class="sticky top-[188px] z-20 -mx-4 px-4 py-2 bg-slate-50/85 backdrop-blur-md">
+                    <div class="flex items-center gap-2">
+                        <span class="h-1.5 w-1.5 rounded-full bg-primary" />
+                        <h2 class="text-xs font-bold uppercase tracking-[0.16em] text-primary">{{ company }}</h2>
+                        <span class="text-xs font-medium text-slate-500">· {{ groupLines.length }}</span>
+                        <div class="flex-1 h-px bg-slate-200/70 ml-1" />
                     </div>
-                    <div class="flex-1 min-w-0">
-                        <h4 class="text-sm font-bold text-slate-900 truncate">{{ line.customDescription || line.description }}</h4>
-                        <p class="text-xs text-slate-500 truncate">{{ line.operator ?? '' }}</p>
-                    </div>
-                    <div class="flex flex-col items-end gap-1 shrink-0">
-                        <span v-if="alertLines.has(line.code)" class="material-symbols-outlined text-amber-500 text-lg" style="font-variation-settings:'FILL' 1">warning</span>
-                        <span v-else class="material-symbols-outlined text-slate-300 group-hover:text-primary transition-colors text-xl">chevron_right</span>
-                    </div>
-                </button>
+                </div>
+
+                <ul class="mt-2 space-y-2">
+                    <li v-for="line in groupLines" :key="line.code">
+                        <button
+                            @click="goToLine(line.code)"
+                            class="w-full text-left group flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-200/70 hover:border-primary/40 hover:shadow-md hover:shadow-primary/5 transition-all active:scale-[0.99]"
+                        >
+                            <!-- Code badge -->
+                            <div
+                                class="shrink-0 h-12 min-w-12 px-2 rounded-xl grid place-items-center text-white font-bold text-sm shadow-sm"
+                                :style="{ backgroundColor: getLineColor(line.code) }"
+                            >
+                                {{ line.customCode || line.code }}
+                            </div>
+
+                            <!-- Name + meta -->
+                            <div class="flex-1 min-w-0">
+                                <p class="font-semibold text-sm text-slate-900 truncate leading-tight">
+                                    {{ line.customDescription || line.description }}
+                                </p>
+                                <p v-if="alertLines.has(line.code)" class="mt-0.5 text-xs text-amber-700/80 truncate">
+                                    Con incidencia
+                                </p>
+                                <p v-else class="mt-0.5 text-xs text-slate-500 truncate">
+                                    {{ line.company }}
+                                </p>
+                            </div>
+
+                            <!-- Trailing icon -->
+                            <div v-if="alertLines.has(line.code)" class="shrink-0 h-9 w-9 grid place-items-center rounded-full" style="background-color: color-mix(in srgb, #f59e0b 25%, transparent)">
+                                <span class="material-symbols-outlined text-amber-600 text-lg" style="font-variation-settings:'FILL' 1">warning</span>
+                            </div>
+                            <div v-else class="shrink-0 h-9 w-9 grid place-items-center rounded-full bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                                <span class="material-symbols-outlined text-lg">chevron_right</span>
+                            </div>
+                        </button>
+                    </li>
+                </ul>
             </div>
         </section>
-
-        <div class="h-10"></div>
     </main>
-</div>
 </template>
