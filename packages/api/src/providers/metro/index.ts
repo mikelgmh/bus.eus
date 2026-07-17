@@ -49,14 +49,17 @@ class MetroProvider implements TransportProvider {
             await db.insert(operators).values({ code: COMPANY, name: "Metro Bilbao", company: COMPANY }).onConflictDoNothing();
 
             const lineNames: Record<string, string> = {
-                l1: "Línea 1: Etxebarri – Plentzia",
-                l2: "Línea 2: Basauri – Kabiezes",
-                l3: "Línea 3: Matiko – Kukullaga",
+                L1: "Línea 1: Etxebarri – Plentzia",
+                L2: "Línea 2: Basauri – Kabiezes",
+                L3: "Línea 3: Matiko – Kukullaga",
             };
 
-            for (const [lc, desc] of Object.entries(lineNames)) {
+            // Remove old Metro lines and re-insert
+            await db.delete(lines).where(eq(lines.company, COMPANY));
+
+            for (const [code, desc] of Object.entries(lineNames)) {
                 await db.insert(lines).values({
-                    code: lc.toUpperCase(),
+                    code,
                     description: desc,
                     operatorCode: COMPANY,
                     company: COMPANY,
