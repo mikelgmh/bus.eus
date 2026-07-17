@@ -585,13 +585,13 @@ onUnmounted(() => {
                                 </div>
                             </div>
                         </div>
-                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:500px">
-                            <div class="ml-12 mr-2 mb-2">
+                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden transition-all duration-300" style="max-height:550px">
+                            <div class="ml-12 mr-2 mb-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
                                 <!-- Loading skeleton -->
-                                <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200 p-4 animate-pulse">
+                                <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
                                     <div class="flex items-center justify-between">
                                         <div class="flex items-center gap-3">
-                                            <div class="w-14 h-9 rounded-lg bg-slate-200"></div>
+                                            <div class="w-16 h-9 rounded-lg bg-slate-200"></div>
                                             <div>
                                                 <div class="h-3 w-20 rounded bg-slate-200 mb-1.5"></div>
                                                 <div class="h-4 w-36 rounded bg-slate-200"></div>
@@ -613,7 +613,7 @@ onUnmounted(() => {
                                             <div v-if="i > 0" class="h-px bg-slate-100 my-3"></div>
                                             <div class="flex items-center justify-between">
                                                 <div class="flex items-center gap-3 min-w-0 flex-1">
-                                                    <div class="w-14 h-9 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
+                                                    <div class="px-3 py-1.5 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
                                                         {{ t.line }}
                                                     </div>
                                                     <div class="min-w-0">
@@ -623,10 +623,7 @@ onUnmounted(() => {
                                                 </div>
                                                 <div class="text-right shrink-0 ml-3">
                                                     <p v-if="t.minutes[0] <= 0" class="text-lg font-black text-green-600">Ahora</p>
-                                                    <p v-else-if="t.minutes[0] > 70" class="text-lg font-black text-primary flex items-baseline gap-0.5">
-                                                        <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black" />
-                                                        <span class="text-sm font-bold">min</span>
-                                                    </p>
+                                                    <p v-else-if="t.minutes[0] > 70" class="text-lg font-black text-primary">{{ fmtMin(t.minutes[0]) }}</p>
                                                     <p v-else class="text-lg font-black text-primary flex items-baseline gap-0.5">
                                                         <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black" />
                                                         <span class="text-sm font-bold">min</span>
@@ -634,6 +631,13 @@ onUnmounted(() => {
                                                     <p v-if="t.minutes[0] <= 3" class="text-[10px] font-bold text-green-600 uppercase">Llegando</p>
                                                     <p v-else class="text-[10px] font-bold text-primary/60 uppercase">En marcha</p>
                                                 </div>
+                                            </div>
+                                            <div v-if="t.minutes[1] > 0" class="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
+                                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Siguiente</span>
+                                                <span class="text-sm font-bold text-slate-700">
+                                                    <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-sm font-bold" />
+                                                    <span class="text-xs font-medium text-slate-500 ml-0.5">min</span>
+                                                </span>
                                             </div>
                                         </div>
                                     </div>
@@ -643,7 +647,7 @@ onUnmounted(() => {
                                         <div class="space-y-2">
                                             <div v-for="t in otherTimes" :key="t.line + t.destiny" @click.stop="goToLine(t.line)" class="flex items-center justify-between py-2.5 px-3 bg-white rounded-xl border border-slate-200/70 active:scale-[0.98] transition-all cursor-pointer">
                                                 <div class="flex items-center gap-3 min-w-0 flex-1">
-                                                    <div class="w-10 h-7 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
+                                                    <div class="px-2.5 py-1 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
                                                         {{ t.line }}
                                                     </div>
                                                     <div class="min-w-0">
@@ -651,12 +655,15 @@ onUnmounted(() => {
                                                     </div>
                                                 </div>
                                                 <div class="text-right shrink-0 ml-2">
-                                                    <span v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600">Ahora</span>
-                                                    <span v-else-if="t.minutes[0] > 70" class="text-sm font-black text-primary">{{ fmtMin(t.minutes[0]) }}</span>
-                                                    <span v-else class="text-sm font-black text-primary flex items-baseline gap-0.5">
+                                                    <div v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600">Ahora</div>
+                                                    <div v-else-if="t.minutes[0] > 70" class="text-sm font-black text-primary">{{ fmtMin(t.minutes[0]) }}</div>
+                                                    <div v-else class="text-sm font-black text-primary flex items-baseline gap-0.5">
                                                         <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-sm font-black" />
                                                         <span class="text-xs font-bold">min</span>
-                                                    </span>
+                                                    </div>
+                                                    <div v-if="t.minutes[1] > 0" class="text-[10px] font-semibold text-slate-500 mt-0.5">
+                                                        +{{ t.minutes[1] }}<span class="text-[9px]">'</span>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
