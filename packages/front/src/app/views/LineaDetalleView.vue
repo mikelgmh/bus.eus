@@ -490,22 +490,22 @@ onUnmounted(() => {
             <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-white/90 z-10"></div>
         </div>
 
-        <!-- Header (overlaid on map) -->
-        <header class="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-12 pb-3">
-            <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-white drop-shadow-lg active:scale-95 transition-transform rounded-full hover:bg-white/20">
+        <!-- Header (sticky at top) -->
+        <header class="sticky top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-12 md:pt-4 pb-3 bg-white/95 backdrop-blur-md border-b border-slate-100">
+            <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                 <span class="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
             <div class="flex-1 text-center">
-                <h1 class="text-lg font-extrabold tracking-tight text-white drop-shadow-lg">Detalle de línea</h1>
+                <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Detalle de línea</h1>
             </div>
             <div class="flex items-center gap-1">
-                <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-300 active:scale-95 transition-transform rounded-full hover:bg-white/20">
+                <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                     <span class="material-symbols-outlined text-[24px]" style="font-variation-settings:'FILL' 1">warning</span>
                 </button>
-                <button @click="shareUrl(`/lineas/${code}`)" class="w-10 h-10 flex items-center justify-center text-white/80 active:scale-95 transition-transform rounded-full hover:bg-white/20">
+                <button @click="shareUrl(`/lineas/${code}`)" class="w-10 h-10 flex items-center justify-center text-slate-400 active:scale-95 transition-transform rounded-full hover:bg-slate-100">
                     <span class="material-symbols-outlined text-[24px]">share</span>
                 </button>
-                <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-white/20" :class="isLineFav ? 'text-rose-400' : 'text-white/80'">
+                <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-slate-100" :class="isLineFav ? 'text-rose-500' : 'text-slate-300'">
                     <span class="material-symbols-outlined text-[24px]" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
                 </button>
             </div>
