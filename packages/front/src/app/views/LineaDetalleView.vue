@@ -2,13 +2,13 @@
 import { api, type LineDetail, type VehiclePos, type Alert, type RouteData, type Stop } from "../api";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { inject } from "vue";
+
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 
-const sheetDragStart = inject<(e: MouseEvent | TouchEvent) => void>("sheetDragStart")!;
+
 
 const route = useRoute();
 const router = useRouter();
@@ -483,23 +483,32 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="w-full h-dvh bg-white flex flex-col overflow-hidden">
-        <header class="flex items-center justify-between px-4 py-3 z-10 shrink-0">
-            <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-primary active:scale-95 transition-transform rounded-full hover:bg-slate-100">
-                <span class="material-symbols-outlined">arrow_back</span>
+    <div class="relative h-dvh overflow-y-auto no-scrollbar bg-white">
+        <!-- Fixed map background -->
+        <div class="fixed top-0 inset-x-0 z-0" style="height:45vh">
+            <div id="line-map" class="w-full h-full"></div>
+            <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-white/90 z-10"></div>
+        </div>
+
+        <!-- Header (overlaid on map) -->
+        <header class="absolute top-0 inset-x-0 z-20 flex items-center justify-between px-4 pt-12 pb-3">
+            <button @click="router.back()" class="w-10 h-10 flex items-center justify-center text-white drop-shadow-lg active:scale-95 transition-transform rounded-full hover:bg-white/20">
+                <span class="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
             <div class="flex-1 text-center">
-                <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Detalle de línea</h1>
+                <h1 class="text-lg font-extrabold tracking-tight text-white drop-shadow-lg">Detalle de línea</h1>
             </div>
-            <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-amber-50">
-                <span class="material-symbols-outlined">warning</span>
-            </button>
-            <button @click="shareUrl(`/lineas/${code}`)" class="w-10 h-10 flex items-center justify-center text-slate-400 active:scale-95 transition-transform rounded-full hover:bg-slate-100">
-                <span class="material-symbols-outlined">share</span>
-            </button>
-            <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-slate-100" :class="isLineFav ? 'text-rose-500' : 'text-slate-300'">
-                <span class="material-symbols-outlined" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
-            </button>
+            <div class="flex items-center gap-1">
+                <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-300 active:scale-95 transition-transform rounded-full hover:bg-white/20">
+                    <span class="material-symbols-outlined text-[24px]" style="font-variation-settings:'FILL' 1">warning</span>
+                </button>
+                <button @click="shareUrl(`/lineas/${code}`)" class="w-10 h-10 flex items-center justify-center text-white/80 active:scale-95 transition-transform rounded-full hover:bg-white/20">
+                    <span class="material-symbols-outlined text-[24px]">share</span>
+                </button>
+                <button @click="toggleLineFav" class="w-10 h-10 flex items-center justify-center active:scale-95 transition-transform rounded-full hover:bg-white/20" :class="isLineFav ? 'text-rose-400' : 'text-white/80'">
+                    <span class="material-symbols-outlined text-[24px]" :class="isLineFav ? 'icon-filled' : ''">favorite</span>
+                </button>
+            </div>
         </header>
 
         <!-- Alert modal -->
@@ -522,226 +531,221 @@ onUnmounted(() => {
             </div>
         </Teleport>
 
-        <div class="relative flex-1 min-h-0">
-            <div id="line-map" class="absolute inset-0 z-0"></div>
-            <div class="pointer-events-none absolute bottom-0 w-full h-32 bg-gradient-to-t from-white to-transparent z-10"></div>
-        </div>
-
-        <BottomSheet>
-            <div class="px-4 pb-3 border-b border-slate-100 shrink-0 cursor-grab active:cursor-grabbing" @mousedown="sheetDragStart" @touchstart="sheetDragStart">
-                <div class="flex items-center justify-between mb-3">
-                    <div class="flex items-center gap-3 flex-1 min-w-0">
-                        <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: loading ? '#cbd5e1' : activeColor }">{{ code }}</div>
-                        <div v-if="loading" class="h-5 w-44 rounded bg-slate-200 animate-pulse"></div>
-                        <div v-else ref="nameWrapper" class="overflow-hidden whitespace-nowrap relative min-w-0" :class="nameOverflows ? 'marquee-fade' : ''">
-                            <div class="flex" :class="nameOverflows ? 'marquee' : ''">
-                                <div class="marquee-track shrink-0">
-                                    <div ref="nameText" class="font-bold text-base">{{ line?.name ?? code }}</div>
-                                </div>
-                                <div v-if="nameOverflows" class="marquee-track shrink-0" aria-hidden="true">
-                                    <div class="font-bold text-base">{{ line?.name ?? code }}</div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+        <!-- Scrollable sheet -->
+        <div class="relative z-10 mt-[40vh]">
+            <section class="rounded-t-3xl bg-white shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[65vh] pb-6">
+                <!-- Handle -->
+                <div class="pt-2.5 pb-1 flex justify-center">
+                    <span class="h-1.5 w-10 rounded-full bg-slate-200" />
                 </div>
-                <div class="bg-slate-50 p-1 rounded-xl flex">
-                    <div v-if="loading" class="flex-1 flex gap-1">
-                        <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
-                        <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
-                    </div>
-                    <template v-else>
-                        <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                            Hacia {{ destination || "Ida" }}
-                        </button>
-                        <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                            Hacia {{ origin || "Vuelta" }}
-                        </button>
-                    </template>
-                </div>
-            </div>
 
-            <div data-stop-list class="flex-1 overflow-y-auto px-4 py-2 no-scrollbar">
-                <div class="relative">
-                    <!-- Loading skeleton -->
-                    <div v-if="loading" class="flex flex-col gap-4 py-4">
-                        <div v-for="i in 6" :key="i" class="flex items-start gap-4 py-2 animate-pulse">
-                            <div class="w-8 h-8 rounded-full bg-slate-200 shrink-0 mt-0.5"></div>
-                            <div class="flex-1">
-                                <div class="h-4 w-48 rounded bg-slate-200 mb-2"></div>
-                                <div class="h-3 w-32 rounded bg-slate-100"></div>
-                            </div>
-                        </div>
-                    </div>
-                    <div v-else-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
-                        <span class="material-symbols-outlined text-4xl mb-3">route</span>
-                        <p class="text-base font-medium">No hay datos de paradas</p>
-                    </div>
-
-                    <div v-if="liveBusesEnabled" v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
-                        <div class="relative flex items-center justify-center w-5 h-5 rounded-full shadow-md border-2 border-white bus-live" :style="{ backgroundColor: vp.color, '--bus-color': vp.color }">
-                            <span class="material-symbols-outlined text-white text-[14px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
-                        </div>
-                    </div>
-
-                    <div v-for="(stop, i) in stops" :key="stop.code" v-memo="[stop.code, etas.get(stop.code)?.eta, stopIndicesWithVehicles.has(i), expandedStopCode === stop.code, expandedStopCode === stop.code ? timesLoading : false, expandedStopCode === stop.code ? stopTimes.length : false]">
-                        <div :data-stop-code="stop.code" class="flex items-start gap-4 py-3 cursor-pointer">
-                            <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
-
-                            <div :class="['relative z-10 w-8 h-8 rounded-full flex items-center justify-center border-2 mt-0.5 flex-shrink-0 stop-dot',
-                                stopIndicesWithVehicles.has(i) ? 'bg-primary border-white shadow-sm' : 'bg-white border-slate-300'
-                            ]">
-                                <span v-if="i === 0 || i === stops.length - 1" class="material-symbols-outlined text-slate-400 text-[16px]">location_on</span>
-                                <span v-else class="w-2.5 h-2.5 rounded-full" :class="stopIndicesWithVehicles.has(i) ? 'bg-white' : 'bg-slate-300'"></span>
-                            </div>
-                            <div class="flex-1 pb-1 min-w-0">
-                                <div class="flex items-baseline justify-between gap-2">
-                                    <h3 :class="['text-base font-bold leading-tight truncate', stopIndicesWithVehicles.has(i) ? 'text-primary' : 'text-slate-900']">
-                                        {{ stop.name }}
-                                        <span v-if="i === 0" class="text-slate-500 text-xs font-medium ml-1">(Origen)</span>
-                                        <span v-if="i === stops.length - 1" class="text-slate-500 text-xs font-medium ml-1">(Destino)</span>
-                                    </h3>
-                                </div>
-                                <div class="flex items-center justify-between mt-1">
-                                <template v-if="liveBusesEnabled && stopIndicesWithVehicles.has(i)">
-                                    <span class="text-sm font-bold text-green-600">Llegando</span>
-                                </template>
-                                <template v-else-if="i === 0">
-                                    <span class="text-sm text-slate-500">Salida</span>
-                                </template>
-                                <template v-else-if="liveBusesEnabled">
-                                    <span class="text-sm font-bold text-primary">
-                                        {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
-                                    </span>
-                                </template>
-                                </div>
-                            </div>
-                        </div>
-                        <div v-if="expandedStopCode === stop.code" class="overflow-hidden">
-                            <div class="ml-12">
-                                <!-- Loading skeleton -->
-                                <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-3">
-                                            <div class="w-16 h-9 rounded-lg bg-slate-200"></div>
-                                            <div>
-                                                <div class="h-3 w-20 rounded bg-slate-200 mb-1.5"></div>
-                                                <div class="h-4 w-36 rounded bg-slate-200"></div>
-                                            </div>
-                                        </div>
-                                        <div class="text-right">
-                                            <div class="h-7 w-16 rounded bg-slate-200 mb-1"></div>
-                                            <div class="h-3 w-12 rounded bg-slate-200"></div>
-                                        </div>
+                <div class="px-4 pb-3 border-b border-slate-100">
+                    <div class="flex items-center justify-between mb-3">
+                        <div class="flex items-center gap-3 flex-1 min-w-0">
+                            <div class="font-black text-lg px-3 py-1 rounded-lg text-white shrink-0" :style="{ backgroundColor: loading ? '#cbd5e1' : activeColor }">{{ code }}</div>
+                            <div v-if="loading" class="h-5 w-44 rounded bg-slate-200 animate-pulse"></div>
+                            <div v-else ref="nameWrapper" class="overflow-hidden whitespace-nowrap relative min-w-0" :class="nameOverflows ? 'marquee-fade' : ''">
+                                <div class="flex" :class="nameOverflows ? 'marquee' : ''">
+                                    <div class="marquee-track shrink-0">
+                                        <div ref="nameText" class="font-bold text-base">{{ line?.name ?? code }}</div>
+                                    </div>
+                                    <div v-if="nameOverflows" class="marquee-track shrink-0" aria-hidden="true">
+                                        <div class="font-bold text-base">{{ line?.name ?? code }}</div>
                                     </div>
                                 </div>
-                                <!-- No data -->
-                                <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
-                                <!-- Times data -->
-                                <div v-else class="space-y-3">
-                                    <!-- Main Line Feature Card -->
-                                    <div v-if="mainTimes.length" class="bg-slate-100 rounded-2xl p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)]">
-                                        <div v-for="(t, i) in mainTimes" :key="t.line + t.destiny">
-                                            <div v-if="i > 0" class="h-px bg-slate-200 my-3"></div>
-                                            <div class="flex items-center justify-between">
-                                                <div class="flex items-center gap-3 min-w-0 flex-1">
-                                                    <div class="px-3 py-1.5 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
-                                                        {{ t.line }}
-                                                    </div>
-                                                    <div class="min-w-0">
-                                                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Próximo bus</p>
-                                                        <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
-                                                    </div>
-                                                </div>
-                                                <div class="text-center shrink-0 ml-3">
-                                                    <div class="flex items-baseline gap-1 leading-none">
-                                                        <template v-if="t.minutes[0] <= 0">
-                                                            <span class="text-lg font-black text-green-600">Ahora</span>
-                                                        </template>
-                                                        <template v-else-if="t.minutes[0] > 70">
-                                                            <span class="text-lg font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
-                                                        </template>
-                                                        <template v-else>
-                                                            <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black text-slate-900" />
-                                                            <span v-if="t.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
-                                                        </template>
-                                                        <template v-if="t.minutes[1] > 0 && t.minutes[0] > 0">
-                                                            <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-base font-black text-slate-900" />
-                                                        </template>
-                                                    </div>
-                                                    <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
-                                                    <div v-if="t.minutes[0] <= 3" class="text-[9px] font-bold text-green-600 uppercase leading-tight mt-0.5">Llegando</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-slate-50 p-1 rounded-xl flex">
+                        <div v-if="loading" class="flex-1 flex gap-1">
+                            <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
+                            <div class="flex-1 rounded-lg py-2 bg-slate-200 animate-pulse"></div>
+                        </div>
+                        <template v-else>
+                            <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                                Hacia {{ destination || "Ida" }}
+                            </button>
+                            <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
+                                Hacia {{ origin || "Vuelta" }}
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <div data-stop-list class="px-4 py-2">
+                    <div class="relative">
+                        <!-- Loading skeleton -->
+                        <div v-if="loading" class="flex flex-col gap-4 py-4">
+                            <div v-for="i in 6" :key="i" class="flex items-start gap-4 py-2 animate-pulse">
+                                <div class="w-8 h-8 rounded-full bg-slate-200 shrink-0 mt-0.5"></div>
+                                <div class="flex-1">
+                                    <div class="h-4 w-48 rounded bg-slate-200 mb-2"></div>
+                                    <div class="h-3 w-32 rounded bg-slate-100"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-else-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
+                            <span class="material-symbols-outlined text-4xl mb-3">route</span>
+                            <p class="text-base font-medium">No hay datos de paradas</p>
+                        </div>
+
+                        <div v-if="liveBusesEnabled" v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
+                            <div class="relative flex items-center justify-center w-5 h-5 rounded-full shadow-md border-2 border-white bus-live" :style="{ backgroundColor: vp.color, '--bus-color': vp.color }">
+                                <span class="material-symbols-outlined text-white text-[14px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
+                            </div>
+                        </div>
+
+                        <div v-for="(stop, i) in stops" :key="stop.code" v-memo="[stop.code, etas.get(stop.code)?.eta, stopIndicesWithVehicles.has(i), expandedStopCode === stop.code, expandedStopCode === stop.code ? timesLoading : false, expandedStopCode === stop.code ? stopTimes.length : false]">
+                            <div :data-stop-code="stop.code" class="flex items-start gap-4 py-3 cursor-pointer">
+                                <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
+
+                                <div :class="['relative z-10 w-8 h-8 rounded-full flex items-center justify-center border-2 mt-0.5 flex-shrink-0 stop-dot',
+                                    stopIndicesWithVehicles.has(i) ? 'bg-primary border-white shadow-sm' : 'bg-white border-slate-300'
+                                ]">
+                                    <span v-if="i === 0 || i === stops.length - 1" class="material-symbols-outlined text-slate-400 text-[16px]">location_on</span>
+                                    <span v-else class="w-2.5 h-2.5 rounded-full" :class="stopIndicesWithVehicles.has(i) ? 'bg-white' : 'bg-slate-300'"></span>
+                                </div>
+                                <div class="flex-1 pb-1 min-w-0">
+                                    <div class="flex items-baseline justify-between gap-2">
+                                        <h3 :class="['text-base font-bold leading-tight truncate', stopIndicesWithVehicles.has(i) ? 'text-primary' : 'text-slate-900']">
+                                            {{ stop.name }}
+                                            <span v-if="i === 0" class="text-slate-500 text-xs font-medium ml-1">(Origen)</span>
+                                            <span v-if="i === stops.length - 1" class="text-slate-500 text-xs font-medium ml-1">(Destino)</span>
+                                        </h3>
+                                    </div>
+                                    <div class="flex items-center justify-between mt-1">
+                                    <template v-if="liveBusesEnabled && stopIndicesWithVehicles.has(i)">
+                                        <span class="text-sm font-bold text-green-600">Llegando</span>
+                                    </template>
+                                    <template v-else-if="i === 0">
+                                        <span class="text-sm text-slate-500">Salida</span>
+                                    </template>
+                                    <template v-else-if="liveBusesEnabled">
+                                        <span class="text-sm font-bold text-primary">
+                                            {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
+                                        </span>
+                                    </template>
+                                    </div>
+                                </div>
+                            </div>
+                            <div v-if="expandedStopCode === stop.code" class="overflow-hidden">
+                                <div class="ml-12">
+                                    <!-- Loading skeleton -->
+                                    <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center gap-3">
+                                                <div class="w-16 h-9 rounded-lg bg-slate-200"></div>
+                                                <div>
+                                                    <div class="h-3 w-20 rounded bg-slate-200 mb-1.5"></div>
+                                                    <div class="h-4 w-36 rounded bg-slate-200"></div>
                                                 </div>
                                             </div>
-                                            <!-- Siguiente row commented out — both times shown inline above
-                                            <div v-if="t.minutes[1] > 0" class="flex items-center justify-between mt-2 pt-2 border-t border-slate-100">
-                                                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Siguiente</span>
-                                                <span class="text-sm font-bold text-slate-700">
-                                                    <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-sm font-bold" />
-                                                    <span class="text-xs font-medium text-slate-500 ml-0.5">min</span>
-                                                </span>
+                                            <div class="text-right">
+                                                <div class="h-7 w-16 rounded bg-slate-200 mb-1"></div>
+                                                <div class="h-3 w-12 rounded bg-slate-200"></div>
                                             </div>
-                                            -->
                                         </div>
                                     </div>
-                                    <!-- Connecting Lines Section -->
-                                    <div v-if="otherTimes.length">
-                                        <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-2 px-1">Otras conexiones</p>
-                                        <div class="space-y-2">
-                                            <div v-for="t in otherTimes" :key="t.line + t.destiny" @click.stop="goToLine(t.line)" class="flex items-center justify-between py-2.5 px-3 bg-slate-100 rounded-xl active:scale-[0.98] transition-all cursor-pointer">
-                                                <div class="flex items-center gap-3 min-w-0 flex-1">
-                                                    <div class="px-2.5 py-1 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
-                                                        {{ t.line }}
+                                    <!-- No data -->
+                                    <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                                    <!-- Times data -->
+                                    <div v-else class="space-y-3">
+                                        <!-- Main Line Feature Card -->
+                                        <div v-if="mainTimes.length" class="bg-slate-100 rounded-2xl p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)]">
+                                            <div v-for="(t, i) in mainTimes" :key="t.line + t.destiny">
+                                                <div v-if="i > 0" class="h-px bg-slate-200 my-3"></div>
+                                                <div class="flex items-center justify-between">
+                                                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                                                        <div class="px-3 py-1.5 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
+                                                            {{ t.line }}
+                                                        </div>
+                                                        <div class="min-w-0">
+                                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Próximo bus</p>
+                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                        </div>
                                                     </div>
-                                                    <div class="min-w-0">
-                                                        <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
-                                                    </div>
-                                                </div>
-                                                <div class="text-center shrink-0 ml-2 min-w-[44px]">
-                                                    <div v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600 leading-none">Ahora</div>
-                                                    <template v-else>
-                                                        <div class="flex items-baseline gap-0.5 leading-none justify-center">
-                                                            <template v-if="t.minutes[0] > 70">
-                                                                <span class="text-sm font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
+                                                    <div class="text-center shrink-0 ml-3">
+                                                        <div class="flex items-baseline gap-1 leading-none">
+                                                            <template v-if="t.minutes[0] <= 0">
+                                                                <span class="text-lg font-black text-green-600">Ahora</span>
+                                                            </template>
+                                                            <template v-else-if="t.minutes[0] > 70">
+                                                                <span class="text-lg font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
                                                             </template>
                                                             <template v-else>
-                                                                <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-sm font-black text-slate-900" />
+                                                                <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-lg font-black text-slate-900" />
+                                                                <span v-if="t.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
                                                             </template>
-                                                            <template v-if="t.minutes[1] > 0">
-                                                                <span class="text-slate-400 text-xs font-bold">,</span>
-                                                                <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-xs font-black text-slate-900" />
+                                                            <template v-if="t.minutes[1] > 0 && t.minutes[0] > 0">
+                                                                <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-base font-black text-slate-900" />
                                                             </template>
                                                         </div>
-                                                        <div class="text-[9px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
-                                                    </template>
+                                                        <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
+                                                        <div v-if="t.minutes[0] <= 3" class="text-[9px] font-bold text-green-600 uppercase leading-tight mt-0.5">Llegando</div>
+                                                    </div>
+                                                </div>
+                                                <!-- Siguiente row commented out — both times shown inline above -->
+                                            </div>
+                                        </div>
+                                        <!-- Connecting Lines Section -->
+                                        <div v-if="otherTimes.length">
+                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-2 px-1">Otras conexiones</p>
+                                            <div class="space-y-2">
+                                                <div v-for="t in otherTimes" :key="t.line + t.destiny" @click.stop="goToLine(t.line)" class="flex items-center justify-between py-2.5 px-3 bg-slate-100 rounded-xl active:scale-[0.98] transition-all cursor-pointer">
+                                                    <div class="flex items-center gap-3 min-w-0 flex-1">
+                                                        <div class="px-2.5 py-1 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
+                                                            {{ t.line }}
+                                                        </div>
+                                                        <div class="min-w-0">
+                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                        </div>
+                                                    </div>
+                                                    <div class="text-center shrink-0 ml-2 min-w-[44px]">
+                                                        <div v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600 leading-none">Ahora</div>
+                                                        <template v-else>
+                                                            <div class="flex items-baseline gap-0.5 leading-none justify-center">
+                                                                <template v-if="t.minutes[0] > 70">
+                                                                    <span class="text-sm font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
+                                                                </template>
+                                                                <template v-else>
+                                                                    <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-sm font-black text-slate-900" />
+                                                                </template>
+                                                                <template v-if="t.minutes[1] > 0">
+                                                                    <span class="text-slate-400 text-xs font-bold">,</span>
+                                                                    <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-xs font-black text-slate-900" />
+                                                                </template>
+                                                            </div>
+                                                            <div class="text-[9px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
+                                                        </template>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
-                                    </div>
-                                    <!-- View more link -->
-                                    <div class="text-center py-1">
-                                        <button @click.stop="goToStop(stop.code)" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-semibold text-xs active:scale-95 transition-all cursor-pointer">
-                                            Ver más
-                                            <span class="material-symbols-outlined text-[16px]">chevron_right</span>
-                                        </button>
+                                        <!-- View more link -->
+                                        <div class="text-center py-1">
+                                            <button @click.stop="goToStop(stop.code)" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-semibold text-xs active:scale-95 transition-all cursor-pointer">
+                                                Ver más
+                                                <span class="material-symbols-outlined text-[16px]">chevron_right</span>
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
-            </div>
 
-            <div class="shrink-0 border-t border-slate-100 bg-white px-4 py-3 text-center text-xs text-slate-400">
-                {{ vehicles.length ? `${vehicles.length} vehículo${vehicles.length !== 1 ? "s" : ""} en ruta · actualizado cada 30s` : "Sin datos en tiempo real" }}
-            </div>
-        </BottomSheet>
+                <div class="border-t border-slate-100 bg-white px-4 py-3 text-center text-xs text-slate-400">
+                    {{ vehicles.length ? `${vehicles.length} vehículo${vehicles.length !== 1 ? "s" : ""} en ruta · actualizado cada 30s` : "Sin datos en tiempo real" }}
+                </div>
+            </section>
+        </div>
     </div>
 </template>
 
 <style scoped>
 #line-map { width: 100%; height: 100%; }
-:deep(.stop-tooltip) { font-size: 10px; font-weight: 600; padding: 2px 6px; border: none; border-radius: 6px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
+:deep(.stop-tooltip) { font-size: 10px; font-weight: 600; padding: 2px 6px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-tooltip-click) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 
