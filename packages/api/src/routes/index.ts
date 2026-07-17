@@ -463,6 +463,17 @@ export const apiRoutes = new Elysia()
                 routeVuelta: line.routeVuelta ? { coordinates: line.routeVuelta, routeName: code + " Vuelta", type: "Principal" } : null,
             };
         }
+        // Try Metro route geometries
+        const metroRoutesPath = join(process.cwd(), "src", "data", "routes-metro", "all.json");
+        if (existsSync(metroRoutesPath)) {
+            const allRoutes = JSON.parse(readFileSync(metroRoutesPath, "utf-8"));
+            const line = allRoutes[code];
+            if (line) return {
+                code, name: code,
+                routeIda: line.routeIda ? { coordinates: line.routeIda, routeName: code + " Ida", type: "Principal" } : null,
+                routeVuelta: line.routeVuelta ? { coordinates: line.routeVuelta, routeName: code + " Vuelta", type: "Principal" } : null,
+            };
+        }
         return { code, name: code, routeIda: null, routeVuelta: null };
     })
     .get("/api/admin/sync", async ({ query: { target = "all", company } }) => {

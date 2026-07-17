@@ -181,8 +181,112 @@ class MetroProvider implements TransportProvider {
                 }
             }
             logger.info({ lineStopsInserted }, "metro: line-stops synced");
+
+            // 5. Generate route geometries from GTFS shapes
+            await this.saveRouteGeometries();
         } catch (e) {
             logger.error(e, "metro: stops sync failed");
+        }
+    }
+
+    async saveRouteGeometries(): Promise<void> {
+        try {
+            // Download GTFS and parse shapes
+            const res = await fetch(GTFS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+            const buf = Buffer.from(await res.arrayBuffer());
+            const tmpDir = join(tmpdir(), "metro-routes");
+            if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
+            const zipPath = join(tmpDir, "metro.zip");
+            writeFileSync(zipPath, buf);
+            new AdmZip(zipPath).extractAllTo(tmpDir, true);
+
+            // Read shapes and index by shape_id
+            const shapesData = readCsv(join(tmpDir, "shapes.txt"));
+            const shapePoints = new Map<string, Array<[number, number]>>();
+            for (const s of shapesData) {
+                const sid = s.shape_id || "";
+                if (!shapePoints.has(sid)) shapePoints.set(sid, []);
+                const lat = parseFloat(s.shape_pt_lat);
+                const lon = parseFloat(s.shape_pt_lon);
+                if (!isNaN(lat) && !isNaN(lon)) {
+                    shapePoints.get(sid)!.push([lat, lon]);
+                }
+            }
+            // Sort points by sequence
+            for (const pts of shapePoints.values()) {
+                // They should already be in sequence order from CSV
+            }
+
+            // Build shape_id → {from, to} mapping from shape_id pattern (FROM_TO)
+            const shapeEndpoints = new Map<string, { from: string; to: string }>();
+            for (const sid of shapePoints.keys()) {
+                const parts = sid.split("_");
+                if (parts.length >= 2) {
+                    shapeEndpoints.set(sid, { from: parts[0], to: parts[parts.length - 1] });
+                }
+            }
+
+            // Read trips to map shape_id to headsign/direction
+            const tripsData = readCsv(join(tmpDir, "trips.txt"));
+
+            // For each Metro line, build route by concatenating shapes between consecutive stations
+            const routes: Record<string, { routeIda?: [number, number][]; routeVuelta?: [number, number][] }> = {};
+
+            for (const lineSlug of METRO_LINES) {
+                for (const dir of [1, 0]) {
+                    const stList = await getLineStations(lineSlug, dir);
+                    if (stList.length < 2) continue;
+                    const dirKey = dir === 1 ? "ida" : "vuelta";
+                    const routeKey = lineSlug.toUpperCase();
+
+                    if (!routes[routeKey]) routes[routeKey] = {};
+
+                    // Build route by finding shapes between consecutive stations
+                    const merged: [number, number][] = [];
+                    for (let i = 0; i < stList.length - 1; i++) {
+                        const fromCode = stList[i].code;
+                        const toCode = stList[i + 1].code;
+                        // Try both directions (FROM_TO and TO_FROM)
+                        let shapeId = `${fromCode}_${toCode}`;
+                        let pts = shapePoints.get(shapeId);
+                        if (!pts) {
+                            shapeId = `${toCode}_${fromCode}`;
+                            pts = shapePoints.get(shapeId);
+                            if (pts) pts = [...pts].reverse();
+                        }
+                        if (pts) {
+                            // Add all points, skip first if we already have points (avoid duplicate)
+                            if (merged.length > 0 && pts.length > 0) {
+                                // Check if last merged point is same as first of this segment
+                                const last = merged[merged.length - 1];
+                                const first = pts[0];
+                                if (Math.abs(last[0] - first[0]) < 0.0001 && Math.abs(last[1] - first[1]) < 0.0001) {
+                                    merged.push(...pts.slice(1));
+                                } else {
+                                    merged.push(...pts);
+                                }
+                            } else {
+                                merged.push(...pts);
+                            }
+                        }
+                    }
+
+                    if (merged.length > 0) {
+                        if (dirKey === "ida") routes[routeKey].routeIda = merged;
+                        else routes[routeKey].routeVuelta = merged;
+                    }
+                }
+            }
+
+            // Save to routes-metro directory
+            const routesDir = join(process.cwd(), "src", "data", "routes-metro");
+            mkdirSync(routesDir, { recursive: true });
+            writeFileSync(join(routesDir, "all.json"), JSON.stringify(routes));
+            logger.info({ lines: Object.keys(routes).length }, "metro: route geometries saved");
+
+            rmSync(tmpDir, { recursive: true, force: true });
+        } catch (e) {
+            logger.warn(e, "metro: failed to generate route geometries");
         }
     }
 
