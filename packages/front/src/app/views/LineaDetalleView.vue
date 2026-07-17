@@ -533,7 +533,7 @@ onUnmounted(() => {
 
         <!-- Scrollable sheet -->
         <div class="relative z-10 mt-[45vh]">
-            <section class="rounded-t-3xl bg-white shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[65vh] pb-6">
+            <section class="rounded-t-3xl bg-white shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[65vh]">
                 <!-- Handle -->
                 <div class="pt-2.5 pb-1 flex justify-center">
                     <span class="h-1.5 w-10 rounded-full bg-slate-200" />
@@ -597,7 +597,7 @@ onUnmounted(() => {
 
                         <div v-for="(stop, i) in stops" :key="stop.code" v-memo="[stop.code, etas.get(stop.code)?.eta, stopIndicesWithVehicles.has(i), expandedStopCode === stop.code, expandedStopCode === stop.code ? timesLoading : false, expandedStopCode === stop.code ? stopTimes.length : false]">
                             <div :data-stop-code="stop.code" class="flex items-start gap-4 py-3 cursor-pointer">
-                                <div v-if="i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
+                                <div v-if="i > 0 && i < stops.length - 1" class="absolute left-[15px] top-[24px] bottom-[-24px] w-[2px]" :style="{ backgroundColor: stopIndicesWithVehicles.has(i) ? activeColor : '#e0e3e5' }"></div>
 
                                 <div :class="['relative z-10 w-8 h-8 rounded-full flex items-center justify-center border-2 mt-0.5 flex-shrink-0 stop-dot',
                                     stopIndicesWithVehicles.has(i) ? 'bg-primary border-white shadow-sm' : 'bg-white border-slate-300'
