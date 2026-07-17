@@ -3,8 +3,8 @@
 @plugin "daisyui";
 
 @theme {
-    --font-sans: "Inter", sans-serif;
-    --font-display: "Inter", sans-serif;
+    --font-sans: "Plus Jakarta Sans", sans-serif;
+    --font-display: "Plus Jakarta Sans", sans-serif;
     --color-primary: #005bb7;
     --color-background-light: #f8f9fa;
     --color-background-ios: #f2f2f7;

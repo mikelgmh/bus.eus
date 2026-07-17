@@ -240,7 +240,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <main class="relative min-h-screen bg-slate-50 text-slate-900">
+    <main class="relative h-dvh overflow-y-auto no-scrollbar bg-slate-50 text-slate-900">
         <!-- Fixed map background -->
         <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
             <div id="home-map" class="w-full h-full"></div>
@@ -263,18 +263,6 @@ onUnmounted(() => {
                 <!-- Handle -->
                 <div class="pt-2.5 pb-1 flex justify-center">
                     <span class="h-1.5 w-10 rounded-full bg-slate-200" />
-                </div>
-
-                <!-- Search -->
-                <div class="px-5 pb-1">
-                    <div class="relative">
-                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">search</span>
-                        <input
-                            v-model="searchQuery"
-                            placeholder="Buscar parada, línea o destino..."
-                            class="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-200/60 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-primary transition-all"
-                        />
-                    </div>
                 </div>
 
                 <div class="px-5 pt-3 pb-2">
