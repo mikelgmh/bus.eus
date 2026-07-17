@@ -119,7 +119,7 @@ function fetchStopTimes(stopCode: string) {
     unsubTimes = fetchTimesWithFallback(stopCode, (data: any) => {
         stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
         timesLoading.value = false;
-    });
+    }, 5000, line.value?.company || undefined);
 }
 
 function toggleStopTimes(code: string) {

@@ -374,6 +374,7 @@ export const apiRoutes = new Elysia()
         const filePath = join(LINES_DATA_DIR, `${code}.json`);
         if (existsSync(filePath)) {
             const data = JSON.parse(readFileSync(filePath, "utf-8"));
+            data.company = "bizkaibus";
             return data;
         }
         // Fall back to DB line_stops + stops (used by Bilbobus and other providers)
@@ -404,13 +405,15 @@ export const apiRoutes = new Elysia()
         }
         const paradasIda = dedupeStops(stopRows.filter((r) => r.direction === "ida"));
         const paradasVuelta = dedupeStops(stopRows.filter((r) => r.direction !== "ida"));
-        // Fetch line name from DB for non-Bizkaibus lines
+        // Fetch line name and company from DB for non-Bizkaibus lines
         let name = code;
+        let company = "";
         try {
-            const [lineInfo] = await db.select({ description: lines.description }).from(lines).where(eq(lines.code, code)).limit(1);
+            const [lineInfo] = await db.select({ description: lines.description, company: lines.company }).from(lines).where(eq(lines.code, code)).limit(1);
             if (lineInfo?.description) name = lineInfo.description;
+            if (lineInfo?.company) company = lineInfo.company;
         } catch {}
-        return { code, name, paradasIda, paradasVuelta };
+        return { code, name, company, paradasIda, paradasVuelta };
     })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
