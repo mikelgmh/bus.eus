@@ -145,7 +145,7 @@ onMounted(async () => {
 
         <section v-for="[company, groupLines] in groupedLines" :key="company" class="mb-4">
             <!-- Sticky Header -->
-            <div class="sticky top-0 z-40 bg-white/95 backdrop-blur-md px-4 py-2 border-b border-slate-100 flex justify-between items-center">
+            <div class="sticky top-0 z-40 bg-slate-50/95 backdrop-blur-md px-4 py-2 border-b border-slate-100 flex justify-between items-center">
                 <h3 class="text-sm font-bold text-slate-900">{{ companyNames[company] || company }}</h3>
                 <span class="text-xs text-slate-500">{{ groupLines.length }} línea{{ groupLines.length !== 1 ? 's' : '' }}</span>
             </div>
