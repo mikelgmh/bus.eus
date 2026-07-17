@@ -205,24 +205,34 @@ function fetchTimes() {
             </Skeleton>
         </div>
 
-        <div class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl border-t border-slate-100 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-3 px-8 flex justify-between items-center z-30">
-            <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
-                <span class="material-symbols-outlined text-[26px]">map</span>
-                <span class="text-[10px] font-bold uppercase tracking-tight">Mapa</span>
-            </router-link>
-            <router-link to="/lineas" class="flex flex-col items-center gap-1 text-primary cursor-pointer">
-                <span class="material-symbols-outlined text-[26px]" style="font-variation-settings:'FILL'1">directions_bus</span>
-                <span class="text-[10px] font-bold uppercase tracking-tight">Paradas</span>
-            </router-link>
-            <router-link to="/" class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
-                <span class="material-symbols-outlined text-[26px]">favorite</span>
-                <span class="text-[10px] font-bold uppercase tracking-tight">Favoritos</span>
-            </router-link>
-            <div class="flex flex-col items-center gap-1 text-slate-400 active:text-primary cursor-pointer">
-                <span class="material-symbols-outlined text-[26px]">settings</span>
-                <span class="text-[10px] font-bold uppercase tracking-tight">Ajustes</span>
-            </div>
-        </div>
+        <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/70" style="padding-bottom:env(safe-area-inset-bottom)">
+            <ul class="grid grid-cols-3">
+                <li>
+                    <router-link to="/" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-slate-500 transition-colors">
+                        <span class="h-9 w-14 grid place-items-center rounded-full">
+                            <span class="material-symbols-outlined text-[22px]">map</span>
+                        </span>
+                        <span class="text-[11px] font-semibold tracking-tight">Mapa</span>
+                    </router-link>
+                </li>
+                <li>
+                    <router-link to="/lineas" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-primary transition-colors">
+                        <span class="h-9 w-14 grid place-items-center rounded-full bg-primary/10">
+                            <span class="material-symbols-outlined icon-filled text-[22px]">directions_bus</span>
+                        </span>
+                        <span class="text-[11px] font-semibold tracking-tight">Líneas</span>
+                    </router-link>
+                </li>
+                <li>
+                    <router-link to="/favoritos" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-slate-500 transition-colors">
+                        <span class="h-9 w-14 grid place-items-center rounded-full">
+                            <span class="material-symbols-outlined text-[22px]">favorite</span>
+                        </span>
+                        <span class="text-[11px] font-semibold tracking-tight">Favoritos</span>
+                    </router-link>
+                </li>
+            </ul>
+        </nav>
         <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40"></div>
     </div>
 </template>
