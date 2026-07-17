@@ -4,7 +4,6 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
-import { ArrowRightCircle } from "lucide-vue-next";
 import { getLineColor } from "../../lib/line-colors";
 import Skeleton from "boneyard-js/vue";
 
@@ -47,11 +46,6 @@ let stopMarkers: L.Marker[] = [];
 let vehicleMarkers: L.Marker[] = [];
 let focusTooltip: L.Tooltip | null = null;
 
-function timeAgo(iso: string): string {
-    const s = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
-    return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m`;
-}
-
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -71,7 +65,6 @@ function initMap(center: [number, number]) {
     });
     userMarker = L.marker(center, { icon: userIcon, zIndexOffset: 1000 }).addTo(map).bindTooltip("Tu ubicación", { className: "user-location-tooltip" });
 
-    // Center user location accounting for bottom sheet covering ~55% of screen
     setTimeout(() => {
         const vh = window.innerHeight;
         const headerH = 56;
@@ -99,7 +92,6 @@ function initMap(center: [number, number]) {
         const ne = bounds.getNorthEast();
         const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
 
-        // Map markers
         const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
         stopMarkers.forEach((m) => { map?.removeLayer(m); });
         stopMarkers = [];
@@ -112,7 +104,6 @@ function initMap(center: [number, number]) {
             }
         }
 
-        // Nearby lines list
         const data = await api<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
         if (!data) return;
         nearbyLines.value = data.map((l) => ({
@@ -134,7 +125,6 @@ function initMap(center: [number, number]) {
                     for (const nl2 of arr) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === _code) {
-                                // Filter times to only include this entry's line
                                 const lineTimes = allTimes.filter((t) => t.line === nl2.line || t.line === nl2.displayCode);
                                 e.times = lineTimes.length > 0 ? lineTimes : allTimes;
                                 e.timesLoading = false;
@@ -152,7 +142,6 @@ function initMap(center: [number, number]) {
     updateNearbyStops();
     map.on("moveend", updateNearbyStops);
 
-    // Vehicles
     api<VehiclePos[]>("/api/vehicles").then((v) => {
         if (v) {
             vehicles.value = v.slice(0, 30);
@@ -251,107 +240,125 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="relative w-full h-full overflow-y-auto no-scrollbar">
-        <div id="home-map" class="fixed inset-x-0 top-0 z-0" style="height:calc(45vh + 52px)"></div>
+    <main class="relative min-h-screen bg-slate-50 text-slate-900">
+        <!-- Fixed map background -->
+        <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
+            <div id="home-map" class="w-full h-full"></div>
+            <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-black/10"></div>
 
-        <div class="fixed top-14 right-4 flex flex-col gap-3 z-5">
-            <button @click="requestLocation" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
-                <span class="material-symbols-outlined text-xl">my_location</span>
-            </button>
+            <!-- Floating actions -->
+            <div class="absolute top-14 right-4 flex flex-col gap-2">
+                <button class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform" aria-label="Capas">
+                    <span class="material-symbols-outlined text-[22px]">layers</span>
+                </button>
+                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform" aria-label="Mi ubicación">
+                    <span class="material-symbols-outlined text-[22px]">my_location</span>
+                </button>
+            </div>
         </div>
 
-        <div class="fixed top-14 left-4 z-5">
-            <router-link to="/lineas" class="size-10 bg-white/95 backdrop-blur-md rounded-xl flex items-center justify-center text-gray-700 shadow-lg border border-gray-100 active:scale-95 transition-transform">
-                <span class="material-symbols-outlined text-xl">search</span>
-            </router-link>
-        </div>
+        <!-- Scrollable sheet -->
+        <div class="relative z-10 mt-[50vh]">
+            <section class="rounded-t-3xl bg-slate-50 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[60vh] pb-6">
+                <!-- Handle -->
+                <div class="pt-2.5 pb-1 flex justify-center">
+                    <span class="h-1.5 w-10 rounded-full bg-slate-200" />
+                </div>
 
-        <div class="min-h-screen pointer-events-none">
-            <div class="h-[45vh]"></div>
-            <div class="relative z-10 rounded-t-3xl pointer-events-auto">
-                <div class="sticky top-2 z-10 px-5 pb-0 rounded-t-3xl">
-                    <div class="relative group">
-                        <div class="absolute inset-y-0 left-0 flex items-center pl-4 pointer-events-none text-gray-400">
-                            <span class="material-symbols-outlined text-[22px]">search</span>
-                        </div>
-                        <input v-model="searchQuery" class="block w-full p-3.5 pl-11 text-base text-gray-900 border border-transparent rounded-none bg-gray-100 focus:ring-primary focus:bg-white focus:border-gray-200 transition-all placeholder-gray-500" placeholder="Buscar parada, línea o destino..." type="text" />
+                <!-- Search -->
+                <div class="px-5 pb-1">
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[18px] text-slate-400">search</span>
+                        <input
+                            v-model="searchQuery"
+                            placeholder="Buscar parada, línea o destino..."
+                            class="w-full h-10 pl-10 pr-4 rounded-xl bg-slate-200/60 text-sm text-slate-900 placeholder:text-slate-500 outline-none focus:ring-2 focus:ring-primary transition-all"
+                        />
                     </div>
                 </div>
 
-                <div class="pb-[60px]">
-                    <div class="flex flex-col">
-                        <div v-for="nl in filteredLines" :key="nl.line" @click="() => { const idx = carouselIdx[nl.line] ?? 0; const entry = nl.entries[idx]; if (entry) router.push('/paradas/' + entry.stop.code); }" class="relative shadow-sm active:scale-[0.98] transition-transform cursor-pointer" :style="{ backgroundColor: getLineColor(nl.line) }">
-                            <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" data-carousel class="relative overflow-hidden">
+                <div class="px-5 pt-3 pb-2">
+                    <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">Cerca de ti</p>
+                    <h1 class="mt-0.5 text-xl font-bold tracking-tight">Líneas cercanas</h1>
+                    <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
+                </div>
+
+                <ul class="px-4 mt-2 space-y-2.5">
+                    <li v-for="nl in filteredLines" :key="nl.line">
+                        <article class="relative rounded-2xl overflow-hidden shadow-sm active:scale-[0.99] transition-transform cursor-pointer select-none" :style="{ backgroundColor: getLineColor(nl.line) }">
+                            <div @touchstart="(e) => onCarouselTouchStart(e, nl)" @touchend="(e) => onCarouselTouchEnd(e, nl)" @wheel="(e) => onCarouselWheel(e, nl)" class="relative overflow-hidden touch-pan-y">
                                 <div class="flex transition-transform duration-300 ease-out" :style="{ transform: `translateX(-${(carouselIdx[nl.line] ?? 0) * 100}%)` }">
                                     <div v-for="entry in nl.entries" :key="entry.direction" class="w-full flex-shrink-0">
-                                        <div class="px-4 py-3 flex items-center justify-between">
+                                        <div class="px-4 py-3 flex items-center justify-between gap-3" @click="() => router.push('/paradas/' + entry.stop.code)">
                                             <div class="min-w-0 flex-1">
-                                                <div class="text-white font-black text-[32px] leading-none">{{ nl.displayCode }}</div>
-                                        <div class="flex items-center gap-1 mt-0.5 text-white/80 text-sm overflow-hidden">
-                                            <ArrowRightCircle :size="16" class="shrink-0" />
-                                            <span class="truncate">{{ entry.destination }}</span>
-                                        </div>
-                                                <div class="text-white/60 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
-                                            </div>
-                                        <div class="flex-shrink-0 ml-3 text-center min-w-[48px] self-center">
-                                            <Skeleton name="mapa-card-times" :loading="entry.timesLoading" transition animate="pulse" color="rgba(255,255,255,0.15)" dark-color="rgba(255,255,255,0.15)">
-                                                <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
-                                                    <div class="flex items-baseline gap-1">
-                                                        <template v-if="entry.times[0].minutes[0] > 70">
-                                                            <div class="text-xl font-black leading-none whitespace-nowrap">{{ fmtMin(entry.times[0].minutes[0]) }}</div>
-                                                        </template>
-                                                        <template v-else>
-                                                            <div class="odometer-container flex relative pr-1.5">
-                                                                <div class="text-2xl font-black leading-none">
-                                                                    <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
-                                                                </div>
-                                                                <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                        <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                        <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                    </svg>
-                                                                </div>
-                                                            </div>
-                                                            <template v-if="entry.times[0].minutes[1] > 0">
-                                                                <span class="text-white/50 text-xs font-bold">,</span>
-                                                                <div class="text-sm font-bold leading-none">
-                                                                    <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
-                                                                </div>
-                                                            </template>
-                                                        </template>
-                                                    </div>
-                                                    <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                                <div class="text-white font-black text-[26px] leading-none tracking-tight">{{ nl.displayCode }}</div>
+                                                <div class="flex items-center gap-1 mt-1 text-white/85 text-sm overflow-hidden">
+                                                    <span class="material-symbols-outlined text-[16px] shrink-0">arrow_forward</span>
+                                                    <span class="truncate font-semibold">{{ entry.destination }}</span>
                                                 </div>
-                                                <div v-else class="text-white/50 text-xs">--</div>
-                                                <template #fallback>
-                                                    <div class="flex flex-col items-center animate-pulse">
+                                                <div class="text-white/65 text-xs mt-0.5 truncate">{{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}</div>
+                                            </div>
+
+                                            <div class="flex-shrink-0 text-center min-w-[52px]">
+                                                <Skeleton name="mapa-card-times" :loading="entry.timesLoading" transition animate="pulse" color="rgba(255,255,255,0.15)" dark-color="rgba(255,255,255,0.15)">
+                                                    <div v-if="entry.times?.length" class="text-white flex flex-col items-center">
                                                         <div class="flex items-baseline gap-1">
-                                                            <div class="h-7 w-10 rounded bg-white/30"></div>
-                                                            <div class="h-4 w-6 rounded bg-white/20"></div>
+                                                            <template v-if="entry.times[0].minutes[0] > 70">
+                                                                <div class="text-xl font-black leading-none whitespace-nowrap">{{ fmtMin(entry.times[0].minutes[0]) }}</div>
+                                                            </template>
+                                                            <template v-else>
+                                                                <div class="odometer-container flex relative pr-1.5">
+                                                                    <div class="text-2xl font-black leading-none">
+                                                                        <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
+                                                                    </div>
+                                                                    <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                        <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
+                                                                            <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
+                                                                            <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
+                                                                        </svg>
+                                                                    </div>
+                                                                </div>
+                                                                <template v-if="entry.times[0].minutes[1] > 0">
+                                                                    <span class="text-white/50 text-xs font-bold">,</span>
+                                                                    <div class="text-sm font-bold leading-none">
+                                                                        <OdometerNumber :value="entry.times[0].minutes[1]" :duration="600" />
+                                                                    </div>
+                                                                </template>
+                                                            </template>
                                                         </div>
-                                                        <div class="h-3 w-10 rounded bg-white/20 mt-1"></div>
+                                                        <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
                                                     </div>
-                                                </template>
-                                            </Skeleton>
-                                        </div>
+                                                    <div v-else class="text-white/50 text-xs">--</div>
+                                                    <template #fallback>
+                                                        <div class="flex flex-col items-center animate-pulse">
+                                                            <div class="flex items-baseline gap-1">
+                                                                <div class="h-7 w-10 rounded bg-white/30"></div>
+                                                                <div class="h-4 w-6 rounded bg-white/20"></div>
+                                                            </div>
+                                                            <div class="h-3 w-10 rounded bg-white/20 mt-1"></div>
+                                                        </div>
+                                                    </template>
+                                                </Skeleton>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
-                            <div v-if="nl.entries.length > 1" class="absolute bottom-1 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
-                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="size-1.5 rounded-full" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'"></span>
+                            <!-- Dots -->
+                            <div v-if="nl.entries.length > 1" class="absolute bottom-1.5 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
+                                <span v-for="(_, ei2) in nl.entries" :key="ei2" class="h-1.5 w-1.5 rounded-full transition-colors" :class="ei2 === (carouselIdx[nl.line] ?? 0) ? 'bg-white' : 'bg-white/40'" />
                             </div>
-                        </div>
+                        </article>
+                    </li>
+                </ul>
 
-                <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-gray-400">
+                <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
-                    <p class="text-base font-medium text-gray-500">{{ searchQuery ? "Sin resultados" : (locationError || "Buscando líneas cercanas...") }}</p>
+                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationError || "Buscando líneas cercanas...") }}</p>
                 </div>
-            </div>
+            </section>
         </div>
-        </div>
-    </div>
-    </div>
+    </main>
 </template>
 
 <style scoped>
@@ -362,5 +369,4 @@ onUnmounted(() => {
 :deep(.animate-arc-outer) { animation: waveOuterPulse 1.8s infinite ease-in-out; }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
-
 </style>
