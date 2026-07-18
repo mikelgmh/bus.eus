@@ -236,9 +236,14 @@ onUnmounted(() => {
                 </div>
 
                 <div class="px-5 pt-3 pb-2">
-                    <div v-if="locationPermission === 'prompt'" class="mb-3 flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
-                        <span class="material-symbols-outlined text-amber-600 text-[18px] shrink-0 mt-0.5">info</span>
-                        <p class="text-xs text-amber-800 leading-relaxed">Para ver paradas cercanas, permite el acceso a tu ubicación cuando el navegador lo solicite.</p>
+                    <div v-if="locationPermission === 'prompt'" class="mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
+                        <div class="flex items-start gap-2.5">
+                            <span class="material-symbols-outlined text-amber-600 text-[18px] shrink-0 mt-0.5">info</span>
+                            <p class="text-xs text-amber-800 leading-relaxed">Para ver paradas cercanas, permite el acceso a tu ubicación.</p>
+                        </div>
+                        <button @click="requestLocation" class="mt-2.5 w-full text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 active:bg-amber-300 rounded-lg py-2.5 transition-colors cursor-pointer">
+                            Solicitar ubicación
+                        </button>
                     </div>
                     <div v-else-if="locationPermission === 'denied'" class="mb-3 flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-xl p-3.5">
                         <span class="material-symbols-outlined text-red-600 text-[18px] shrink-0 mt-0.5">location_off</span>
