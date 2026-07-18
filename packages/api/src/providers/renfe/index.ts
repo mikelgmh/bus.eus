@@ -177,37 +177,49 @@ class RenfeProvider implements TransportProvider {
                 try {
                     await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
 
-                    const routeToLine = new Map<string, string>();
+                    // Build route_id → { lineCode, direction } mapping
+                    // Direction determined by route_id sequence number parity:
+                    //   odd  → "ida" (e.g., 60T0001C1 → Abando→Santurtzi)
+                    //   even → "vuelta" (e.g., 60T0002C1 → Santurtzi→Abando)
+                    const routeInfo = new Map<string, { lineCode: string; direction: string }>();
                     for (const r of routes) {
-                        if ((r.route_id || "").startsWith(NUCLEO_BILBAO)) {
-                            const lc = (r.route_short_name || "").trim().replace(/\s/g, "");
-                            if (lc && lc.length <= 3) routeToLine.set(r.route_id, lc);
-                        }
+                        const rid = r.route_id || "";
+                        if (!rid.startsWith(NUCLEO_BILBAO)) continue;
+                        const lc = (r.route_short_name || "").trim().replace(/\s/g, "");
+                        if (!lc || lc.length > 3) continue;
+                        // Extract sequence number (e.g., "0001" from "60T0001C1")
+                        const seqMatch = rid.match(/T(\d+)/);
+                        const seqNum = seqMatch ? parseInt(seqMatch[1], 10) : 0;
+                        const dir = seqNum % 2 === 1 ? "ida" : "vuelta";
+                        routeInfo.set(rid, { lineCode: lc, direction: dir });
                     }
 
                     const tripRouteMap = new Map<string, string>();
                     for (const t of tripsData) tripRouteMap.set(t.trip_id, t.route_id);
 
-                    const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number }>>();
+                    const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number; direction: string }>>();
                     for (const st of stopTimesData) {
                         const routeId = tripRouteMap.get(st.trip_id) || "";
-                        const lc = routeToLine.get(routeId);
-                        if (!lc) continue;
+                        const info = routeInfo.get(routeId);
+                        if (!info) continue;
                         const sc = cleanCode(st.stop_id || "");
                         if (!sc) continue;
-                        if (!lineStopOrder.has(lc)) lineStopOrder.set(lc, []);
-                        lineStopOrder.get(lc)!.push({ stopCode: sc, order: parseInt(st.stop_sequence || "0") });
+                        const key = `${info.lineCode}:${info.direction}`;
+                        if (!lineStopOrder.has(key)) lineStopOrder.set(key, []);
+                        lineStopOrder.get(key)!.push({ stopCode: sc, order: parseInt(st.stop_sequence || "0"), direction: info.direction });
                     }
 
                     let lsInserted = 0;
-                    for (const [lc, _stops] of lineStopOrder) {
+                    for (const [key, _stops] of lineStopOrder) {
                         _stops.sort((a, b) => a.order - b.order);
                         const seen = new Set<string>();
+                        const dir = _stops[0]?.direction || "ida";
+                        const [lc] = key.split(":");
                         for (let i = 0; i < _stops.length; i++) {
                             if (seen.has(_stops[i].stopCode)) continue;
                             seen.add(_stops[i].stopCode);
                             await db.insert(lineStops).values({
-                                lineCode: lc, stopCode: _stops[i].stopCode, orderIndex: i, direction: "ida",
+                                lineCode: lc, stopCode: _stops[i].stopCode, orderIndex: i, direction: dir,
                             }).onConflictDoNothing();
                             lsInserted++;
                         }
