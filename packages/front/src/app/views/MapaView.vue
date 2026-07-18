@@ -9,6 +9,7 @@ import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
+const nearbyLinesLoading = ref(true);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
 const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'error' | 'loading'>('loading');
@@ -81,6 +82,7 @@ function initMap(center: [number, number]) {
 
     async function updateNearbyStops() {
         if (!map) return;
+        nearbyLinesLoading.value = true;
         const bounds = map.getBounds();
         const c = bounds.getCenter();
         const ne = bounds.getNorthEast();
@@ -99,7 +101,7 @@ function initMap(center: [number, number]) {
         }
 
         const data = await api<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
-        if (!data) return;
+        if (!data) { nearbyLinesLoading.value = false; return; }
         nearbyLines.value = data.map((l) => ({
             ...l,
             entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
@@ -136,6 +138,7 @@ function initMap(center: [number, number]) {
                 cleanupFns.push(unsub);
             }
         }
+        nearbyLinesLoading.value = false;
     }
 
     updateNearbyStops();
@@ -281,7 +284,7 @@ onUnmounted(() => {
                     <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
                 </div>
 
-                <ul class="px-4 mt-2 space-y-2.5">
+                <ul v-if="!nearbyLinesLoading" class="px-4 mt-2 space-y-2.5">
                     <li v-for="nl in filteredLines" :key="nl.line">
                         <NearbyLineCard
                             :line="nl.line"
@@ -293,7 +296,29 @@ onUnmounted(() => {
                     </li>
                 </ul>
 
-                <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
+                <div v-if="nearbyLinesLoading" class="px-4 mt-2 space-y-2.5" aria-busy="true">
+                    <div v-for="i in 2" :key="i" class="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] p-4 animate-pulse">
+                        <div class="flex items-center justify-between mb-3">
+                            <div class="flex items-center gap-3 flex-1">
+                                <div class="h-10 w-16 rounded-xl bg-slate-200" />
+                                <div class="space-y-1.5 flex-1">
+                                    <div class="h-4 w-3/4 bg-slate-200 rounded" />
+                                    <div class="h-3 w-1/2 bg-slate-200 rounded" />
+                                </div>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="h-6 w-6 rounded-full bg-slate-200" />
+                                <div class="h-6 w-6 rounded-full bg-slate-200" />
+                            </div>
+                        </div>
+                        <div class="space-y-1">
+                            <div class="h-4 w-full bg-slate-200 rounded" />
+                            <div class="h-4 w-2/3 bg-slate-200 rounded" />
+                        </div>
+                    </div>
+                </div>
+
+                <div v-if="!nearbyLinesLoading && filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
                     <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationPermission === 'error' ? "No hay líneas cercanas sin ubicación" : locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
                 </div>
