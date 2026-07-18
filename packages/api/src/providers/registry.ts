@@ -3,12 +3,14 @@ import { bizkaibusProvider } from "./bizkaibus/index";
 import { bilbobusProvider } from "./bilbobus/index";
 import { kbusProvider } from "./kbus/index";
 import { metroProvider } from "./metro/index";
+import { renfeProvider } from "./renfe/index";
 
 const providers = new Map<string, TransportProvider>();
 providers.set(bizkaibusProvider.id, bizkaibusProvider);
 providers.set(bilbobusProvider.id, bilbobusProvider);
 providers.set(kbusProvider.id, kbusProvider);
 providers.set(metroProvider.id, metroProvider);
+providers.set(renfeProvider.id, renfeProvider);
 
 export function getProvider(id: string): TransportProvider | undefined {
     return providers.get(id);
