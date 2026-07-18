@@ -197,9 +197,10 @@ export const apiRoutes = new Elysia()
             const key = `${s.lineCode}:${s.company}:${direction}`;
             const existing = entryMap.get(key);
             if (!existing || d < existing.stop.distance) {
-                const destination = direction === "IDA"
+                let destination = direction === "IDA"
                     ? parts[parts.length - 1] || ""
                     : parts[0] || "";
+                destination = destination.replace(/^Línea\s+\d+:\s*/i, "").trim();
                 entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon, company: s.company } });
             }
         }
