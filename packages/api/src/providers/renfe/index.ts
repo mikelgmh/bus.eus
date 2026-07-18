@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, and, sql } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -17,18 +17,21 @@ const FETCH_TIMEOUT = 120_000;
 
 async function downloadGtfs(): Promise<string | null> {
     const tmpDir = join(tmpdir(), "renfe-gtfs");
-    if (existsSync(tmpDir)) {
-        const existing = readCsv(join(tmpDir, "routes.txt"));
-        if (existing.length > 0) return tmpDir;
-    }
+    // Always clean and re-download to avoid stale/corrupt data
+    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
     try {
         const res = await fetch(GTFS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
         if (!res.ok || !res.body) return null;
         const buf = Buffer.from(await res.arrayBuffer());
-        if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
+        mkdirSync(tmpDir, { recursive: true });
         const zipPath = join(tmpDir, "gtfs.zip");
         writeFileSync(zipPath, buf);
-        new AdmZip(zipPath).extractAllTo(tmpDir, true);
+        try {
+            new AdmZip(zipPath).extractAllTo(tmpDir, true);
+        } catch {
+            // adm-zip chmod may fail on Windows for some files; try with overwrite=false
+            new AdmZip(zipPath).extractAllTo(tmpDir, false);
+        }
         return tmpDir;
     } catch (e) {
         logger.warn(e, "renfe: GTFS download failed");
@@ -76,9 +79,11 @@ class RenfeProvider implements TransportProvider {
     async syncLines(): Promise<void> {
         try {
             await db.insert(operators).values({ code: COMPANY, name: "Renfe Cercanías", company: COMPANY }).onConflictDoNothing();
+            await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
             await db.delete(lines).where(eq(lines.company, COMPANY));
 
             const dir = await downloadGtfs();
+            if (!dir) { logger.warn("renfe: no GTFS, cannot sync lines"); return; }
             const routes = readCsv(join(dir, "routes.txt"));
 
             // Filter routes for Bilbao nucleus (prefix "60") and extract unique line codes
@@ -243,6 +248,34 @@ class RenfeProvider implements TransportProvider {
                     inserted++;
                 } catch (e) { logger.error(e, "renfe: stop %s", code); }
             }
+
+            // Step 5: Insert any remaining Bilbao GTFS stops not in CSV (entrances, platforms)
+            if (dir) {
+                const gtfsStops = readCsv(join(dir, "stops.txt"));
+                for (const s of gtfsStops) {
+                    const sid = (s.stop_id || "").trim();
+                    if (!bilboStopIds.has(sid) && !bilboStopIds.has(cleanCode(sid))) continue;
+                    const code = cleanCode(sid);
+                    // Skip if already inserted from CSV
+                    const exists = await db.select({ count: sql<number>`count(*)` }).from(stops)
+                        .where(and(eq(stops.code, code), eq(stops.company, COMPANY)));
+                    if (Number(exists[0]?.count ?? 0) > 0) continue;
+                    const name = (s.stop_name || "").trim();
+                    const lat = (s.stop_lat || "").trim();
+                    const lon = (s.stop_lon || "").trim();
+                    try {
+                        await db.insert(stops).values({
+                            code, name: name || "Estación " + code, municipality: null,
+                            latitude: lat || null, longitude: lon || null, company: COMPANY,
+                        }).onConflictDoUpdate({
+                            target: stops.code,
+                            set: { name: name || "Estación " + code, latitude: lat || null, longitude: lon || null, company: COMPANY },
+                        });
+                        inserted++;
+                    } catch (e) { logger.error(e, "renfe: stop %s", code); }
+                }
+            }
+
             logger.info({ inserted, totalBilbo: bilboStopIds.size }, "renfe: stops synced");
 
             if (dir) rmSync(dir, { recursive: true, force: true });
