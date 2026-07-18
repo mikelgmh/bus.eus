@@ -95,28 +95,15 @@ class RenfeProvider implements TransportProvider {
             const routes = readCsv(join(dir, "routes.txt"));
 
             // Filter routes for Bilbao nucleus (prefix "60") and extract unique line codes
-            // Prefer descriptions that have content on both sides of the dash
             const bilboLines = new Map<string, string>();
             for (const r of routes) {
                 const routeId = r.route_id || "";
                 if (!routeId.startsWith(NUCLEO_BILBAO)) continue;
                 const lineCode = (r.route_short_name || "").trim();
                 if (!lineCode || lineCode.length > 3) continue;
-                const raw = (r.route_long_name || "").trim();
-                if (!raw) continue;
-                const desc = raw.replace(/\s+/g, " ").replace(/ -(\S)/g, " - $1");
-                const parts = desc.split(/\s*-\s*/).filter(Boolean);
-                const isValid = parts.length >= 2;
-                const existing = bilboLines.get(lineCode);
-                if (!existing) {
+                const desc = (r.route_long_name || "").trim().replace(/\s+/g, " ");
+                if (!bilboLines.has(lineCode) || desc.length > (bilboLines.get(lineCode) || "").length) {
                     bilboLines.set(lineCode, desc);
-                } else if (isValid) {
-                    const existingParts = existing.split(/\s*-\s*/).filter(Boolean);
-                    const existingIsValid = existingParts.length >= 2;
-                    // Prefer valid descriptions, and among valid ones prefer the longest
-                    if (!existingIsValid || desc.length > existing.length) {
-                        bilboLines.set(lineCode, desc);
-                    }
                 }
             }
 

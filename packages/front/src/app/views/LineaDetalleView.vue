@@ -52,13 +52,18 @@ const etas = computed((): Map<string, { eta: number | null }> => {
     }
     return m;
 });
-const lineNameParts = computed(() => {
-    const n = line.value?.name || "";
-    // Split by any dash surrounded by optional whitespace
-    return n.split(/\s*-\s*/).filter(Boolean);
+// For RENFE and similar providers with unreliable descriptions, use static labels
+const useStaticLabels = computed(() => line.value?.company === "renfe");
+const destination = computed(() => {
+    if (useStaticLabels.value) return "Ida";
+    const parts = (line.value?.name || "").split(/\s*-\s*/).filter(Boolean);
+    return parts[parts.length - 1] || line.value?.name || "Ida";
 });
-const destination = computed(() => lineNameParts.value[lineNameParts.value.length - 1] || line.value?.name || "Ida");
-const origin = computed(() => lineNameParts.value[0] || line.value?.name || "Vuelta");
+const origin = computed(() => {
+    if (useStaticLabels.value) return "Vuelta";
+    const parts = (line.value?.name || "").split(/\s*-\s*/).filter(Boolean);
+    return parts[0] || line.value?.name || "Vuelta";
+});
 
 import { getLineColor } from "../../lib/line-colors";
 function lineColor(code: string): string { return getLineColor(code); }
