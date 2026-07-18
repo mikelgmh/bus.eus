@@ -118,7 +118,7 @@ function initMap(center: [number, number]) {
                     for (const nl2 of arr) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === _code) {
-                                const lineTimes = allTimes.filter((t) => t.line === nl2.line || t.line === nl2.displayCode);
+                                const lineTimes = allTimes.filter((t) => (t.line === nl2.line || t.line === nl2.displayCode) && (!e.destination || t.destiny === e.destination));
                                 e.times = lineTimes.length > 0 ? lineTimes : allTimes;
                                 e.timesLoading = false;
                                 changed = true;
