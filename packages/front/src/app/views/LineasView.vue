@@ -102,14 +102,19 @@ onMounted(async () => {
                     >
                         Todas
                     </button>
-                    <button
-                        v-for="c in companies"
-                        :key="c"
-                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeCompany === c ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
-                        @click="activeCompany = activeCompany === c ? null : c"
-                    >
-                        {{ c }}
-                    </button>
+                    <template v-if="linesLoading">
+                        <div v-for="i in 4" :key="i" class="shrink-0 h-8 w-20 rounded-full bg-white/30 animate-pulse" />
+                    </template>
+                    <template v-else>
+                        <button
+                            v-for="c in companies"
+                            :key="c"
+                            :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeCompany === c ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                            @click="activeCompany = activeCompany === c ? null : c"
+                        >
+                            {{ c }}
+                        </button>
+                    </template>
                 </div>
             </div>
         </header>
