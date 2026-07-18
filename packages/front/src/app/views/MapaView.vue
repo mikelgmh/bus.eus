@@ -118,7 +118,12 @@ function initMap(center: [number, number]) {
                     for (const nl2 of arr) {
                         for (const e of nl2.entries) {
                             if (e.stop.code === _code) {
-                                const lineTimes = allTimes.filter((t) => (t.line === nl2.line || t.line === nl2.displayCode) && (!e.destination || t.destiny === e.destination));
+                                const lineTimes = allTimes.filter((t) => {
+                                    if (t.line !== nl2.line && t.line !== nl2.displayCode) return false;
+                                    // For Metro, also filter by destination since multiple directions share same line
+                                    if (e.stop.company === "metro" && e.destination && t.destiny && t.destiny !== e.destination) return false;
+                                    return true;
+                                });
                                 e.times = lineTimes.length > 0 ? lineTimes : allTimes;
                                 e.timesLoading = false;
                                 changed = true;
