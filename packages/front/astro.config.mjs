@@ -25,7 +25,7 @@ export default defineConfig({
         },
         plugins: [
             tailwindcss(),
-            boneyardPlugin(),
+            boneyardPlugin({ routes: ["/", "/paradas/0507"] }),
             Components({
                 dirs: ["src/components/ui"],
                 extensions: ["vue"],
