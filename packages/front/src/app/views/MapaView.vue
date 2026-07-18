@@ -64,12 +64,16 @@ function initMap(center: [number, number]) {
         map!.panBy([0, offset], { animate: true, duration: 0.4 });
     }, 300);
 
-    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB" };
+    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900" };
 
     function stopIcon(company?: string) {
         const color = companyColors[company || ""] || "#6B7280";
+        const isMetro = company === "metro";
+        const inner = isMetro
+            ? `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="6.5" stroke-width="2.2"/><circle cx="12" cy="12" r="9.5" stroke-width="2.8"/></svg>`
+            : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg>`;
         return L.divIcon({
-            html: `<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:white;border:2px solid ${color};border-radius:4px;box-shadow:0 1px 4px rgba(0,0,0,0.2)"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg></div>`,
+            html: `<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:white;border:2px solid ${color};border-radius:${isMetro ? '50%' : '4px'};box-shadow:0 1px 4px rgba(0,0,0,0.2)">${inner}</div>`,
             className: "", iconSize: [22, 22], iconAnchor: [11, 11],
         });
     }
