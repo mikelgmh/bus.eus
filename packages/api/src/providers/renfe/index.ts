@@ -224,14 +224,16 @@ class RenfeProvider implements TransportProvider {
                 }
             }
 
+            // Build trip → route_id lookup map for efficiency
+            const tripRouteMap = new Map<string, string>();
+            for (const t of tripsData) {
+                tripRouteMap.set(t.trip_id, t.route_id);
+            }
+
             const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number }>>();
             for (const st of stopTimesData) {
                 const tripId = st.trip_id;
-                // Find route_id for this trip
-                let routeId = "";
-                for (const t of tripsData) {
-                    if (t.trip_id === tripId) { routeId = t.route_id; break; }
-                }
+                const routeId = tripRouteMap.get(tripId) || "";
                 const lineCode = routeToLine.get(routeId);
                 if (!lineCode) continue;
                 const stopCode = cleanCode(st.stop_id || "");
