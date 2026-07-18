@@ -118,9 +118,9 @@ class MetroProvider implements TransportProvider {
             await db.delete(lines).where(eq(lines.company, COMPANY));
 
             const lineNames: Record<string, string> = {
-                L1: "Línea 1: Etxebarri – Plentzia",
-                L2: "Línea 2: Basauri – Kabiezes",
-                L3: "Línea 3: Matiko – Kukullaga",
+                L1: "Etxebarri - Plentzia",
+                L2: "Basauri - Kabiezes",
+                L3: "Matiko - Kukullaga",
             };
             for (const [code, desc] of Object.entries(lineNames)) {
                 await db.insert(lines).values({ code, description: desc, operatorCode: COMPANY, company: COMPANY })
