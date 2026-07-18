@@ -76,11 +76,14 @@ async function downloadGtfs(): Promise<string | null> {
     }
 }
 
-/** Extract a clean stop code from namespaced GTFS stop_id */
+/** Extract a clean stop code from namespaced GTFS stop_id.
+ *  Handles trailing colon: "ES:Euskotren:Quay:1468_Plataforma_Q1:" → "1468" */
 function stopIdToCode(stopId: string): string {
-    // ES:Euskotren:Place:2576 → 2576 or ES:Euskotren:StopPlace:2577 → 2577
     const parts = stopId.split(":");
-    return parts[parts.length - 1].split("_")[0];
+    let last = parts[parts.length - 1];
+    // If last part is empty (trailing colon), use the previous part
+    if (!last && parts.length > 1) last = parts[parts.length - 2];
+    return last.split("_")[0];
 }
 
 /** Extract route short name from route_id */
@@ -123,7 +126,7 @@ class EuskotrenProvider implements TransportProvider {
                 });
             }
             logger.info({ lines: seen.size, codes: [...seen] }, "euskotren: lines synced");
-            rmSync(dir, { recursive: true, force: true });
+            // Keep GTFS dir for syncStops — it will clean up
         } catch (e) {
             logger.error(e, "euskotren: lines sync failed");
         }
@@ -133,7 +136,6 @@ class EuskotrenProvider implements TransportProvider {
         try {
             const dir = await downloadGtfs();
             if (!dir) { logger.warn("euskotren: no GTFS"); return; }
-
             const stopsData = readCsv(join(dir, "stops.txt"));
             const tripsData = readCsv(join(dir, "trips.txt"));
             const stopTimesData = readCsv(join(dir, "stop_times.txt"));
@@ -160,7 +162,7 @@ class EuskotrenProvider implements TransportProvider {
             let inserted = 0;
             for (const s of stopsData) {
                 const locType = parseInt(s.location_type || "0");
-                if (locType > 1) continue; // skip entrances, platforms, etc.
+                if (locType > 1) continue;
                 const code = stopIdToCode(s.stop_id || "");
                 if (!code || insertedIds.has(code)) continue;
                 insertedIds.add(code);

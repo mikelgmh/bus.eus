@@ -21,24 +21,25 @@ describe("Euskotren provider", () => {
         expect(codes).toContain("E4");
     });
 
-    it("may have stops in DB (depends on GTFS download)", async () => {
+    it("has stops in DB after sync", async () => {
         const result = await db.select({ count: sql<number>`count(*)` }).from(stops)
             .where(sql`company = 'euskotren'`);
-        // GTFS download may fail in test env — this is acceptable
-        const count = Number(result[0]?.count ?? 0);
-        if (count === 0) {
-            console.log("No Euskotren stops — GTFS download may have failed (acceptable in test env)");
-        }
-        expect(count).toBeGreaterThanOrEqual(0);
+        expect(Number(result[0]?.count ?? 0)).toBeGreaterThan(10);
     });
 
-    it("may have line-stops for E1 (depends on GTFS download)", async () => {
+    it("has line-stops for E1", async () => {
         const count = await db.select({ count: sql<number>`count(*)` }).from(lineStops)
             .where(eq(lineStops.lineCode, "E1"));
-        expect(Number(count[0]?.count ?? 0)).toBeGreaterThanOrEqual(0);
+        expect(Number(count[0]?.count ?? 0)).toBeGreaterThan(2);
     });
 
-    it("fetchStopTimes returns array (may be empty if no GTFS)", async () => {
+    it("has line-stops for E4", async () => {
+        const count = await db.select({ count: sql<number>`count(*)` }).from(lineStops)
+            .where(eq(lineStops.lineCode, "E4"));
+        expect(Number(count[0]?.count ?? 0)).toBeGreaterThan(2);
+    });
+
+    it("fetchStopTimes returns array", async () => {
         const times = await euskotrenProvider.fetchStopTimes("2576");
         expect(Array.isArray(times)).toBe(true);
     });
