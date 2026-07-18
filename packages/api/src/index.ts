@@ -93,64 +93,69 @@ logger.info("API running at http://localhost:3000");
 
 // Ensure admin user exists on startup
 const ADMIN_EMAIL = Bun.env.ADMIN_EMAIL || "mikelgmh@gmail.com";
-const ADMIN_PASSWORD = Bun.env.ADMIN_PASSWORD || "admin1234";
-setTimeout(async () => {
-    try {
-        const { db } = await import("./db");
-        const { user, account } = await import("./db/schema/auth-schema");
-        const { eq, and } = await import("drizzle-orm");
-        const crypto = await import("node:crypto");
-        const { hashPassword } = await import("better-auth/crypto");
-        const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
-        const now = new Date();
+const ADMIN_PASSWORD = Bun.env.ADMIN_PASSWORD;
 
-        if (!existing.length) {
-            const userId = crypto.randomUUID();
-            const hashedPassword = await hashPassword(ADMIN_PASSWORD);
-            await db.insert(user).values({
-                id: userId,
-                name: "Admin",
-                email: ADMIN_EMAIL,
-                emailVerified: true,
-                role: "admin",
-                createdAt: now,
-                updatedAt: now,
-            });
-            await db.insert(account).values({
-                id: crypto.randomUUID(),
-                accountId: ADMIN_EMAIL,
-                providerId: "credential",
-                userId,
-                password: hashedPassword,
-                createdAt: now,
-                updatedAt: now,
-            });
-            logger.info("Admin user created: %s", ADMIN_EMAIL);
-        } else {
-            await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
-            // Always ensure password is correctly hashed
-            const hashedPassword = await hashPassword(ADMIN_PASSWORD);
-            const existingAccount = await db.select({ id: account.id }).from(account)
-                .where(and(eq(account.userId, existing[0].id), eq(account.providerId, "credential"))).limit(1);
-            if (existingAccount.length) {
-                await db.update(account).set({ password: hashedPassword, updatedAt: now })
-                    .where(eq(account.id, existingAccount[0].id));
-            } else {
+if (!ADMIN_PASSWORD) {
+    logger.error("ADMIN_PASSWORD environment variable is required but not set. Admin user will not be created.");
+} else {
+    setTimeout(async () => {
+        try {
+            const { db } = await import("./db");
+            const { user, account } = await import("./db/schema/auth-schema");
+            const { eq, and } = await import("drizzle-orm");
+            const crypto = await import("node:crypto");
+            const { hashPassword } = await import("better-auth/crypto");
+            const existing = await db.select({ id: user.id }).from(user).where(eq(user.email, ADMIN_EMAIL)).limit(1);
+            const now = new Date();
+
+            if (!existing.length) {
+                const userId = crypto.randomUUID();
+                const hashedPassword = await hashPassword(ADMIN_PASSWORD);
+                await db.insert(user).values({
+                    id: userId,
+                    name: "Admin",
+                    email: ADMIN_EMAIL,
+                    emailVerified: true,
+                    role: "admin",
+                    createdAt: now,
+                    updatedAt: now,
+                });
                 await db.insert(account).values({
                     id: crypto.randomUUID(),
                     accountId: ADMIN_EMAIL,
                     providerId: "credential",
-                    userId: existing[0].id,
+                    userId,
                     password: hashedPassword,
                     createdAt: now,
                     updatedAt: now,
                 });
+                logger.info("Admin user created: %s", ADMIN_EMAIL);
+            } else {
+                await db.update(user).set({ role: "admin" }).where(eq(user.email, ADMIN_EMAIL));
+                // Always ensure password is correctly hashed
+                const hashedPassword = await hashPassword(ADMIN_PASSWORD);
+                const existingAccount = await db.select({ id: account.id }).from(account)
+                    .where(and(eq(account.userId, existing[0].id), eq(account.providerId, "credential"))).limit(1);
+                if (existingAccount.length) {
+                    await db.update(account).set({ password: hashedPassword, updatedAt: now })
+                        .where(eq(account.id, existingAccount[0].id));
+                } else {
+                    await db.insert(account).values({
+                        id: crypto.randomUUID(),
+                        accountId: ADMIN_EMAIL,
+                        providerId: "credential",
+                        userId: existing[0].id,
+                        password: hashedPassword,
+                        createdAt: now,
+                        updatedAt: now,
+                    });
+                }
             }
+        } catch (e) {
+            logger.warn(e, "Could not ensure admin user exists");
         }
-    } catch (e) {
-        logger.warn(e, "Could not ensure admin user exists");
-    }
-}, 3000);
+    }, 3000);
+}
 
 // Background sync for providers that aren't run by cron
 setTimeout(async () => {
