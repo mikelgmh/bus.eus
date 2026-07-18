@@ -117,13 +117,22 @@ onMounted(async () => {
         <!-- List -->
         <section class="px-4 mt-4">
             <div v-if="linesLoading" class="space-y-2" aria-busy="true" aria-label="Cargando líneas">
-                <div v-for="i in 6" :key="i" class="flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-200/70 animate-pulse">
-                    <div class="shrink-0 h-12 min-w-12 rounded-xl bg-slate-200" />
-                    <div class="flex-1 min-w-0 space-y-1">
-                        <div class="h-4 w-3/4 bg-slate-200 rounded" />
-                        <div class="h-3 w-1/2 bg-slate-200 rounded" />
+                <div v-for="j in 3" :key="j" class="space-y-2">
+                    <div class="-mx-4 px-4 py-2 bg-slate-50/85 backdrop-blur-md animate-pulse">
+                        <div class="flex items-center gap-2">
+                            <div class="h-1.5 w-1.5 rounded-full bg-slate-200" />
+                            <div class="h-4 w-24 bg-slate-200 rounded" />
+                            <div class="h-3 w-12 bg-slate-200 rounded ml-auto" />
+                        </div>
                     </div>
-                    <div class="shrink-0 h-9 w-9 rounded-full bg-slate-200" />
+                    <div v-for="i in 2" :key="i" class="flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-200/70 animate-pulse">
+                        <div class="shrink-0 h-12 min-w-12 rounded-xl bg-slate-200" />
+                        <div class="flex-1 min-w-0 space-y-1">
+                            <div class="h-4 w-3/4 bg-slate-200 rounded" />
+                            <div class="h-3 w-1/2 bg-slate-200 rounded" />
+                        </div>
+                        <div class="shrink-0 h-9 w-9 rounded-full bg-slate-200" />
+                    </div>
                 </div>
             </div>
             <div v-else-if="lines.length === 0" class="text-center py-16 text-slate-500 text-sm">
