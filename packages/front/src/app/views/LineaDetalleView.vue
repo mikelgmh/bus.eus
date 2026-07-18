@@ -680,8 +680,7 @@ onUnmounted(() => {
                                                                 <OdometerNumber :value="t.minutes[1]" :duration="600" numberClass="text-base font-black text-slate-900" />
                                                             </template>
                                                         </div>
-                                                        <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
-                                                        <div v-if="t.minutes[0] <= 3" class="text-[9px] font-bold text-green-600 uppercase leading-tight mt-0.5">Llegando</div>
+                                                    <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
                                                     </div>
                                                 </div>
                                                 <!-- Siguiente row commented out — both times shown inline above -->
