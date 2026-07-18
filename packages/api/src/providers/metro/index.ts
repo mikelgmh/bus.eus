@@ -88,10 +88,13 @@ async function getLineStations(lineSlug: string, dir: number): Promise<Array<{ c
         if (!res.ok) return [];
         const data = await res.json() as any;
         const segments = Object.values(data) as Array<{ stations: Array<{ code: string; name: string; weight: number }> }>;
+        // Sort segments by first station's weight.
+        // For direction 1 (ida) weights increase along the route → sort ascending.
+        // For direction 0 (vuelta) weights decrease → sort descending.
         const sorted = segments.sort((a, b) => {
             const wA = a.stations?.[0]?.weight ?? 0;
             const wB = b.stations?.[0]?.weight ?? 0;
-            return wA - wB;
+            return dir === 1 ? wA - wB : wB - wA;
         });
         const result: Array<{ code: string; name: string }> = [];
         const seen = new Set<string>();
