@@ -118,6 +118,8 @@ class MetroProvider implements TransportProvider {
     async syncLines(): Promise<void> {
         try {
             await db.insert(operators).values({ code: COMPANY, name: "Metro Bilbao", company: COMPANY }).onConflictDoNothing();
+            // Remove old line-stops and lines
+            await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
             await db.delete(lines).where(eq(lines.company, COMPANY));
 
             const lineNames: Record<string, string> = {
