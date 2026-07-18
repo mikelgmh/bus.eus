@@ -179,7 +179,7 @@ function focusStop(lat: number, lon: number, name: string) {
 }
 
 function requestLocation() {
-    console.log("[geo] requestLocation called");
+    console.log("[geo] requestLocation called", new Error().stack);
     if (!navigator.geolocation) {
         console.log("[geo] geolocation NOT available");
         locationError.value = "Geolocalización no disponible";
