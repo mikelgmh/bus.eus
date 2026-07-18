@@ -183,8 +183,6 @@ export const apiRoutes = new Elysia()
         for (const s of dbLineStops) {
             const parsed = parseInt(s.stopCode, 10);
             const code = !isNaN(parsed) ? String(parsed) : s.stopCode;
-            if (seen.has(code)) continue;
-            seen.add(code);
             const slat = parseFloat(s.stopLat!);
             const slon = parseFloat(s.stopLon!);
             if (isNaN(slat) || isNaN(slon)) continue;
