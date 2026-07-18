@@ -15,18 +15,25 @@ const STATIONS_CSV = "https://ssl.renfe.com/ftransit/Fichero_estaciones/estacion
 const FLOTA_URL = "https://tiempo-real.renfe.com/renfe-visor/flota.json";
 const FETCH_TIMEOUT = 120_000;
 
-async function downloadGtfs(): Promise<string> {
+async function downloadGtfs(): Promise<string | null> {
     const tmpDir = join(tmpdir(), "renfe-gtfs");
     if (existsSync(tmpDir)) {
         const existing = readCsv(join(tmpDir, "routes.txt"));
         if (existing.length > 0) return tmpDir;
     }
-    const res = await fetch(GTFS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
-    const buf = Buffer.from(await res.arrayBuffer());
-    if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
-    writeFileSync(join(tmpDir, "gtfs.zip"), buf);
-    new AdmZip(join(tmpDir, "gtfs.zip")).extractAllTo(tmpDir, true);
-    return tmpDir;
+    try {
+        const res = await fetch(GTFS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+        if (!res.ok || !res.body) return null;
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
+        const zipPath = join(tmpDir, "gtfs.zip");
+        writeFileSync(zipPath, buf);
+        new AdmZip(zipPath).extractAllTo(tmpDir, true);
+        return tmpDir;
+    } catch (e) {
+        logger.warn(e, "renfe: GTFS download failed");
+        return null;
+    }
 }
 
 function readCsv(path: string): Array<Record<string, string>> {
@@ -57,9 +64,9 @@ function parseCsvLine(line: string, delimiter: string): string[] {
     return parts;
 }
 
-/** Extract straight numeric code from Renfe's padded codes (e.g. "  13200" → "13200") */
+/** Normalize Renfe station codes: trim whitespace. Preserves leading zeros (e.g. "  05451" → "05451") */
 function cleanCode(code: string): string {
-    return parseInt(code, 10).toString();
+    return code.trim();
 }
 
 class RenfeProvider implements TransportProvider {
@@ -146,11 +153,12 @@ class RenfeProvider implements TransportProvider {
                 }
             }
 
-            // Collect unique stop IDs from Bilbao trips
+            // Collect unique stop IDs from Bilbao trips (store both raw and cleaned)
             const bilboStopIds = new Set<string>();
             for (const st of stopTimesData) {
                 if (bilboTripIds.has(st.trip_id)) {
                     bilboStopIds.add(st.stop_id);
+                    bilboStopIds.add(cleanCode(st.stop_id));
                 }
             }
 
@@ -174,10 +182,9 @@ class RenfeProvider implements TransportProvider {
                     const flotaData = await flotaRes.json() as any;
                     for (const t of (flotaData?.trenes ?? [])) {
                         if (t.nucleo === NUCLEO_BILBAO) {
-                            if (t.codEstSig) bilboStopIds.add(t.codEstSig);
-                            if (t.codEstAct) bilboStopIds.add(t.codEstAct);
-                            if (t.codEstDest) bilboStopIds.add(t.codEstDest);
-                            if (t.codEstOrig) bilboStopIds.add(t.codEstOrig);
+                            for (const c of [t.codEstSig, t.codEstAct, t.codEstDest, t.codEstOrig]) {
+                                if (c) { bilboStopIds.add(String(c)); bilboStopIds.add(cleanCode(String(c))); }
+                            }
                         }
                     }
                 }
