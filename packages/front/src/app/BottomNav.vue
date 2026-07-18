@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { computed } from "vue";
+import { useRoute } from "vue-router";
+
 const route = useRoute();
 const activePage = computed(() => {
     const name = route.name as string;
