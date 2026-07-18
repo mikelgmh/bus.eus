@@ -158,7 +158,7 @@ onMounted(async () => {
 
                             <!-- Trailing icon -->
                             <div v-if="alertLines.has(line.code)" class="shrink-0 h-9 w-9 grid place-items-center rounded-full" style="background-color: color-mix(in srgb, #f59e0b 25%, transparent)">
-                                <span class="material-symbols-outlined text-amber-600 text-lg" style="font-variation-settings:'FILL' 1">warning</span>
+                                <span class="material-symbols-outlined text-amber-600 text-lg">warning</span>
                             </div>
                             <div v-else class="shrink-0 h-9 w-9 grid place-items-center rounded-full bg-primary/10 text-primary group-hover:bg-primary group-hover:text-white transition-colors">
                                 <span class="material-symbols-outlined text-lg">chevron_right</span>

@@ -11,6 +11,7 @@ const linesMap = ref<Record<string, string>>({});
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
+const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'loading'>('loading');
 const cleanupFns: Array<() => void> = [];
 const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
@@ -178,22 +179,47 @@ function focusStop(lat: number, lon: number, name: string) {
 }
 
 function requestLocation() {
-    if (!navigator.geolocation) { locationError.value = "Geolocalización no disponible"; return; }
+    if (!navigator.geolocation) { locationError.value = "Geolocalización no disponible"; locationPermission.value = 'unavailable' as any; initMap([43.26, -2.93]); return; }
     navigator.geolocation.getCurrentPosition(
         (pos) => {
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
+            locationPermission.value = 'granted';
             initMap([latitude, longitude]);
         },
         (err) => {
-            locationError.value = "No se pudo obtener la ubicación";
+            if (err.code === 1) {
+                locationPermission.value = 'denied';
+            } else {
+                locationError.value = "No se pudo obtener la ubicación";
+            }
             initMap([43.26, -2.93]);
         },
         { enableHighAccuracy: true, timeout: 10000 },
     );
 }
 
-onMounted(() => {
+onMounted(async () => {
+    if (!navigator.geolocation) { locationPermission.value = 'unavailable' as any; initMap([43.26, -2.93]); return; }
+    if (navigator.permissions && navigator.permissions.query) {
+        try {
+            const result = await navigator.permissions.query({ name: 'geolocation' });
+            if (result.state === 'denied') {
+                locationPermission.value = 'denied';
+                initMap([43.26, -2.93]);
+                return;
+            }
+            if (result.state === 'granted') {
+                locationPermission.value = 'granted';
+            } else {
+                locationPermission.value = 'prompt';
+            }
+        } catch {
+            locationPermission.value = 'prompt';
+        }
+    } else {
+        locationPermission.value = 'prompt';
+    }
     requestLocation();
 });
 onUnmounted(() => {
@@ -228,6 +254,14 @@ onUnmounted(() => {
                 </div>
 
                 <div class="px-5 pt-3 pb-2">
+                    <div v-if="locationPermission === 'prompt'" class="mb-3 flex items-start gap-2.5 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
+                        <span class="material-symbols-outlined text-amber-600 text-[18px] shrink-0 mt-0.5">info</span>
+                        <p class="text-xs text-amber-800 leading-relaxed">Para ver paradas cercanas, permite el acceso a tu ubicación cuando el navegador lo solicite.</p>
+                    </div>
+                    <div v-else-if="locationPermission === 'denied'" class="mb-3 flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-xl p-3.5">
+                        <span class="material-symbols-outlined text-red-600 text-[18px] shrink-0 mt-0.5">location_off</span>
+                        <p class="text-xs text-red-800 leading-relaxed">Has denegado el acceso a la ubicación. Actívalo en los ajustes del navegador para ver paradas cercanas.</p>
+                    </div>
                     <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">Cerca de ti</p>
                     <h1 class="mt-0.5 text-xl font-bold tracking-tight">Líneas cercanas</h1>
                     <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
@@ -247,7 +281,7 @@ onUnmounted(() => {
 
                 <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
-                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationError || "Buscando líneas cercanas...") }}</p>
+                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
                 </div>
                 <div class="h-24"></div>
             </section>
