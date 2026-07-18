@@ -179,30 +179,48 @@ function focusStop(lat: number, lon: number, name: string) {
 }
 
 function requestLocation() {
-    if (!navigator.geolocation) { locationError.value = "Geolocalización no disponible"; locationPermission.value = 'unavailable' as any; initMap([43.26, -2.93]); return; }
+    console.log("[geo] requestLocation called");
+    if (!navigator.geolocation) {
+        console.log("[geo] geolocation NOT available");
+        locationError.value = "Geolocalización no disponible";
+        locationPermission.value = 'denied';
+        return;
+    }
+    console.log("[geo] geolocation available, calling getCurrentPosition...");
+    locationPermission.value = 'prompt';
     navigator.geolocation.getCurrentPosition(
         (pos) => {
+            console.log("[geo] SUCCESS", pos.coords.latitude, pos.coords.longitude);
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
             locationPermission.value = 'granted';
             initMap([latitude, longitude]);
         },
         (err) => {
+            console.log("[geo] ERROR code=" + err.code + " message=" + err.message);
             if (err.code === 1) {
+                console.log("[geo] PERMISSION_DENIED");
                 locationPermission.value = 'denied';
+            } else if (err.code === 2) {
+                console.log("[geo] POSITION_UNAVAILABLE");
+                locationPermission.value = 'prompt';
+                locationError.value = "No se pudo obtener la ubicación. Comprueba que los servicios de ubicación estén activados.";
             } else {
-                locationError.value = "No se pudo obtener la ubicación";
+                console.log("[geo] TIMEOUT or other error");
+                locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
             }
-            initMap([43.26, -2.93]);
         },
         { enableHighAccuracy: true, timeout: 10000 },
     );
+    console.log("[geo] getCurrentPosition called, waiting for response...");
 }
 
 onMounted(() => {
-    if (!navigator.geolocation) { locationPermission.value = 'unavailable' as any; initMap([43.26, -2.93]); return; }
+    console.log("[geo] onMounted, initMap with default location");
+    initMap([43.26, -2.93]);
+    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'unavailable' as any; return; }
+    console.log("[geo] geolocation available, showing prompt banner");
     locationPermission.value = 'prompt';
-    requestLocation();
 });
 onUnmounted(() => {
     for (const fn of cleanupFns) fn();
