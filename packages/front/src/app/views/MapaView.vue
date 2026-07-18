@@ -221,7 +221,7 @@ onUnmounted(() => {
 
         <!-- Scrollable sheet -->
         <div class="relative z-10 mt-[50vh]">
-            <section class="rounded-t-3xl bg-slate-50 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[60vh] pb-6">
+            <section class="rounded-t-3xl bg-slate-50 shadow-[0_-8px_24px_-8px_rgba(15,23,42,0.15)] min-h-[60vh]">
                 <!-- Handle -->
                 <div class="pt-2.5 pb-1 flex justify-center">
                     <span class="h-1.5 w-10 rounded-full bg-slate-200" />
@@ -249,6 +249,7 @@ onUnmounted(() => {
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
                     <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationError || "Buscando líneas cercanas...") }}</p>
                 </div>
+                <div class="h-24"></div>
             </section>
         </div>
     </main>
