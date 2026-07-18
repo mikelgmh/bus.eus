@@ -117,7 +117,8 @@ export const apiRoutes = new Elysia()
             company: stops.company,
         }).from(stops).where(sql`company != 'bizkaibus' AND latitude IS NOT NULL AND longitude IS NOT NULL`);
         for (const s of dbStops) {
-            const code = String(parseInt(s.code, 10)) || s.code;
+            const parsed = parseInt(s.code, 10);
+            const code = !isNaN(parsed) ? String(parsed) : s.code;
             if (seen.has(code)) continue;
             seen.add(code);
             const slat = parseFloat(s.latitude!);
@@ -180,7 +181,8 @@ export const apiRoutes = new Elysia()
         const dbLines = await db.select({ code: lines.code, description: lines.description, company: lines.company }).from(lines).where(sql`company != 'bizkaibus'`);
         for (const l of dbLines) dbLineInfo.set(`${l.code}:${l.company}`, l.description || l.code);
         for (const s of dbLineStops) {
-            const code = String(parseInt(s.stopCode, 10)) || s.stopCode;
+            const parsed = parseInt(s.stopCode, 10);
+            const code = !isNaN(parsed) ? String(parsed) : s.stopCode;
             if (seen.has(code)) continue;
             seen.add(code);
             const slat = parseFloat(s.stopLat!);
