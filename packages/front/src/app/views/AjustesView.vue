@@ -81,6 +81,18 @@ function resetConsent() {
                 </section>
 
                 <section>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Desarrollador</h2>
+                    <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 px-5 py-3 space-y-1">
+                        <p class="font-bold text-sm text-slate-900">Mikel Granero</p>
+                        <p class="text-xs text-slate-500">Desarrollador</p>
+                        <a href="https://mikelgranero.com" target="_blank" class="text-xs text-primary hover:underline inline-flex items-center gap-1 mt-1">
+                            <span>mikelgranero.com</span>
+                            <span class="material-symbols-outlined text-[14px]">open_in_new</span>
+                        </a>
+                    </div>
+                </section>
+
+                <section>
                     <h2 class="text-[18px] font-black text-slate-900 mb-3">Acerca de</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 px-5 py-4 space-y-1">
                         <p class="font-bold text-sm text-slate-900">Bus.eus</p>

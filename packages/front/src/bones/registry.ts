@@ -56,6 +56,7 @@ import _mapa_card_times_G6 from './mapa-card-times-G6.bones.json'
 import _mapa_card_times_G7 from './mapa-card-times-G7.bones.json'
 import _mapa_card_times_G8 from './mapa-card-times-G8.bones.json'
 import _mapa_card_times from './mapa-card-times.bones.json'
+import _stop_detail_times from './stop-detail-times.bones.json'
 
 registerBones({
   "mapa-card-times-11": _mapa_card_times_11,
@@ -113,4 +114,5 @@ registerBones({
   "mapa-card-times-G7": _mapa_card_times_G7,
   "mapa-card-times-G8": _mapa_card_times_G8,
   "mapa-card-times": _mapa_card_times,
+  "stop-detail-times": _stop_detail_times,
 })
