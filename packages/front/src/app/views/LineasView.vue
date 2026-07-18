@@ -2,10 +2,12 @@
 import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
 import { getLineColor } from "../../lib/line-colors";
+import Skeleton from "boneyard-js/vue";
 
 const search = ref("");
 const activeCompany = ref<string | null>(null);
 const alertLines = ref<Set<string>>(new Set());
+const linesLoading = ref(true);
 
 const route = useRoute();
 const router = useRouter();
@@ -45,8 +47,10 @@ function goToLine(code: string) {
 }
 
 async function loadLines() {
+    linesLoading.value = true;
     const data = await api<Line[]>("/api/lines");
     if (data) lines.value = data;
+    linesLoading.value = false;
 }
 
 onMounted(async () => {
@@ -57,6 +61,7 @@ onMounted(async () => {
     ]);
     if (data) lines.value = data;
     if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
+    linesLoading.value = false;
 });
 </script>
 
@@ -111,8 +116,18 @@ onMounted(async () => {
 
         <!-- List -->
         <section class="px-4 mt-4">
-            <div v-if="lines.length === 0" class="text-center py-16 text-slate-500 text-sm">
-                Cargando líneas...
+            <div v-if="linesLoading" class="space-y-2" aria-busy="true" aria-label="Cargando líneas">
+                <div v-for="i in 6" :key="i" class="flex items-center gap-3 p-3 rounded-2xl bg-white border border-slate-200/70 animate-pulse">
+                    <div class="shrink-0 h-12 min-w-12 rounded-xl bg-slate-200" />
+                    <div class="flex-1 min-w-0 space-y-1">
+                        <div class="h-4 w-3/4 bg-slate-200 rounded" />
+                        <div class="h-3 w-1/2 bg-slate-200 rounded" />
+                    </div>
+                    <div class="shrink-0 h-9 w-9 rounded-full bg-slate-200" />
+                </div>
+            </div>
+            <div v-else-if="lines.length === 0" class="text-center py-16 text-slate-500 text-sm">
+                No hay líneas disponibles.
             </div>
             <div v-else-if="groupedLines.length === 0" class="text-center py-16 text-slate-500 text-sm">
                 No hay líneas que coincidan con tu búsqueda.
