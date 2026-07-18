@@ -199,27 +199,9 @@ function requestLocation() {
     );
 }
 
-onMounted(async () => {
+onMounted(() => {
     if (!navigator.geolocation) { locationPermission.value = 'unavailable' as any; initMap([43.26, -2.93]); return; }
-    if (navigator.permissions && navigator.permissions.query) {
-        try {
-            const result = await navigator.permissions.query({ name: 'geolocation' });
-            if (result.state === 'denied') {
-                locationPermission.value = 'denied';
-                initMap([43.26, -2.93]);
-                return;
-            }
-            if (result.state === 'granted') {
-                locationPermission.value = 'granted';
-            } else {
-                locationPermission.value = 'prompt';
-            }
-        } catch {
-            locationPermission.value = 'prompt';
-        }
-    } else {
-        locationPermission.value = 'prompt';
-    }
+    locationPermission.value = 'prompt';
     requestLocation();
 });
 onUnmounted(() => {
