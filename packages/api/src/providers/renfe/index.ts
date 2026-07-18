@@ -294,10 +294,24 @@ class RenfeProvider implements TransportProvider {
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
         const now = Date.now();
-        const results: ProviderStopTime[] = [];
-        const perLineCount = new Map<string, number>();
 
-        // Primary source: EPE API (real-time departures from station)
+        // Collect all departures, then group by line+destination
+        const allDepartures: Array<{ minutes: number; destiny: string; line: string }> = [];
+
+        // Helper to parse "18-07-2026 11:20:00" → minutes from now
+        function parseDeparture(line: string, dateStr: string, destiny: string) {
+            const [datePart, timePart] = dateStr.split(" ");
+            const [day, month, year] = datePart.split("-").map(Number);
+            const [hour, minute] = timePart.split(":").map(Number);
+            const departure = new Date(year, month - 1, day, hour, minute);
+            return {
+                minutes: Math.max(0, Math.round((departure.getTime() - now) / 60000)),
+                destiny,
+                line,
+            };
+        }
+
+        // Primary source: EPE API
         try {
             const res = await fetch(`${EPE_API}/estaciones/${stopCode}`, {
                 headers: epeHeaders,
@@ -305,62 +319,69 @@ class RenfeProvider implements TransportProvider {
             });
             if (res.ok) {
                 const data = await res.json() as any;
-                const salidas = data?.estacion?.salidas ?? [];
-                for (const s of salidas) {
+                for (const s of (data?.estacion?.salidas ?? [])) {
                     const line = (s.linea || "").trim();
                     if (!line) continue;
                     const dateStr = s.horaSalidaReal || s.horaSalidaPlanificada;
                     if (!dateStr) continue;
-                    // Format: "18-07-2026 11:20:00"
-                    const [datePart, timePart] = dateStr.split(" ");
-                    const [day, month, year] = datePart.split("-").map(Number);
-                    const [hour, minute] = timePart.split(":").map(Number);
-                    const departure = new Date(year, month - 1, day, hour, minute);
-                    const minutes = Math.max(0, Math.round((departure.getTime() - now) / 60000));
                     const destiny = s.destinoNombre || s.destino || "";
-                    const count = perLineCount.get(line) || 0;
-                    if (count >= 2) continue;
-                    perLineCount.set(line, count + 1);
-                    results.push({ minutes: [minutes, 0], destiny, line });
+                    allDepartures.push(parseDeparture(line, dateStr, destiny));
                 }
-                if (results.length > 0) return results;
             }
         } catch (e) {
             logger.warn(e, "renfe: EPE API failed, trying flota.json");
         }
 
-        // Fallback: flota.json (active trains approaching this stop)
-        try {
-            const res = await fetch(`${FLOTA_URL}?v=${now}`, {
-                headers: { accept: "application/json" },
-                signal: AbortSignal.timeout(10000),
-            });
-            if (res.ok) {
-                const data = await res.json() as any;
-                for (const t of (data?.trenes ?? [])) {
-                    if (t.nucleo !== NUCLEO_BILBAO) continue;
-                    if (String(t.codEstSig) !== stopCode && String(t.codEstAct) !== stopCode) continue;
-                    const line = (t.codLinea || "").trim();
-                    if (!line) continue;
-                    let minutes = 0;
-                    if (t.horaLlegadaSigEst) {
-                        minutes = Math.max(0, Math.round((new Date(t.horaLlegadaSigEst).getTime() - now) / 60000));
-                    } else {
-                        minutes = Math.max(0, parseInt(t.retrasoMin || "0"));
+        // Fallback: flota.json
+        if (allDepartures.length === 0) {
+            try {
+                const res = await fetch(`${FLOTA_URL}?v=${now}`, {
+                    headers: { accept: "application/json" },
+                    signal: AbortSignal.timeout(10000),
+                });
+                if (res.ok) {
+                    const data = await res.json() as any;
+                    for (const t of (data?.trenes ?? [])) {
+                        if (t.nucleo !== NUCLEO_BILBAO) continue;
+                        if (String(t.codEstSig) !== stopCode && String(t.codEstAct) !== stopCode) continue;
+                        const line = (t.codLinea || "").trim();
+                        if (!line) continue;
+                        let mins = 0;
+                        if (t.horaLlegadaSigEst) {
+                            mins = Math.max(0, Math.round((new Date(t.horaLlegadaSigEst).getTime() - now) / 60000));
+                        } else {
+                            mins = Math.max(0, parseInt(t.retrasoMin || "0"));
+                        }
+                        let destiny = t.codEstDest || "";
+                        try {
+                            const [destStop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, cleanCode(destiny))).limit(1);
+                            if (destStop?.name) destiny = destStop.name;
+                        } catch { /* ignore */ }
+                        allDepartures.push({ minutes: mins, destiny, line });
                     }
-                    const count = perLineCount.get(line) || 0;
-                    if (count >= 2) continue;
-                    perLineCount.set(line, count + 1);
-                    let destiny = t.codEstDest || "";
-                    try {
-                        const [destStop] = await db.select({ name: stops.name }).from(stops).where(eq(stops.code, cleanCode(destiny))).limit(1);
-                        if (destStop?.name) destiny = destStop.name;
-                    } catch { /* ignore */ }
-                    results.push({ minutes: [minutes, 0], destiny, line });
                 }
+            } catch (e) {
+                logger.warn(e, "renfe: flota.json fallback failed");
             }
-        } catch (e) {
-            logger.warn(e, "renfe: flota.json fallback failed");
+        }
+
+        // Group by line+destination and keep the two closest times per group
+        const grouped = new Map<string, { minutes: number[]; destiny: string; line: string }>();
+        for (const d of allDepartures) {
+            const key = `${d.line}:${d.destiny}`;
+            if (!grouped.has(key)) {
+                grouped.set(key, { minutes: [], destiny: d.destiny, line: d.line });
+            }
+            const g = grouped.get(key)!;
+            g.minutes.push(d.minutes);
+        }
+
+        const results: ProviderStopTime[] = [];
+        for (const g of grouped.values()) {
+            g.minutes.sort((a, b) => a - b);
+            const mins = g.minutes.slice(0, 2);
+            while (mins.length < 2) mins.push(0);
+            results.push({ minutes: mins, destiny: g.destiny, line: g.line });
         }
 
         results.sort((a, b) => a.minutes[0] - b.minutes[0]);
