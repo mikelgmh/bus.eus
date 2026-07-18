@@ -153,7 +153,7 @@ function fetchTimes() {
 
         <div class="flex-1 overflow-y-auto hide-scrollbar pb-32 md:pb-4">
             <div class="px-4 py-2">
-                <div id="stop-map" class="relative w-full aspect-[2/1] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100"></div>
+                <div id="stop-map" class="relative w-full aspect-[2/1] max-h-[350px] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100"></div>
             </div>
 
             <div class="px-5 pt-6 pb-2 flex justify-between items-end">
