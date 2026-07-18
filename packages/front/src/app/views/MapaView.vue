@@ -64,7 +64,7 @@ function initMap(center: [number, number]) {
         map!.panBy([0, offset], { animate: true, duration: 0.4 });
     }, 300);
 
-    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E" };
+    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E", euskotren: "#1DB446" };
 
     function stopIcon(company?: string) {
         const color = companyColors[company || ""] || "#6B7280";
