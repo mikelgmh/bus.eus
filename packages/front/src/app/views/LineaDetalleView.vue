@@ -52,8 +52,13 @@ const etas = computed((): Map<string, { eta: number | null }> => {
     }
     return m;
 });
-const destination = computed(() => line.value?.name?.split(" - ").pop() ?? "");
-const origin = computed(() => line.value?.name?.split(" - ")[0] ?? "");
+const lineNameParts = computed(() => {
+    const n = line.value?.name || "";
+    // Split by any dash surrounded by optional whitespace
+    return n.split(/\s*-\s*/).filter(Boolean);
+});
+const destination = computed(() => lineNameParts.value[lineNameParts.value.length - 1] || line.value?.name || "Ida");
+const origin = computed(() => lineNameParts.value[0] || line.value?.name || "Vuelta");
 
 import { getLineColor } from "../../lib/line-colors";
 function lineColor(code: string): string { return getLineColor(code); }

@@ -101,7 +101,9 @@ class RenfeProvider implements TransportProvider {
                 if (!routeId.startsWith(NUCLEO_BILBAO)) continue;
                 const lineCode = (r.route_short_name || "").trim();
                 if (!lineCode || lineCode.length > 3) continue;
-                const desc = (r.route_long_name || "").trim().replace(/\s+/g, " ");
+                const desc = (r.route_long_name || "").trim()
+                    .replace(/\s+/g, " ")
+                    .replace(/ -(\S)/g, " - $1");
                 if (!bilboLines.has(lineCode) || desc.length > (bilboLines.get(lineCode) || "").length) {
                     bilboLines.set(lineCode, desc);
                 }
