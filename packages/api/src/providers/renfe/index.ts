@@ -114,12 +114,10 @@ class RenfeProvider implements TransportProvider {
 
     async syncStops(): Promise<void> {
         try {
-            // Download and parse stations CSV
+            // Step 1: Download stations CSV (lightweight, always try)
             const res = await fetch(STATIONS_CSV, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const csvText = await res.text();
-
-            // Parse header manually (semicolons, quoted)
             const lines_list = csvText.split("\n").map((l) => l.trim()).filter(Boolean);
             if (lines_list.length < 2) { logger.warn("renfe: empty stations CSV"); return; }
             const header = parseCsvLine(lines_list[0], ";");
@@ -127,52 +125,87 @@ class RenfeProvider implements TransportProvider {
             const descIdx = header.indexOf("DESCRIPCION");
             const latIdx = header.indexOf("LATITUD");
             const lonIdx = header.indexOf("LONGITUD");
-            const provIdx = header.indexOf("PROVINCIA");
-            const cerIdx = header.indexOf("CERCANIAS");
 
-            // Also get Bilbao station codes from GTFS
-            const dir = await downloadGtfs();
-            const gtfsStops = readCsv(join(dir, "stops.txt"));
-
-            // Collect all station codes used by Bilbao Cercanías
-            const tripsData = readCsv(join(dir, "trips.txt"));
-            const stopTimesData = readCsv(join(dir, "stop_times.txt"));
-
-            // Find trips for Bilbao nucleus
-            const bilboTripIds = new Set<string>();
-            const bilboRouteIds = new Set<string>();
-            const routes = readCsv(join(dir, "routes.txt"));
-            for (const r of routes) {
-                if ((r.route_id || "").startsWith(NUCLEO_BILBAO)) {
-                    bilboRouteIds.add(r.route_id);
-                }
-            }
-            for (const t of tripsData) {
-                if (bilboRouteIds.has(t.route_id)) {
-                    bilboTripIds.add(t.trip_id);
-                }
-            }
-
-            // Collect unique stop IDs from Bilbao trips (store both raw and cleaned)
+            // Step 2: Collect Bilbao station codes from GTGS and flota.json
             const bilboStopIds = new Set<string>();
-            for (const st of stopTimesData) {
-                if (bilboTripIds.has(st.trip_id)) {
-                    bilboStopIds.add(st.stop_id);
-                    bilboStopIds.add(cleanCode(st.stop_id));
+            let dir: string | null = null;
+
+            try {
+                dir = await downloadGtfs();
+            } catch (e) {
+                logger.warn(e, "renfe: GTFS download failed, will use flota.json for station codes");
+            }
+
+            if (dir) {
+                const tripsData = readCsv(join(dir, "trips.txt"));
+                const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+                const routes = readCsv(join(dir, "routes.txt"));
+
+                const bilboTripIds = new Set<string>();
+                const bilboRouteIds = new Set<string>();
+                for (const r of routes) {
+                    if ((r.route_id || "").startsWith(NUCLEO_BILBAO)) {
+                        bilboRouteIds.add(r.route_id);
+                    }
+                }
+                for (const t of tripsData) {
+                    if (bilboRouteIds.has(t.route_id)) {
+                        bilboTripIds.add(t.trip_id);
+                    }
+                }
+                for (const st of stopTimesData) {
+                    if (bilboTripIds.has(st.trip_id)) {
+                        bilboStopIds.add(st.stop_id);
+                        bilboStopIds.add(cleanCode(st.stop_id));
+                    }
+                }
+
+                // Sync line-stops from GTFS (only if we have GTFS data)
+                try {
+                    await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
+
+                    const routeToLine = new Map<string, string>();
+                    for (const r of routes) {
+                        if ((r.route_id || "").startsWith(NUCLEO_BILBAO)) {
+                            const lc = (r.route_short_name || "").trim().replace(/\s/g, "");
+                            if (lc && lc.length <= 3) routeToLine.set(r.route_id, lc);
+                        }
+                    }
+
+                    const tripRouteMap = new Map<string, string>();
+                    for (const t of tripsData) tripRouteMap.set(t.trip_id, t.route_id);
+
+                    const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number }>>();
+                    for (const st of stopTimesData) {
+                        const routeId = tripRouteMap.get(st.trip_id) || "";
+                        const lc = routeToLine.get(routeId);
+                        if (!lc) continue;
+                        const sc = cleanCode(st.stop_id || "");
+                        if (!sc) continue;
+                        if (!lineStopOrder.has(lc)) lineStopOrder.set(lc, []);
+                        lineStopOrder.get(lc)!.push({ stopCode: sc, order: parseInt(st.stop_sequence || "0") });
+                    }
+
+                    let lsInserted = 0;
+                    for (const [lc, _stops] of lineStopOrder) {
+                        _stops.sort((a, b) => a.order - b.order);
+                        const seen = new Set<string>();
+                        for (let i = 0; i < _stops.length; i++) {
+                            if (seen.has(_stops[i].stopCode)) continue;
+                            seen.add(_stops[i].stopCode);
+                            await db.insert(lineStops).values({
+                                lineCode: lc, stopCode: _stops[i].stopCode, orderIndex: i, direction: "ida",
+                            }).onConflictDoNothing();
+                            lsInserted++;
+                        }
+                    }
+                    logger.info({ lineStopsInserted: lsInserted }, "renfe: line-stops synced");
+                } catch (e) {
+                    logger.warn(e, "renfe: line-stops sync failed");
                 }
             }
 
-            // Match GTFS stop_ids to CSV station codes
-            const gtfsStopIdToCode = new Map<string, string>();
-            for (const s of gtfsStops) {
-                const sid = (s.stop_id || "").trim();
-                const code = cleanCode(sid);
-                if (bilboStopIds.has(sid)) {
-                    gtfsStopIdToCode.set(sid, code);
-                }
-            }
-
-            // Also get all station codes from flota.json nucleo 60
+            // Step 3: Add station codes from flota.json
             try {
                 const flotaRes = await fetch(`${FLOTA_URL}?v=${Date.now()}`, {
                     headers: { accept: "application/json" },
@@ -190,25 +223,19 @@ class RenfeProvider implements TransportProvider {
                 }
             } catch { /* skip */ }
 
-            // Now parse CSV and insert matching stations
+            // Step 4: Insert matching stations from CSV
             let inserted = 0;
             for (let i = 1; i < lines_list.length; i++) {
                 const vals = parseCsvLine(lines_list[i], ";");
                 const code = cleanCode(vals[codIdx] || "");
                 if (!code || !bilboStopIds.has(code)) continue;
-
                 const name = (vals[descIdx] || "").trim();
                 const lat = (vals[latIdx] || "").trim().replace(/,/g, ".");
                 const lon = (vals[lonIdx] || "").trim().replace(/,/g, ".");
-
                 try {
                     await db.insert(stops).values({
-                        code,
-                        name: name || "Estación " + code,
-                        municipality: null,
-                        latitude: lat || null,
-                        longitude: lon || null,
-                        company: COMPANY,
+                        code, name: name || "Estación " + code, municipality: null,
+                        latitude: lat || null, longitude: lon || null, company: COMPANY,
                     }).onConflictDoUpdate({
                         target: stops.code,
                         set: { name: name || "Estación " + code, latitude: lat || null, longitude: lon || null, company: COMPANY },
@@ -218,53 +245,7 @@ class RenfeProvider implements TransportProvider {
             }
             logger.info({ inserted, totalBilbo: bilboStopIds.size }, "renfe: stops synced");
 
-            // Sync line-stops from GTFS
-            await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
-
-            const routeToLine = new Map<string, string>();
-            for (const r of routes) {
-                if ((r.route_id || "").startsWith(NUCLEO_BILBAO)) {
-                    const lc = (r.route_short_name || "").trim().replace(/\s/g, "");
-                    if (lc && lc.length <= 3) {
-                        routeToLine.set(r.route_id, lc);
-                    }
-                }
-            }
-
-            // Build trip → route_id lookup map for efficiency
-            const tripRouteMap = new Map<string, string>();
-            for (const t of tripsData) {
-                tripRouteMap.set(t.trip_id, t.route_id);
-            }
-
-            const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number }>>();
-            for (const st of stopTimesData) {
-                const tripId = st.trip_id;
-                const routeId = tripRouteMap.get(tripId) || "";
-                const lineCode = routeToLine.get(routeId);
-                if (!lineCode) continue;
-                const stopCode = cleanCode(st.stop_id || "");
-                if (!stopCode) continue;
-                if (!lineStopOrder.has(lineCode)) lineStopOrder.set(lineCode, []);
-                lineStopOrder.get(lineCode)!.push({ stopCode, order: parseInt(st.stop_sequence || "0") });
-            }
-
-            let lineStopsInserted = 0;
-            for (const [lineCode, _stops] of lineStopOrder) {
-                _stops.sort((a, b) => a.order - b.order);
-                const seen = new Set<string>();
-                for (let i = 0; i < _stops.length; i++) {
-                    if (seen.has(_stops[i].stopCode)) continue;
-                    seen.add(_stops[i].stopCode);
-                    await db.insert(lineStops).values({
-                        lineCode, stopCode: _stops[i].stopCode, orderIndex: i, direction: "ida",
-                    }).onConflictDoNothing();
-                    lineStopsInserted++;
-                }
-            }
-            logger.info({ lineStopsInserted }, "renfe: line-stops synced");
-
-            rmSync(dir, { recursive: true, force: true });
+            if (dir) rmSync(dir, { recursive: true, force: true });
         } catch (e) {
             logger.error(e, "renfe: stops sync failed");
         }
