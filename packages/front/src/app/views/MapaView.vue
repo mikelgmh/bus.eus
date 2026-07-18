@@ -11,7 +11,7 @@ const linesMap = ref<Record<string, string>>({});
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
 const locationError = ref<string | null>(null);
-const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'loading'>('loading');
+const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'error' | 'loading'>('loading');
 const cleanupFns: Array<() => void> = [];
 const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
@@ -201,12 +201,14 @@ function requestLocation() {
             if (err.code === 1) {
                 console.log("[geo] PERMISSION_DENIED");
                 locationPermission.value = 'denied';
+                locationError.value = "Has denegado el acceso a la ubicación. Actívalo en los ajustes del navegador.";
             } else if (err.code === 2) {
                 console.log("[geo] POSITION_UNAVAILABLE");
-                locationPermission.value = 'prompt';
-                locationError.value = "No se pudo obtener la ubicación. Comprueba que los servicios de ubicación estén activados.";
+                locationPermission.value = 'error';
+                locationError.value = "Tu dispositivo no ha podido determinar tu ubicación. Prueba desde otro dispositivo o activa el GPS/WiFi.";
             } else {
                 console.log("[geo] TIMEOUT or other error");
+                locationPermission.value = 'error';
                 locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
             }
         },
@@ -218,8 +220,11 @@ function requestLocation() {
 onMounted(() => {
     console.log("[geo] onMounted, initMap with default location");
     initMap([43.26, -2.93]);
-    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'unavailable' as any; return; }
-    console.log("[geo] geolocation available, showing prompt banner");
+    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'denied'; locationError.value = "Geolocalización no disponible"; return; }
+    // Always start at 'prompt'. permissions.query is unreliable for geolocation
+    // across browsers (Chrome often returns 'denied' incorrectly). Let
+    // getCurrentPosition determine the real state via success/error callbacks.
+    console.log("[geo] showing prompt banner, waiting for user action");
     locationPermission.value = 'prompt';
 });
 onUnmounted(() => {
@@ -267,6 +272,10 @@ onUnmounted(() => {
                         <span class="material-symbols-outlined text-red-600 text-[18px] shrink-0 mt-0.5">location_off</span>
                         <p class="text-xs text-red-800 leading-relaxed">Has denegado el acceso a la ubicación. Actívalo en los ajustes del navegador para ver paradas cercanas.</p>
                     </div>
+                    <div v-else-if="locationPermission === 'error'" class="mb-3 flex items-start gap-2.5 bg-orange-50 border border-orange-200 rounded-xl p-3.5">
+                        <span class="material-symbols-outlined text-orange-600 text-[18px] shrink-0 mt-0.5">gps_off</span>
+                        <p class="text-xs text-orange-800 leading-relaxed">{{ locationError || "No se ha podido determinar la ubicación. Activa el GPS o WiFi e inténtalo de nuevo." }}</p>
+                    </div>
                     <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">Cerca de ti</p>
                     <h1 class="mt-0.5 text-xl font-bold tracking-tight">Líneas cercanas</h1>
                     <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
@@ -286,7 +295,7 @@ onUnmounted(() => {
 
                 <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
-                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
+                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationPermission === 'error' ? "No hay líneas cercanas sin ubicación" : locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
                 </div>
                 <div class="h-24"></div>
             </section>
