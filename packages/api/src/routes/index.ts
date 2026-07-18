@@ -192,7 +192,7 @@ export const apiRoutes = new Elysia()
             if (d > radius) continue;
             const lineCompanyKey = `${s.lineCode}:${s.company}`;
             const lineName = dbLineInfo.get(lineCompanyKey) || s.lineCode;
-            const parts = lineName.split(" - ");
+            const parts = lineName.split(/\s*[–-]\s*/);
             const direction = s.direction === "vuelta" ? "VUELTA" : "IDA";
             const key = `${s.lineCode}:${s.company}:${direction}`;
             const existing = entryMap.get(key);
