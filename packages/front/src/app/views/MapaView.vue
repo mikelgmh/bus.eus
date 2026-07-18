@@ -210,7 +210,7 @@ function requestLocation() {
                 locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
             }
         },
-        { enableHighAccuracy: true, timeout: 10000 },
+        { enableHighAccuracy: false, timeout: 15000 },
     );
     console.log("[geo] getCurrentPosition called, waiting for response...");
 }
