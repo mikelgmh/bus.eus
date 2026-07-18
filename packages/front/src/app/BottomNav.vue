@@ -5,6 +5,7 @@ const activePage = computed(() => {
     if (name === "mapa") return "mapa";
     if (name === "lineas" || name === "linea-detalle") return "lineas";
     if (name === "favoritos") return "favoritos";
+    if (name === "ajustes") return "ajustes";
     return "mapa";
 });
 
@@ -12,6 +13,7 @@ const items = [
     { to: "/", label: "Mapa", icon: "map", page: "mapa" as const },
     { to: "/lineas", label: "Líneas", icon: "directions_bus", page: "lineas" as const },
     { to: "/favoritos", label: "Favoritos", icon: "favorite", page: "favoritos" as const },
+    { to: "/ajustes", label: "Ajustes", icon: "settings", page: "ajustes" as const },
 ];
 </script>
 
@@ -20,7 +22,7 @@ const items = [
         class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/70"
         style="padding-bottom: env(safe-area-inset-bottom)"
     >
-        <ul class="grid grid-cols-3">
+        <ul class="grid grid-cols-4">
             <li v-for="item in items" :key="item.to">
                 <router-link
                     :to="item.to"

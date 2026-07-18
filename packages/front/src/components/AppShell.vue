@@ -3,6 +3,7 @@ import { getCurrentInstance } from "vue";
 import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router";
 import { createPinia } from "pinia";
 import BottomNav from "../app/BottomNav.vue";
+import ConsentModal from "./ConsentModal.vue";
 
 const routes: RouteRecordRaw[] = [
     {
@@ -29,6 +30,11 @@ const routes: RouteRecordRaw[] = [
         path: "/favoritos",
         name: "favoritos",
         component: () => import("../app/views/FavoritosView.vue"),
+    },
+    {
+        path: "/ajustes",
+        name: "ajustes",
+        component: () => import("../app/views/AjustesView.vue"),
     },
     {
         path: "/admin/login",
@@ -66,12 +72,13 @@ app.use(createPinia());
 const route = useRoute();
 const showNav = computed(() => {
     const name = route.name as string;
-    return name === "mapa" || name === "lineas" || name === "favoritos";
+    return name === "mapa" || name === "lineas" || name === "favoritos" || name === "ajustes";
 });
 </script>
 
 <template>
     <div class="bg-background-light text-slate-900 antialiased h-dvh w-full overflow-hidden flex flex-col font-display relative">
+        <ConsentModal />
         <RouterView />
 
         <BottomNav v-if="showNav" />
