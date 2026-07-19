@@ -12,12 +12,13 @@ export type NearbyLineEntry = {
     timesLoading: boolean;
 };
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     line: string;
     displayCode: string;
     lineName: string;
     entries: NearbyLineEntry[];
-}>();
+    showStopInfo?: boolean;
+}>(), { showStopInfo: true });
 
 const router = useRouter();
 
@@ -107,7 +108,7 @@ function fmtMin(minutes: number): string {
                                 <span class="material-symbols-outlined text-[16px] shrink-0">arrow_forward</span>
                                 <span class="truncate font-semibold">{{ entry.destination }}</span>
                             </div>
-                            <div class="text-white/65 text-xs mt-0.5 truncate">
+                            <div v-if="showStopInfo" class="text-white/65 text-xs mt-0.5 truncate">
                                 {{ entry.stop.name }} · {{ entry.stop.distance < 1 ? Math.round(entry.stop.distance * 1000) + 'm' : entry.stop.distance.toFixed(1) + 'km' }} · {{ entry.stop.company?.charAt(0).toUpperCase() + entry.stop.company?.slice(1) }}
                             </div>
                         </div>

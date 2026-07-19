@@ -282,13 +282,14 @@ onUnmounted(() => {
                         <!-- Line cards -->
                         <div class="space-y-2">
                             <div v-for="card in getStopCards(stop)" :key="card.line">
-                                <NearbyLineCard
-                                    :line="card.line"
-                                    :display-code="card.displayCode"
-                                    :line-name="card.lineName"
-                                    :entries="card.entries"
-                                    @focus-stop="() => {}"
-                                />
+                            <NearbyLineCard
+                                :line="card.line"
+                                :display-code="card.displayCode"
+                                :line-name="card.lineName"
+                                :entries="card.entries"
+                                :show-stop-info="false"
+                                @focus-stop="() => {}"
+                            />
                             </div>
                         </div>
                     </div>
