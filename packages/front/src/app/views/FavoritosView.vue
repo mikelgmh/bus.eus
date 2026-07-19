@@ -222,29 +222,31 @@ onUnmounted(() => {
                     <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay paradas favoritas" }}</p>
                     <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade paradas desde el detalle de línea" }}</p>
                 </div>
-                <div v-else v-for="stop in filteredStops" :key="stop.code" class="mb-3">
-                    <!-- Stop header -->
-                    <router-link :to="`/paradas/${stop.code}`" class="flex items-center justify-between mb-2 px-1">
-                        <div class="flex items-center gap-2 min-w-0 flex-1">
-                            <span class="material-symbols-outlined text-slate-400 text-[18px]">location_on</span>
-                            <h3 class="font-bold text-sm text-slate-900 truncate">{{ stop.name }}</h3>
-                            <span class="text-xs text-slate-400 shrink-0">{{ stop.code }}</span>
-                        </div>
-                        <button @click.prevent.stop="removeStop(stop.code)" class="text-red-500 active:scale-95 transition-transform shrink-0 ml-2">
-                            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings:'FILL'1">favorite</span>
-                        </button>
-                    </router-link>
+                <div v-else v-for="stop in filteredStops" :key="stop.code" class="mb-4">
+                    <div class="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] p-3">
+                        <!-- Stop header -->
+                        <router-link :to="`/paradas/${stop.code}`" class="flex items-center justify-between mb-2 px-1">
+                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                <span class="material-symbols-outlined text-slate-400 text-[18px]">location_on</span>
+                                <h3 class="font-bold text-sm text-slate-900 truncate">{{ stop.name }}</h3>
+                                <span class="text-xs text-slate-400 shrink-0">{{ stop.code }}</span>
+                            </div>
+                            <button @click.prevent.stop="removeStop(stop.code)" class="text-red-500 active:scale-95 transition-transform shrink-0 ml-2">
+                                <span class="material-symbols-outlined text-[20px]" style="font-variation-settings:'FILL'1">favorite</span>
+                            </button>
+                        </router-link>
 
-                    <!-- Line cards -->
-                    <div class="space-y-2">
-                        <div v-for="card in getStopCards(stop)" :key="card.line">
-                            <NearbyLineCard
-                                :line="card.line"
-                                :display-code="card.displayCode"
-                                :line-name="card.lineName"
-                                :entries="card.entries"
-                                @focus-stop="() => {}"
-                            />
+                        <!-- Line cards -->
+                        <div class="space-y-2">
+                            <div v-for="card in getStopCards(stop)" :key="card.line">
+                                <NearbyLineCard
+                                    :line="card.line"
+                                    :display-code="card.displayCode"
+                                    :line-name="card.lineName"
+                                    :entries="card.entries"
+                                    @focus-stop="() => {}"
+                                />
+                            </div>
                         </div>
                     </div>
                 </div>
