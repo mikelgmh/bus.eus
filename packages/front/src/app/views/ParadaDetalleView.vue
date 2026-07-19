@@ -8,6 +8,9 @@ import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { useRoute, useRouter } from "vue-router";
 import { ref, onMounted, onUnmounted, nextTick, computed } from "vue";
+
+const route = useRoute();
+const router = useRouter();
 const code = route.params.code as string;
 const stopName = ref("Parada " + code);
 const stopCompany = ref("");
