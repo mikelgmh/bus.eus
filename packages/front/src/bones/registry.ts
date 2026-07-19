@@ -57,6 +57,13 @@ import _mapa_card_times_G7 from './mapa-card-times-G7.bones.json'
 import _mapa_card_times_G8 from './mapa-card-times-G8.bones.json'
 import _mapa_card_times from './mapa-card-times.bones.json'
 import _stop_detail_times from './stop-detail-times.bones.json'
+import _mapa_card_times_L1 from './mapa-card-times-L1.bones.json'
+import _mapa_card_times_L2 from './mapa-card-times-L2.bones.json'
+import _mapa_card_times_A3613 from './mapa-card-times-A3613.bones.json'
+import _mapa_card_times_A3622 from './mapa-card-times-A3622.bones.json'
+import _mapa_card_times_A3631 from './mapa-card-times-A3631.bones.json'
+import _mapa_card_times_A3632 from './mapa-card-times-A3632.bones.json'
+import _mapa_card_times_A3411 from './mapa-card-times-A3411.bones.json'
 
 registerBones({
   "mapa-card-times-11": _mapa_card_times_11,
@@ -115,4 +122,11 @@ registerBones({
   "mapa-card-times-G8": _mapa_card_times_G8,
   "mapa-card-times": _mapa_card_times,
   "stop-detail-times": _stop_detail_times,
+  "mapa-card-times-L1": _mapa_card_times_L1,
+  "mapa-card-times-L2": _mapa_card_times_L2,
+  "mapa-card-times-A3613": _mapa_card_times_A3613,
+  "mapa-card-times-A3622": _mapa_card_times_A3622,
+  "mapa-card-times-A3631": _mapa_card_times_A3631,
+  "mapa-card-times-A3632": _mapa_card_times_A3632,
+  "mapa-card-times-A3411": _mapa_card_times_A3411,
 })

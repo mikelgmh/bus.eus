@@ -36,6 +36,7 @@ let userMarker: L.Marker | null = null;
 let stopMarkers: L.Marker[] = [];
 let vehicleMarkers: L.Marker[] = [];
 let focusTooltip: L.Tooltip | null = null;
+let mapInitialized = false;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -55,16 +56,6 @@ function initMap(center: [number, number]) {
         className: "", iconSize: [24, 24], iconAnchor: [12, 12],
     });
     userMarker = L.marker(center, { icon: userIcon, zIndexOffset: 1000 }).addTo(map).bindTooltip("Tu ubicación", { className: "user-location-tooltip" });
-
-    setTimeout(() => {
-        const vh = window.innerHeight;
-        const headerH = 56;
-        const sheetH = vh * 0.55;
-        const visibleCenterY = headerH + (vh - headerH - sheetH) / 2;
-        const pt = map!.latLngToContainerPoint(L.latLng(center));
-        const offset = pt.y - (visibleCenterY - headerH);
-        map!.panBy([0, offset], { animate: true, duration: 0.4 });
-    }, 300);
 
     const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E", euskotren: "#1DB446" };
 
@@ -123,7 +114,6 @@ function initMap(center: [number, number]) {
                             if (e.stop.code === _code) {
                                 const lineTimes = allTimes.filter((t) => {
                                     if (t.line !== nl2.line && t.line !== nl2.displayCode) return false;
-                                    // For Metro, also filter by destination since multiple directions share same line
                                     if (e.stop.company === "metro" && e.destination && t.destiny && t.destiny !== e.destination) return false;
                                     return true;
                                 });
@@ -197,7 +187,13 @@ function requestLocation() {
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
             locationPermission.value = 'granted';
-            initMap([latitude, longitude]);
+            if (!mapInitialized) {
+                initMap([latitude, longitude]);
+                mapInitialized = true;
+            } else if (map) {
+                map.setView([latitude, longitude], 15, { animate: false });
+                userMarker?.setLatLng([latitude, longitude]);
+            }
         },
         (err) => {
             console.log("[geo] ERROR code=" + err.code + " message=" + err.message);
@@ -214,6 +210,10 @@ function requestLocation() {
                 locationPermission.value = 'error';
                 locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
             }
+            if (!mapInitialized) {
+                initMap([43.26, -2.93]);
+                mapInitialized = true;
+            }
         },
         { enableHighAccuracy: false, timeout: 15000 },
     );
@@ -221,14 +221,10 @@ function requestLocation() {
 }
 
 onMounted(() => {
-    console.log("[geo] onMounted, initMap with default location");
-    initMap([43.26, -2.93]);
-    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'denied'; locationError.value = "Geolocalización no disponible"; return; }
-    // Always start at 'prompt'. permissions.query is unreliable for geolocation
-    // across browsers (Chrome often returns 'denied' incorrectly). Let
-    // getCurrentPosition determine the real state via success/error callbacks.
-    console.log("[geo] showing prompt banner, waiting for user action");
+    console.log("[geo] onMounted, requesting location first");
+    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'denied'; locationError.value = "Geolocalización no disponible"; initMap([43.26, -2.93]); mapInitialized = true; return; }
     locationPermission.value = 'prompt';
+    requestLocation();
 });
 onUnmounted(() => {
     for (const fn of cleanupFns) fn();
