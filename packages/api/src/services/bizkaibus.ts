@@ -22,10 +22,7 @@ type XmlDoc = Record<string, unknown>;
 async function fetchJson(path: string): Promise<XmlDoc | null> {
     const url = path.startsWith("http") ? path : `${API_BASE}/${path}`;
     try {
-        const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(id);
+        const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
         if (!res.ok) return null;
         const text = await res.text();
         return parser.parse(text) as XmlDoc;
@@ -165,10 +162,7 @@ export async function fetchStopsFromTQW(): Promise<Array<{ code: string; name: s
     const url = `${TQW_BASE}/GetParadas_JSON?callback=jsonp`;
     try {
         logger.info("TQW fetch: starting request to %s", TQW_BASE);
-        const controller = new AbortController();
-        const id = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(id);
+        const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
         if (!res.ok) {
             logger.warn({ status: res.status }, "TQW fetch: HTTP error");
             return [];

@@ -72,6 +72,16 @@ function readCsv(path: string): Array<Record<string, string>> {
 // Cache for live times per line (primary source)
 const liveLineCache = new Map<string, { data: Array<{ codParada: string; tiempo: number }>; timestamp: number }>();
 const LIVE_LINE_CACHE_TTL = 30_000;
+
+// Periodically evict stale entries from liveLineCache
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, entry] of liveLineCache) {
+        if (now - entry.timestamp >= LIVE_LINE_CACHE_TTL) {
+            liveLineCache.delete(key);
+        }
+    }
+}, LIVE_LINE_CACHE_TTL * 2);
 // Cache for the full stop-times CSV (fallback)
 let cachedStopTimes: Array<{ lineCode: string; description: string; stopCode: string; stopName: string; minutes: number }> | null = null;
 let lastCsvFetchTime = 0;

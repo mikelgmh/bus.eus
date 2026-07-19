@@ -9,12 +9,17 @@ const pendingProviders = new Map<string, Set<string>>(); // code → Set<provide
 const PROVIDER_TIMEOUT = 65_000;
 
 async function fetchWithTimeout<T>(fn: () => Promise<T>, timeoutMs: number): Promise<T> {
-    return Promise.race([
-        fn(),
-        new Promise<never>((_, reject) =>
-            setTimeout(() => reject(new Error("timeout")), timeoutMs)
-        ),
-    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            fn(),
+            new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
+            }),
+        ]);
+    } finally {
+        if (timer !== undefined) clearTimeout(timer);
+    }
 }
 
 async function firstSuccessfulResult(code: string): Promise<unknown[]> {
@@ -66,6 +71,7 @@ async function firstSuccessfulResult(code: string): Promise<unknown[]> {
 
         if (total === 0) {
             logger.warn({ code, pending: [...pendingForCode] }, "firstSuccessfulResult: all providers were pending, returning empty");
+            pendingProviders.delete(code);
             resolve([]);
         }
     });
