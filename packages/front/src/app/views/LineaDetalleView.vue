@@ -655,6 +655,15 @@ onUnmounted(() => {
                                                 <div class="h-3 w-12 rounded bg-slate-200"></div>
                                             </div>
                                         </div>
+                                        <!-- Otras conexiones skeleton -->
+                                        <div class="mt-4 space-y-3">
+                                            <div class="h-3 w-32 rounded bg-slate-200 mx-1"></div>
+                                            <div v-for="i in 2" :key="i" class="h-14 bg-slate-100 rounded-xl"></div>
+                                        </div>
+                                        <!-- Ver más skeleton -->
+                                        <div class="text-center py-1 mt-2">
+                                            <div class="inline-flex h-8 w-24 items-center justify-center rounded-lg bg-slate-200"></div>
+                                        </div>
                                     </div>
                                     <!-- No data -->
                                     <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
