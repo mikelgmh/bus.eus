@@ -7,11 +7,11 @@
         @click.self="onClose"
       >
         <div
-          class="relative w-full bg-white rounded-3xl shadow-2xl border border-[#DDE1E5] max-h-[calc(100vh-2rem)] overflow-hidden flex flex-col"
+          class="relative w-full bg-white rounded-3xl shadow-2xl border border-[#DDE1E5] max-h-[calc(100dvh-2rem)] overflow-hidden flex flex-col"
           :class="maxWidth || 'max-w-xl'"
           @click.stop
         >
-          <div class="px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center border-b border-[#DDE1E5] bg-[#F2F4F6]">
+          <div class="shrink-0 px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center border-b border-[#DDE1E5] bg-[#F2F4F6]">
             <div>
               <h2 class="font-sans text-lg sm:text-xl font-bold text-slate-900">{{ title }}</h2>
               <p v-if="subtitle" class="text-xs text-slate-500 mt-1 font-medium">{{ subtitle }}</p>
@@ -24,11 +24,11 @@
             </button>
           </div>
 
-          <div class="p-4 sm:p-8 flex-1 min-h-0 overflow-y-auto space-y-8">
+          <div class="p-4 sm:p-8 flex-1 min-h-0 overflow-y-auto">
             <slot></slot>
           </div>
 
-          <div v-if="$slots.footer" class="px-4 sm:px-8 py-4 sm:py-6 bg-[#F2F4F6] border-t border-[#DDE1E5] flex justify-end gap-3">
+          <div v-if="$slots.footer" class="shrink-0 px-4 sm:px-8 py-4 sm:py-6 bg-[#F2F4F6] border-t border-[#DDE1E5] flex justify-end gap-3">
             <slot name="footer"></slot>
           </div>
         </div>
