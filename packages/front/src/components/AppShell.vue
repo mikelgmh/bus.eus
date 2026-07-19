@@ -72,7 +72,7 @@ app.use(createPinia());
 const route = useRoute();
 const showNav = computed(() => {
     const name = route.name as string;
-    return name === "mapa" || name === "lineas" || name === "favoritos" || name === "ajustes";
+    return name === "mapa" || name === "lineas" || name === "linea-detalle" || name === "parada-detalle" || name === "favoritos" || name === "ajustes";
 });
 </script>
 

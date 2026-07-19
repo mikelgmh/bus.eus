@@ -9,7 +9,7 @@ const activePage = computed(() => {
     if (name === "lineas" || name === "linea-detalle") return "lineas";
     if (name === "favoritos") return "favoritos";
     if (name === "ajustes") return "ajustes";
-    return "mapa";
+    return "";
 });
 
 const items = [

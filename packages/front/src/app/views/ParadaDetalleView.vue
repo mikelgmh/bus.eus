@@ -194,34 +194,6 @@ const nearbyCards = computed(() => {
             </Skeleton>
         </div>
 
-        <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/70" style="padding-bottom:env(safe-area-inset-bottom)">
-            <ul class="grid grid-cols-3">
-                <li>
-                    <router-link to="/" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-slate-500 transition-colors">
-                        <span class="h-9 w-14 grid place-items-center rounded-full">
-                            <span class="material-symbols-outlined text-[22px]">map</span>
-                        </span>
-                        <span class="text-[11px] font-semibold tracking-tight">Mapa</span>
-                    </router-link>
-                </li>
-                <li>
-                    <router-link to="/lineas" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-primary transition-colors">
-                        <span class="h-9 w-14 grid place-items-center rounded-full bg-primary/10">
-                            <span class="material-symbols-outlined icon-filled text-[22px]">directions_bus</span>
-                        </span>
-                        <span class="text-[11px] font-semibold tracking-tight">Líneas</span>
-                    </router-link>
-                </li>
-                <li>
-                    <router-link to="/favoritos" class="group flex flex-col items-center justify-center gap-0.5 py-2.5 text-slate-500 transition-colors">
-                        <span class="h-9 w-14 grid place-items-center rounded-full">
-                            <span class="material-symbols-outlined text-[22px]">favorite</span>
-                        </span>
-                        <span class="text-[11px] font-semibold tracking-tight">Favoritos</span>
-                    </router-link>
-                </li>
-            </ul>
-        </nav>
         <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40"></div>
     </div>
 </template>
