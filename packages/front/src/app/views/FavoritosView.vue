@@ -1,10 +1,22 @@
 <script setup lang="ts">
 import { getAllFavoriteStops, removeFavoriteStop, getAllFavoriteLines, removeFavoriteLine, type FavoriteStop, type FavoriteLine } from "../favorites";
 import { api } from "../api";
+import { useWebSocket } from "../../composables/useWebSocket";
+import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
+import { getLineColor } from "../../lib/line-colors";
+
+const { fetchTimesWithFallback } = useWebSocket();
 
 const favoriteStops = ref<FavoriteStop[]>([]);
 const favoriteLines = ref<FavoriteLine[]>([]);
 const activeTab = ref<"stops" | "lines">("stops");
+const search = ref("");
+const activeCompany = ref<string | null>(null);
+const stopTimesMap = ref<Map<string, Array<{ minutes: number[]; destiny: string; line: string }>>>(new Map());
+const stopTimesLoading = ref<Set<string>>(new Set());
+const cleanupFns: Array<() => void> = [];
+
+const router = useRouter();
 
 async function loadFavorites() {
     const [stops, lines] = await Promise.all([getAllFavoriteStops(), getAllFavoriteLines()]);
@@ -14,11 +26,25 @@ async function loadFavorites() {
     }));
     favoriteStops.value = stops;
     favoriteLines.value = lines;
+
+    // Fetch times for each favorite stop
+    for (const s of stops) {
+        stopTimesLoading.value.add(s.code);
+        const unsub = fetchTimesWithFallback(s.code, (data: any) => {
+            stopTimesMap.value.set(s.code, data as Array<{ minutes: number[]; destiny: string; line: string }>);
+            stopTimesLoading.value.delete(s.code);
+            stopTimesMap.value = new Map(stopTimesMap.value);
+        }, 5000);
+        cleanupFns.push(unsub);
+    }
+    stopTimesLoading.value = new Set(stopTimesLoading.value);
 }
 
 function removeStop(code: string) {
     removeFavoriteStop(code);
     favoriteStops.value = favoriteStops.value.filter((s) => s.code !== code);
+    stopTimesMap.value.delete(code);
+    stopTimesMap.value = new Map(stopTimesMap.value);
 }
 
 function removeLine(code: string) {
@@ -26,83 +52,229 @@ function removeLine(code: string) {
     favoriteLines.value = favoriteLines.value.filter((l) => l.code !== code);
 }
 
+const companies = computed(() => {
+    if (activeTab.value === "stops") return Array.from(new Set(favoriteStops.value.flatMap((s) => s.lines)));
+    return Array.from(new Set(favoriteLines.value.map((l) => l.code)));
+});
+
+const filteredStops = computed(() => {
+    let result = favoriteStops.value;
+    if (search.value) {
+        const q = search.value.toLowerCase();
+        result = result.filter((s) =>
+            s.name.toLowerCase().includes(q) ||
+            s.code.toLowerCase().includes(q) ||
+            s.lines.some((l) => l.toLowerCase().includes(q))
+        );
+    }
+    if (activeCompany.value) {
+        result = result.filter((s) => s.lines.includes(activeCompany.value!));
+    }
+    return result;
+});
+
+const filteredLines = computed(() => {
+    let result = favoriteLines.value;
+    if (search.value) {
+        const q = search.value.toLowerCase();
+        result = result.filter((l) =>
+            l.name.toLowerCase().includes(q) ||
+            l.code.toLowerCase().includes(q)
+        );
+    }
+    if (activeCompany.value) {
+        result = result.filter((l) => l.code === activeCompany.value!);
+    }
+    return result;
+});
+
+function getStopCards(stop: FavoriteStop) {
+    const stopLat = stop.latitude ?? 0;
+    const stopLon = stop.longitude ?? 0;
+    const times = stopTimesMap.value.get(stop.code) ?? [];
+    const isLoading = stopTimesLoading.value.has(stop.code);
+
+    // Group times by line
+    const grouped = new Map<string, Array<{ minutes: number[]; destiny: string; line: string }>>();
+    for (const t of times) {
+        if (!grouped.has(t.line)) grouped.set(t.line, []);
+        grouped.get(t.line)!.push(t);
+    }
+
+    // Use all stop lines if no times yet
+    const lineCodes = grouped.size > 0 ? [...grouped.keys()] : stop.lines;
+
+    return lineCodes.map((lc) => {
+        const lineTimes = grouped.get(lc) ?? [];
+        const destinations = [...new Set(lineTimes.map((t) => t.destiny))];
+
+        const entries: NearbyLineEntry[] = destinations.length > 0
+            ? destinations.map((dest) => ({
+                direction: dest,
+                destination: dest,
+                stop: {
+                    code: stop.code,
+                    name: stop.name,
+                    distance: 0,
+                    latitude: stopLat,
+                    longitude: stopLon,
+                },
+                times: lineTimes.filter((t) => t.destiny === dest),
+                timesLoading: false,
+              }))
+            : [{
+                direction: lc,
+                destination: lc,
+                stop: {
+                    code: stop.code,
+                    name: stop.name,
+                    distance: 0,
+                    latitude: stopLat,
+                    longitude: stopLon,
+                },
+                times: null,
+                timesLoading: isLoading,
+              }];
+
+        return {
+            line: lc,
+            displayCode: lc,
+            lineName: "",
+            entries,
+        };
+    });
+}
+
 onMounted(loadFavorites);
+
+onUnmounted(() => {
+    for (const fn of cleanupFns) fn();
+});
 </script>
 
 <template>
-    <div class="bg-background text-on-background h-dvh overflow-hidden flex flex-col">
-        <header class="shrink-0 w-full z-50 bg-surface/95 backdrop-blur-md shadow-sm">
-            <div class="flex items-center justify-between px-6 h-16 w-full">
-                <router-link to="/" class="w-10 h-10 flex items-center justify-center text-primary hover:bg-surface-container-high/50 transition-colors rounded-full active:scale-95">
-                    <span class="material-symbols-outlined">directions_bus</span>
-                </router-link>
-                <h1 class="font-black text-[22px] text-primary tracking-tight">Bus.eus</h1>
-                <button class="w-10 h-10 flex items-center justify-center text-primary hover:bg-surface-container-high/50 transition-colors rounded-full active:scale-95">
-                    <span class="material-symbols-outlined">search</span>
-                </button>
-            </div>
-        </header>
+    <main class="h-dvh overflow-y-auto bg-slate-50 text-slate-900 pb-4 no-scrollbar">
+        <!-- Header with gradient -->
+        <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-primary-glow text-white rounded-b-3xl shadow-lg shadow-primary/20">
+            <div class="px-5 pt-8 pb-5">
+                <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
+                    Transporte
+                </p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">Favoritos</h1>
 
-        <div class="flex-1 overflow-y-auto pb-24 px-4">
-        <main class="w-full flex flex-col gap-4 mt-4">
-            <div class="py-2">
-                <h2 class="text-[18px] font-black text-slate-900">Favoritos</h2>
-            </div>
-
-            <div class="flex p-1 bg-slate-200 rounded-lg w-full mb-2">
-                <button @click="activeTab = 'stops'" :class="['flex-1 py-2 text-center rounded-md font-bold text-sm transition-all', activeTab === 'stops' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">Paradas</button>
-                <button @click="activeTab = 'lines'" :class="['flex-1 py-2 text-center rounded-md font-bold text-sm transition-all', activeTab === 'lines' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">Líneas</button>
-            </div>
-
-            <div v-if="activeTab === 'stops'" class="flex flex-col gap-3">
-                <div v-for="s in favoriteStops" :key="s.code" class="bg-white rounded-xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex flex-col gap-3">
-                    <div class="flex justify-between items-start">
-                        <router-link :to="`/paradas/${s.code}`" class="flex-1">
-                            <h3 class="font-bold text-base text-slate-900 mb-1">{{ s.name }} ({{ s.code }})</h3>
-                            <p class="text-sm text-slate-500 flex items-center gap-1">
-                                <span class="material-symbols-outlined text-[16px]">location_on</span>
-                                {{ s.lines.length }} líneas
-                            </p>
-                        </router-link>
-                        <button @click="removeStop(s.code)" class="text-red-500 active:scale-95 transition-transform">
-                            <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">favorite</span>
-                        </button>
-                    </div>
-                    <div class="flex gap-2 flex-wrap mt-2">
-                        <router-link v-for="line in s.lines" :key="line" :to="`/lineas/${line}`" class="bg-primary text-white font-black text-lg px-3 py-1 rounded-md">{{ line }}</router-link>
-                    </div>
-                </div>
-
-                <div v-if="favoriteStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
-                    <span class="material-symbols-outlined text-5xl mb-3">favorite</span>
-                    <p class="text-base font-medium">No hay paradas favoritas</p>
-                    <p class="text-sm mt-1">Añade paradas desde el detalle de línea</p>
-                </div>
-            </div>
-
-            <div v-if="activeTab === 'lines'" class="flex flex-col gap-3">
-                <div v-for="l in favoriteLines" :key="l.code" class="bg-white rounded-xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex items-center justify-between">
-                    <router-link :to="`/lineas/${l.code}`" class="flex-1">
-                        <div class="flex items-center gap-3">
-                            <div class="bg-primary text-white font-black text-lg px-3 py-1 rounded-lg">{{ l.code }}</div>
-                            <div>
-                                <h3 class="font-bold text-base text-slate-900">{{ l.name }}</h3>
-                                <p class="text-xs text-slate-500 mt-0.5">Línea favorita</p>
-                            </div>
-                        </div>
-                    </router-link>
-                    <button @click="removeLine(l.code)" class="text-red-500 active:scale-95 transition-transform ml-3">
-                        <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">favorite</span>
+                <!-- Search -->
+                <div class="mt-4 relative">
+                    <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-primary/60">search</span>
+                    <input
+                        v-model="search"
+                        placeholder="Buscar parada, línea o compañía"
+                        class="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/95 text-slate-900 placeholder:text-slate-500 text-sm font-medium shadow-sm outline-none focus:ring-2 focus:ring-white/60"
+                    />
+                    <button
+                        v-if="search"
+                        @click="search = ''"
+                        class="absolute right-3 top-1/2 -translate-y-1/2 h-7 w-7 grid place-items-center rounded-full bg-slate-200 text-slate-500 hover:bg-slate-300"
+                        aria-label="Limpiar búsqueda"
+                    >
+                        <span class="material-symbols-outlined text-[16px]">close</span>
                     </button>
                 </div>
 
-                <div v-if="favoriteLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
-                    <span class="material-symbols-outlined text-5xl mb-3">route</span>
-                    <p class="text-base font-medium">No hay líneas favoritas</p>
-                    <p class="text-sm mt-1">Añade líneas desde el detalle de línea</p>
+                <!-- Tabs + filter chips -->
+                <div class="mt-4 -mx-5 px-5 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                    <button
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeTab === 'stops' ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeTab = 'stops'; activeCompany = null"
+                    >
+                        Paradas
+                    </button>
+                    <button
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeTab === 'lines' ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeTab = 'lines'; activeCompany = null"
+                    >
+                        Líneas
+                    </button>
+                    <span class="w-px h-6 bg-white/20 self-center shrink-0" />
+                    <button
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', !activeCompany ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeCompany = null"
+                    >
+                        Todas
+                    </button>
+                    <button
+                        v-for="c in companies"
+                        :key="c"
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeCompany === c ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
+                        @click="activeCompany = activeCompany === c ? null : c"
+                    >
+                        {{ c }}
+                    </button>
                 </div>
             </div>
-        </main>
-        </div>
-    </div>
+        </header>
+
+        <!-- Content -->
+        <section class="px-4 mt-4">
+            <!-- Favorite Stops -->
+            <div v-if="activeTab === 'stops'">
+                <div v-if="filteredStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                    <span class="material-symbols-outlined text-5xl mb-3">favorite</span>
+                    <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay paradas favoritas" }}</p>
+                    <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade paradas desde el detalle de línea" }}</p>
+                </div>
+                <div v-else v-for="stop in filteredStops" :key="stop.code" class="mb-3">
+                    <!-- Stop header -->
+                    <router-link :to="`/paradas/${stop.code}`" class="flex items-center justify-between mb-2 px-1">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="material-symbols-outlined text-slate-400 text-[18px]">location_on</span>
+                            <h3 class="font-bold text-sm text-slate-900 truncate">{{ stop.name }}</h3>
+                            <span class="text-xs text-slate-400 shrink-0">{{ stop.code }}</span>
+                        </div>
+                        <button @click.prevent.stop="removeStop(stop.code)" class="text-red-500 active:scale-95 transition-transform shrink-0 ml-2">
+                            <span class="material-symbols-outlined text-[20px]" style="font-variation-settings:'FILL'1">favorite</span>
+                        </button>
+                    </router-link>
+
+                    <!-- Line cards -->
+                    <div class="space-y-2">
+                        <div v-for="card in getStopCards(stop)" :key="card.line">
+                            <NearbyLineCard
+                                :line="card.line"
+                                :display-code="card.displayCode"
+                                :line-name="card.lineName"
+                                :entries="card.entries"
+                                @focus-stop="() => {}"
+                            />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Favorite Lines -->
+            <div v-if="activeTab === 'lines'">
+                <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                    <span class="material-symbols-outlined text-5xl mb-3">route</span>
+                    <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay líneas favoritas" }}</p>
+                    <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade líneas desde el detalle de línea" }}</p>
+                </div>
+                <div v-else class="flex flex-col gap-3">
+                    <div v-for="l in filteredLines" :key="l.code" class="bg-white rounded-2xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex items-center justify-between">
+                        <router-link :to="`/lineas/${l.code}`" class="flex-1">
+                            <div class="flex items-center gap-3">
+                                <div class="px-3 py-1 rounded-lg text-white font-black text-sm" :style="{ backgroundColor: getLineColor(l.code) }">{{ l.code }}</div>
+                                <div>
+                                    <h3 class="font-bold text-base text-slate-900">{{ l.name }}</h3>
+                                    <p class="text-xs text-slate-500 mt-0.5">Línea favorita</p>
+                                </div>
+                            </div>
+                        </router-link>
+                        <button @click="removeLine(l.code)" class="text-red-500 active:scale-95 transition-transform ml-3">
+                            <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">favorite</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <div class="h-24"></div>
+    </main>
 </template>
