@@ -7,8 +7,7 @@ import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
-
-
+import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -696,30 +695,24 @@ onUnmounted(() => {
                                                                      <div class="text-2xl font-black leading-none">
                                                                          <OdometerNumber :value="t.minutes[0]" :duration="600" />
                                                                      </div>
-                                                                     <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                             <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                             <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                         </svg>
-                                                                     </div>
-                                                                 </div>
-                                                                 <span v-if="t.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
-                                                             </template>
+<div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                            <AnimatedWaveIcon />
+                                                                        </div>
+                                                                    </div>
+                                                                    <span v-if="t.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
+                                                                </template>
 <template v-if="t.minutes[1] > 0 && t.minutes[0] > 0">
-                                                                 <div class="odometer-container flex relative pr-1.5">
-                                                                     <div class="text-xl font-black leading-none">
-                                                                         <OdometerNumber :value="t.minutes[1]" :duration="600" />
-                                                                     </div>
-                                                                     <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                             <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                             <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                         </svg>
-                                                                     </div>
-                                                                 </div>
-                                                             </template>
-                                                        </div>
-                                                    <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
+                                                                    <div class="odometer-container flex relative pr-1.5">
+                                                                        <div class="text-xl font-black leading-none">
+                                                                            <OdometerNumber :value="t.minutes[1]" :duration="600" />
+                                                                        </div>
+                                                                        <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                            <AnimatedWaveIcon />
+                                                                        </div>
+                                                                    </div>
+                                                                </template>
+                                                            </div>
+                                                        <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
                                                     </div>
                                                 </div>
                                                 <!-- Siguiente row commented out — both times shown inline above -->
@@ -750,26 +743,20 @@ onUnmounted(() => {
                                                                           <div class="text-sm font-black leading-none">
                                                                               <OdometerNumber :value="t.minutes[0]" :duration="600" />
                                                                           </div>
-                                                                          <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                                  <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                                  <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                              </svg>
-                                                                          </div>
-                                                                      </div>
-                                                                  </template>
-                                                                  <template v-if="t.minutes[1] > 0">
-                                                                      <span class="text-slate-400 text-xs font-bold">,</span>
-                                                                      <div class="odometer-container flex relative pr-1.5">
-                                                                          <div class="text-xs font-black leading-none">
-                                                                              <OdometerNumber :value="t.minutes[1]" :duration="600" />
-                                                                          </div>
-                                                                          <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                                              <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                                                  <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                                                  <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                                              </svg>
-                                                                          </div>
+<div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                               <AnimatedWaveIcon />
+                                                                           </div>
+                                                                       </div>
+                                                                   </template>
+                                                                   <template v-if="t.minutes[1] > 0">
+                                                                       <span class="text-slate-400 text-xs font-bold">,</span>
+                                                                       <div class="odometer-container flex relative pr-1.5">
+                                                                           <div class="text-xs font-black leading-none">
+                                                                               <OdometerNumber :value="t.minutes[1]" :duration="600" />
+                                                                           </div>
+                                                                           <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+                                                                               <AnimatedWaveIcon />
+                                                                           </div>
                                                                       </div>
                                                                   </template>
                                                              </div>

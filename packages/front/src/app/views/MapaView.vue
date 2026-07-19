@@ -333,10 +333,6 @@ onUnmounted(() => {
 
 <style scoped>
 :deep(.stop-tooltip) { font-size: 11px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
-@keyframes waveInnerPulse { 0%,100% { opacity: 0.25; } 30%,70% { opacity: 1; } }
-@keyframes waveOuterPulse { 0%,100% { opacity: 0.25; } 50%,90% { opacity: 1; } }
-:deep(.animate-arc-inner) { animation: waveInnerPulse 1.8s infinite ease-in-out; }
-:deep(.animate-arc-outer) { animation: waveOuterPulse 1.8s infinite ease-in-out; }
 :deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
 :deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
 </style>

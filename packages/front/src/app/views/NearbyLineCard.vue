@@ -2,6 +2,7 @@
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 import { getLineColor } from "../../lib/line-colors";
+import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
 
 export type NearbyLineEntry = {
     direction: string;
@@ -123,12 +124,9 @@ function fmtMin(minutes: number): string {
                                                 <div class="text-2xl font-black leading-none">
                                                     <OdometerNumber :value="entry.times[0].minutes[0]" :duration="600" />
                                                 </div>
-                                                <div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
-                                                    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round">
-                                                        <path class="animate-arc-inner" d="M 8 13 A 5 5 0 0 1 16 13" />
-                                                        <path class="animate-arc-outer" d="M 4 8 A 11 11 0 0 1 20 8" />
-                                                    </svg>
-                                                </div>
+<div class="absolute -top-1 right-0 text-white flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
+    <AnimatedWaveIcon size="12" stroke-width="3.5" color="white" />
+</div>
                                             </div>
                                             <template v-if="entry.times[0].minutes[1] > 0">
                                                 <span class="text-white/50 text-xs font-bold">,</span>
