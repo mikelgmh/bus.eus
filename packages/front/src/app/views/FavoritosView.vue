@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getAllFavoriteStops, removeFavoriteStop, getAllFavoriteLines, removeFavoriteLine, type FavoriteStop, type FavoriteLine } from "../favorites";
-import { api } from "../api";
+import { api, type Line } from "../api";
 import { useWebSocket } from "../../composables/useWebSocket";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { getLineColor } from "../../lib/line-colors";
@@ -15,11 +15,26 @@ const activeCompany = ref<string | null>(null);
 const stopTimesMap = ref<Map<string, Array<{ minutes: number[]; destiny: string; line: string }>>>(new Map());
 const stopTimesLoading = ref<Set<string>>(new Set());
 const cleanupFns: Array<() => void> = [];
+const lineCompanyMap = ref<Map<string, string>>(new Map());
+const loading = ref(true);
 
 const router = useRouter();
 
 async function loadFavorites() {
-    const [stops, lines] = await Promise.all([getAllFavoriteStops(), getAllFavoriteLines()]);
+    loading.value = true;
+    const [stops, lines, allLines] = await Promise.all([
+        getAllFavoriteStops(),
+        getAllFavoriteLines(),
+        api<Line[]>("/api/lines"),
+    ]);
+
+    // Build line -> company map
+    if (allLines) {
+        const map = new Map<string, string>();
+        for (const l of allLines) map.set(l.code, l.company);
+        lineCompanyMap.value = map;
+    }
+
     await Promise.all(stops.map(async (s) => {
         const apiLines = await api<string[]>(`/api/stops/${s.code}/lines`);
         if (apiLines && apiLines.length > 0) s.lines = apiLines;
@@ -38,6 +53,7 @@ async function loadFavorites() {
         cleanupFns.push(unsub);
     }
     stopTimesLoading.value = new Set(stopTimesLoading.value);
+    loading.value = false;
 }
 
 function removeStop(code: string) {
@@ -53,7 +69,16 @@ function removeLine(code: string) {
 }
 
 const companies = computed(() => {
-    if (activeTab.value === "stops") return Array.from(new Set(favoriteStops.value.flatMap((s) => s.lines)));
+    if (activeTab.value === "stops") {
+        const companyCodes = new Set<string>();
+        for (const s of favoriteStops.value) {
+            for (const lc of s.lines) {
+                const company = lineCompanyMap.value.get(lc);
+                if (company) companyCodes.add(company);
+            }
+        }
+        return [...companyCodes];
+    }
     return Array.from(new Set(favoriteLines.value.map((l) => l.code)));
 });
 
@@ -68,7 +93,9 @@ const filteredStops = computed(() => {
         );
     }
     if (activeCompany.value) {
-        result = result.filter((s) => s.lines.includes(activeCompany.value!));
+        result = result.filter((s) =>
+            s.lines.some((lc) => lineCompanyMap.value.get(lc) === activeCompany.value)
+        );
     }
     return result;
 });
@@ -83,7 +110,7 @@ const filteredLines = computed(() => {
         );
     }
     if (activeCompany.value) {
-        result = result.filter((l) => l.code === activeCompany.value!);
+        result = result.filter((l) => lineCompanyMap.value.get(l.code) === activeCompany.value);
     }
     return result;
 });
@@ -217,7 +244,23 @@ onUnmounted(() => {
         <section class="px-4 mt-4">
             <!-- Favorite Stops -->
             <div v-if="activeTab === 'stops'">
-                <div v-if="filteredStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                <!-- Skeleton -->
+                <div v-if="loading" class="space-y-3" aria-busy="true">
+                    <div v-for="i in 3" :key="i" class="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] p-3 animate-pulse">
+                        <div class="flex items-center justify-between mb-3 px-1">
+                            <div class="flex items-center gap-2">
+                                <div class="size-4 rounded-full bg-slate-200" />
+                                <div class="h-4 w-32 rounded bg-slate-200" />
+                                <div class="h-3 w-12 rounded bg-slate-200" />
+                            </div>
+                            <div class="size-5 rounded bg-slate-200" />
+                        </div>
+                        <div class="space-y-2">
+                            <div v-for="j in 2" :key="j" class="h-[72px] rounded-2xl bg-slate-200" />
+                        </div>
+                    </div>
+                </div>
+                <div v-else-if="filteredStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">favorite</span>
                     <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay paradas favoritas" }}</p>
                     <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade paradas desde el detalle de línea" }}</p>
@@ -254,7 +297,18 @@ onUnmounted(() => {
 
             <!-- Favorite Lines -->
             <div v-if="activeTab === 'lines'">
-                <div v-if="filteredLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
+                <div v-if="loading" class="space-y-3" aria-busy="true">
+                    <div v-for="i in 3" :key="i" class="bg-white rounded-2xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 animate-pulse">
+                        <div class="flex items-center gap-3">
+                            <div class="h-9 w-14 rounded-lg bg-slate-200" />
+                            <div class="flex-1 space-y-1.5">
+                                <div class="h-4 w-48 rounded bg-slate-200" />
+                                <div class="h-3 w-24 rounded bg-slate-200" />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div v-else-if="filteredLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">route</span>
                     <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay líneas favoritas" }}</p>
                     <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade líneas desde el detalle de línea" }}</p>
