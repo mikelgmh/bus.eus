@@ -1,10 +1,46 @@
 <script setup lang="ts">
+import { onMounted, ref } from "vue";
+import { useI18n } from "vue-i18n";
+import { usePwaInstall } from "../../composables/usePwaInstall";
+import Modal from "../../components/ui/modals/Modal.vue";
+
 const CONSENT_KEY = "bus.eus-consent";
+const { t } = useI18n();
+const { showInstructions, isInstalled, install, canInstall } = usePwaInstall();
+
+const isPwaInstalled = ref(true);
+
+onMounted(() => {
+    isPwaInstalled.value = isInstalled();
+});
 
 function resetConsent() {
     localStorage.removeItem(CONSENT_KEY);
     window.location.reload();
 }
+
+async function handleInstall() {
+    if (canInstall()) {
+        await install();
+    } else {
+        showInstructions.value = true;
+    }
+}
+
+const isIOS = typeof navigator !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
+const installSteps = [
+    isIOS
+        ? { title: t("pwa.install.ios.step1Title"), description: t("pwa.install.ios.step1Description") }
+        : { title: t("pwa.install.android.step1Title"), description: t("pwa.install.android.step1Description") },
+    isIOS
+        ? { title: t("pwa.install.ios.step2Title"), description: t("pwa.install.ios.step2Description") }
+        : { title: t("pwa.install.android.step2Title"), description: t("pwa.install.android.step2Description") },
+    isIOS
+        ? { title: t("pwa.install.ios.step3Title"), description: t("pwa.install.ios.step3Description") }
+        : { title: t("pwa.install.android.step3Title"), description: t("pwa.install.android.step3Description") },
+];
 </script>
 
 <template>
@@ -42,6 +78,22 @@ function resetConsent() {
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
                         </a>
+                    </div>
+                </section>
+
+                <section>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">App</h2>
+                    <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
+                        <button v-if="!isPwaInstalled" @click="handleInstall" class="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors text-left cursor-pointer">
+                            <div class="flex items-center gap-3">
+                                <span class="material-symbols-outlined text-primary text-[22px]">download</span>
+                                <div>
+                                    <p class="font-bold text-sm text-slate-900">Instalar app</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Añade bus.eus a la pantalla de inicio</p>
+                                </div>
+                            </div>
+                            <span class="material-symbols-outlined text-slate-400 text-[20px]">chevron_right</span>
+                        </button>
                     </div>
                 </section>
 
@@ -100,4 +152,26 @@ function resetConsent() {
                 </section>
             </div>
     </main>
+
+    <Modal :isOpen="showInstructions" :onClose="() => showInstructions = false" :title="t('pwa.install.instructionsTitle')" maxWidth="max-w-md">
+        <div class="space-y-6 py-2">
+            <div class="space-y-4">
+                <div v-for="(step, idx) in installSteps" :key="idx" class="flex gap-4">
+                    <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0 mt-0.5">
+                        <span class="font-bold text-primary text-sm">{{ idx + 1 }}</span>
+                    </div>
+                    <div class="pt-0.5">
+                        <p class="font-bold text-sm text-slate-900">{{ step.title }}</p>
+                        <p class="text-xs text-slate-500 mt-1 leading-relaxed">{{ step.description }}</p>
+                    </div>
+                </div>
+            </div>
+            <button
+                @click="showInstructions = false"
+                class="w-full font-bold text-sm text-white bg-primary hover:bg-primary/90 transition-colors py-3 rounded-lg shadow-sm cursor-pointer"
+            >
+                {{ t('pwa.install.gotIt') }}
+            </button>
+        </div>
+    </Modal>
 </template>
