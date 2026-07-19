@@ -164,25 +164,16 @@ const nearbyCards = computed(() => {
             <Skeleton name="stop-detail-times" :loading="timesLoading" transition animate="pulse">
                 <template #fallback>
                     <div class="space-y-3 mx-4" aria-busy="true">
-                        <div v-for="i in 3" :key="i" class="p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] animate-pulse">
-                            <div class="flex items-center justify-between mb-3">
-                                <div class="flex items-center gap-3">
-                                    <div class="h-11 w-16 rounded-xl bg-slate-200" />
-                                    <div class="space-y-1.5">
-                                        <div class="h-4 w-40 bg-slate-200 rounded" />
-                                        <div class="h-3 w-20 bg-slate-200 rounded" />
-                                    </div>
+                        <div v-for="i in 3" :key="i" class="rounded-2xl overflow-hidden bg-slate-200 animate-pulse">
+                            <div class="px-4 py-3 pb-5 flex items-center justify-between gap-3">
+                                <div class="min-w-0 flex-1 space-y-2">
+                                    <div class="h-7 w-16 rounded bg-slate-300" />
+                                    <div class="h-4 w-32 rounded bg-slate-300" />
+                                    <div class="h-3 w-24 rounded bg-slate-300" />
                                 </div>
-                                <div class="h-5 w-5 rounded-full bg-slate-200" />
-                            </div>
-                            <div class="flex items-center justify-between pt-2 border-t border-slate-50">
-                                <div class="space-y-1.5">
-                                    <div class="h-6 w-16 bg-slate-200 rounded" />
-                                    <div class="h-3 w-12 bg-slate-200 rounded" />
-                                </div>
-                                <div class="space-y-1 text-right">
-                                    <div class="h-3 w-20 bg-slate-200 rounded ml-auto" />
-                                    <div class="h-4 w-14 bg-slate-200 rounded ml-auto" />
+                                <div class="flex-shrink-0 text-center min-w-[52px] space-y-1">
+                                    <div class="h-8 w-14 rounded bg-slate-300" />
+                                    <div class="h-3 w-10 rounded bg-slate-300 mx-auto" />
                                 </div>
                             </div>
                         </div>
