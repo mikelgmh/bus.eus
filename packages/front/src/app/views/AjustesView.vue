@@ -8,19 +8,17 @@ function resetConsent() {
 </script>
 
 <template>
-    <div class="bg-background text-on-background h-dvh overflow-hidden flex flex-col">
-        <header class="shrink-0 w-full z-50 bg-surface/95 backdrop-blur-md shadow-sm">
-            <div class="flex items-center justify-between px-6 h-16 w-full">
-                <router-link to="/" class="w-10 h-10 flex items-center justify-center text-primary hover:bg-surface-container-high/50 transition-colors rounded-full active:scale-95">
-                    <span class="material-symbols-outlined">arrow_back</span>
-                </router-link>
-                <h1 class="font-black text-[22px] text-primary tracking-tight">Ajustes</h1>
-                <div class="w-10 h-10"></div>
+    <main class="h-dvh overflow-y-auto bg-slate-50 text-slate-900 pb-24 no-scrollbar">
+        <header class="sticky top-0 z-30 bg-gradient-to-br from-slate-700 to-slate-500 text-white rounded-b-3xl shadow-lg shadow-slate-700/30">
+            <div class="px-5 pt-8 pb-5">
+                <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
+                    Configuración
+                </p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">Ajustes</h1>
             </div>
         </header>
 
-        <div class="flex-1 overflow-y-auto pb-24 px-4">
-            <main class="w-full flex flex-col gap-4 mt-4">
+        <div class="px-4 mt-4 flex flex-col gap-4">
                 <section>
                     <h2 class="text-[18px] font-black text-slate-900 mb-3">Información legal</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
@@ -100,7 +98,6 @@ function resetConsent() {
                         <p class="text-xs text-slate-400 mt-2">&copy; 2026 Mikel Granero</p>
                     </div>
                 </section>
-            </main>
-        </div>
-    </div>
+            </div>
+    </main>
 </template>
