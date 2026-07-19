@@ -4,11 +4,10 @@ import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favo
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
-import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
-
-const route = useRoute();
-const router = useRouter();
+import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
+import { useRoute, useRouter } from "vue-router";
+import { ref, onMounted, onUnmounted, nextTick, computed } from "vue";
 const code = route.params.code as string;
 const stopName = ref("Parada " + code);
 const stopCompany = ref("");
@@ -87,40 +86,6 @@ onUnmounted(() => {
     if (unsubTimes) unsubTimes();
 });
 
-import { getLineColor } from "../../lib/line-colors";
-
-function statusClass(min: number): string {
-    if (min <= 0) return "text-green-600";
-    if (min <= 3) return "text-green-600";
-    return "text-slate-900";
-}
-
-function statusText(min: number): string {
-    if (min <= 0) return "Ahora";
-    if (min <= 3) return `${min} min`;
-    return `${min} min`;
-}
-
-function statusLabel(min: number): string {
-    if (min <= 0) return "En Parada";
-    if (min <= 3) return "Llegando";
-    return "Próximo";
-}
-
-function formatTime(minutes: number): string {
-    const d = new Date(Date.now() + minutes * 60000);
-    return d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-}
-
-function fmtMin(minutes: number): string {
-    if (minutes > 70) {
-        const h = Math.floor(minutes / 60);
-        const m = minutes % 60;
-        return `${h}h ${m}min`;
-    }
-    return `${minutes} min`;
-}
-
 function fetchTimes() {
     timesLoading.value = true;
     const { fetchTimesWithFallback } = useWebSocket();
@@ -129,6 +94,33 @@ function fetchTimes() {
         timesLoading.value = false;
     }, 5000, stopCompany.value || undefined);
 }
+
+const nearbyCards = computed(() => {
+    const stopLat = stopCoords.value?.lat ?? 0;
+    const stopLon = stopCoords.value?.lon ?? 0;
+    return stopTimes.value.map((t) => {
+        const entry: NearbyLineEntry = {
+            direction: t.destiny,
+            destination: t.destiny,
+            stop: {
+                code,
+                name: stopName.value,
+                distance: 0,
+                latitude: stopLat,
+                longitude: stopLon,
+                company: stopCompany.value || undefined,
+            },
+            times: [{ minutes: t.minutes, destiny: t.destiny, line: t.line }],
+            timesLoading: false,
+        };
+        return {
+            line: t.line,
+            displayCode: t.line,
+            lineName: "",
+            entries: [entry],
+        };
+    });
+});
 </script>
 
 <template>
@@ -193,41 +185,18 @@ function fetchTimes() {
                         </div>
                     </div>
                 </template>
-                <div v-if="stopTimes.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
-                <div v-else>
-                <div v-for="t in stopTimes" :key="t.line + t.destiny" class="mx-4 my-3 p-4 bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)]">
-                <div class="flex items-center justify-between mb-3">
-                    <router-link :to="`/lineas/${t.line}`" class="flex items-center gap-3 overflow-hidden">
-                        <div class="flex h-11 px-2 shrink-0 items-center justify-center rounded-xl text-white font-black text-lg" :style="{ backgroundColor: getLineColor(t.line) }">{{ t.line }}</div>
-                        <div class="flex flex-col truncate">
-                            <span class="text-slate-900 text-base font-bold leading-tight truncate tracking-tight">{{ t.destiny }}</span>
-                            <span class="text-slate-500 text-xs truncate">Línea {{ t.line }}</span>
-                        </div>
-                    </router-link>
-                    <div class="shrink-0 flex items-center text-primary">
-                        <span class="material-symbols-outlined text-[20px]">rss_feed</span>
-                    </div>
+                <div v-if="nearbyCards.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
+                <div v-else class="mx-4 my-3 space-y-3">
+                    <NearbyLineCard
+                        v-for="card in nearbyCards"
+                        :key="card.line"
+                        :line="card.line"
+                        :display-code="card.displayCode"
+                        :line-name="card.lineName"
+                        :entries="card.entries"
+                        @focus-stop="() => {}"
+                    />
                 </div>
-                <div class="flex items-center justify-between pt-2 border-t border-slate-50">
-                    <div class="flex flex-col">
-                        <span v-if="t.minutes[0] <= 0" :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">Ahora</span>
-                            <span v-else-if="t.minutes[0] > 70" :class="['text-xl font-black tracking-tight', statusClass(t.minutes[0])]">{{ fmtMin(t.minutes[0]) }}</span>
-                            <span v-else :class="['text-xl font-black tracking-tight flex items-baseline gap-0.5', statusClass(t.minutes[0])]">
-                                <OdometerNumber :value="t.minutes[0]" :duration="600" numberClass="text-xl font-black tracking-tight" />
-                                <span class="text-base font-bold">min</span>
-                            </span>
-                        <span :class="['text-[10px] font-bold uppercase', t.minutes[0] <= 0 ? 'text-green-600/70' : 'text-primary/70']">{{ statusLabel(t.minutes[0]) }}</span>
-                    </div>
-                    <div class="text-right">
-                        <span class="text-[10px] font-bold text-slate-500 uppercase block mb-0.5">Siguientes salidas</span>
-                        <span class="text-sm font-medium text-slate-900">
-                            <template v-if="t.minutes[1] > 0">{{ formatTime(t.minutes[1]) }}</template>
-                            <template v-else>---</template>
-                        </span>
-                    </div>
-                </div>
-            </div>
-            </div>
             </Skeleton>
         </div>
 
