@@ -11,7 +11,7 @@ const pwaEnabled = process.env.PWA_ENABLED !== "false";
 
 const pwaIntegration = pwaEnabled
     ? AstroPWA({
-          registerType: "autoUpdate",
+          registerType: "prompt",
           includeAssets: ["icon.png", "favicon.svg"],
           manifest: {
               name: "bus.eus",
@@ -63,6 +63,9 @@ export default defineConfig({
         ...(pwaIntegration ? [pwaIntegration] : []),
     ],
     vite: {
+        ssr: {
+            external: ["workbox-window"],
+        },
         server: {
             proxy: {
                 "/api": "http://localhost:3000",

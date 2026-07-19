@@ -5,6 +5,7 @@ import { createPinia } from "pinia";
 import BottomNav from "../app/BottomNav.vue";
 import ConsentModal from "./ConsentModal.vue";
 import PwaInstallBanner from "./pwa/PwaInstallBanner.vue";
+import PwaUpdatePrompt from "./pwa/PwaUpdatePrompt.vue";
 
 const routes: RouteRecordRaw[] = [
     {
@@ -84,5 +85,6 @@ const showNav = computed(() => {
 
         <BottomNav v-if="showNav" />
         <PwaInstallBanner />
+        <PwaUpdatePrompt />
     </div>
 </template>
