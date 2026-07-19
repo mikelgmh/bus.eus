@@ -4,6 +4,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
 import { createPinia } from "pinia";
 import BottomNav from "../app/BottomNav.vue";
 import ConsentModal from "./ConsentModal.vue";
+import PwaInstallBanner from "./pwa/PwaInstallBanner.vue";
 
 const routes: RouteRecordRaw[] = [
     {
@@ -82,5 +83,6 @@ const showNav = computed(() => {
         <RouterView />
 
         <BottomNav v-if="showNav" />
+        <PwaInstallBanner />
     </div>
 </template>

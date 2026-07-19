@@ -1,0 +1,29 @@
+{
+    "pwa": {
+        "install": {
+            "title": "Instalar bus.eus",
+            "description": "Instala esta app en tu dispositivo para una mejor experiencia.",
+            "install": "Instalar",
+            "later": "Ahora no",
+            "howToInstall": "Cómo instalar",
+            "instructionsTitle": "Instalar bus.eus",
+            "gotIt": "¡Entendido!",
+            "ios": {
+                "step1Title": "Abre en Safari",
+                "step1Description": "Asegúrate de estar viendo esta página en el navegador Safari.",
+                "step2Title": "Toca el botón Compartir",
+                "step2Description": "Toca el icono de Compartir (cuadrado con flecha) en la parte inferior de la pantalla.",
+                "step3Title": "Añadir a la pantalla de inicio",
+                "step3Description": "Desplázate hacia abajo y toca \"Añadir a la pantalla de inicio\", luego confirma arriba a la derecha."
+            },
+            "android": {
+                "step1Title": "Abre Chrome",
+                "step1Description": "Asegúrate de estar viendo esta página en el navegador Chrome.",
+                "step2Title": "Toca el menú",
+                "step2Description": "Toca el icono de menú de tres puntos en la esquina superior derecha.",
+                "step3Title": "Instalar app",
+                "step3Description": "Toca \"Instalar app\" o \"Añadir a la pantalla de inicio\" y confirma."
+            }
+        }
+    }
+}

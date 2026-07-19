@@ -1,0 +1,29 @@
+{
+    "pwa": {
+        "install": {
+            "title": "Install bus.eus",
+            "description": "Install this app on your device for a better experience.",
+            "install": "Install",
+            "later": "Later",
+            "howToInstall": "How to install",
+            "instructionsTitle": "Install bus.eus",
+            "gotIt": "Got it!",
+            "ios": {
+                "step1Title": "Open in Safari",
+                "step1Description": "Make sure you are viewing this page in the Safari browser.",
+                "step2Title": "Tap the Share button",
+                "step2Description": "Tap the Share icon (square with an arrow) at the bottom of the screen.",
+                "step3Title": "Add to Home Screen",
+                "step3Description": "Scroll down and tap \"Add to Home Screen\", then confirm in the top right."
+            },
+            "android": {
+                "step1Title": "Open Chrome",
+                "step1Description": "Make sure you are viewing this page in the Chrome browser.",
+                "step2Title": "Tap the menu",
+                "step2Description": "Tap the three-dot menu icon in the top right corner.",
+                "step3Title": "Install app",
+                "step3Description": "Tap \"Install app\" or \"Add to Home Screen\" and confirm."
+            }
+        }
+    }
+}
