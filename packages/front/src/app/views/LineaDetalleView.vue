@@ -492,7 +492,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <div class="relative h-dvh overflow-y-auto no-scrollbar bg-white">
+    <div class="relative h-dvh overflow-y-auto no-scrollbar bg-white pb-24">
         <!-- Fixed map background -->
         <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
             <div id="line-map" class="w-full h-full"></div>
