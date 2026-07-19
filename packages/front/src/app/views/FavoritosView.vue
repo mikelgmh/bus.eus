@@ -4,6 +4,7 @@ import { api, type Line } from "../api";
 import { useWebSocket } from "../../composables/useWebSocket";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { getLineColor } from "../../lib/line-colors";
+import Modal from "../../components/ui/modals/Modal.vue";
 
 const { fetchTimesWithFallback } = useWebSocket();
 
@@ -17,6 +18,7 @@ const stopTimesLoading = ref<Set<string>>(new Set());
 const cleanupFns: Array<() => void> = [];
 const lineCompanyMap = ref<Map<string, string>>(new Map());
 const loading = ref(true);
+const confirmRemove = ref<{ type: "stop" | "line"; code: string; name: string } | null>(null);
 
 const router = useRouter();
 
@@ -66,6 +68,18 @@ function removeStop(code: string) {
 function removeLine(code: string) {
     removeFavoriteLine(code);
     favoriteLines.value = favoriteLines.value.filter((l) => l.code !== code);
+}
+
+function requestRemove(type: "stop" | "line", code: string, name: string) {
+    confirmRemove.value = { type, code, name };
+}
+
+function confirmRemoveItem() {
+    const c = confirmRemove.value;
+    if (!c) return;
+    if (c.type === "stop") removeStop(c.code);
+    else removeLine(c.code);
+    confirmRemove.value = null;
 }
 
 const companies = computed(() => {
@@ -274,7 +288,7 @@ onUnmounted(() => {
                                 <h3 class="font-bold text-sm text-slate-900 truncate">{{ stop.name }}</h3>
                                 <span class="text-xs text-slate-400 shrink-0">{{ stop.code }}</span>
                             </div>
-                            <button @click.prevent.stop="removeStop(stop.code)" class="text-red-500 active:scale-95 transition-transform shrink-0 ml-2">
+                            <button @click.prevent.stop="requestRemove('stop', stop.code, stop.name)" class="text-red-500 active:scale-95 transition-transform shrink-0 ml-2">
                                 <span class="material-symbols-outlined text-[20px]" style="font-variation-settings:'FILL'1">favorite</span>
                             </button>
                         </router-link>
@@ -325,13 +339,31 @@ onUnmounted(() => {
                                 </div>
                             </div>
                         </router-link>
-                        <button @click="removeLine(l.code)" class="text-red-500 active:scale-95 transition-transform ml-3">
+                        <button @click="requestRemove('line', l.code, l.name)" class="text-red-500 active:scale-95 transition-transform ml-3">
                             <span class="material-symbols-outlined" style="font-variation-settings:'FILL'1">favorite</span>
                         </button>
                     </div>
                 </div>
             </div>
         </section>
+
+        <Modal
+            :is-open="confirmRemove !== null"
+            :on-close="() => confirmRemove = null"
+            :title="`Eliminar ${confirmRemove?.type === 'stop' ? 'parada' : 'línea'}`"
+            :subtitle="confirmRemove?.name"
+            max-width="max-w-sm"
+        >
+            <p class="text-sm text-slate-600">¿Estás seguro de que quieres eliminar esta {{ confirmRemove?.type === 'stop' ? 'parada' : 'línea' }} de tus favoritos?</p>
+            <template #footer>
+                <button @click="confirmRemove = null" class="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer">
+                    Cancelar
+                </button>
+                <button @click="confirmRemoveItem" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 transition-colors cursor-pointer">
+                    Eliminar
+                </button>
+            </template>
+        </Modal>
         <div class="h-24"></div>
     </main>
 </template>
