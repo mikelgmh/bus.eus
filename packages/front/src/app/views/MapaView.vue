@@ -37,6 +37,7 @@ let stopMarkers: L.Marker[] = [];
 let vehicleMarkers: L.Marker[] = [];
 let focusTooltip: L.Tooltip | null = null;
 let mapInitialized = false;
+let initialLinesLoaded = false;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -129,6 +130,7 @@ function initMap(center: [number, number]) {
             }
         }
         nearbyLinesLoading.value = false;
+        initialLinesLoaded = true;
     }
 
     updateNearbyStops();
@@ -187,12 +189,13 @@ function requestLocation() {
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
             locationPermission.value = 'granted';
-            if (!mapInitialized) {
-                initMap([latitude, longitude]);
-                mapInitialized = true;
-            } else if (map) {
+            if (map) {
                 map.setView([latitude, longitude], 15, { animate: false });
                 userMarker?.setLatLng([latitude, longitude]);
+                // Re-fetch nearby lines for the new location
+                if (initialLinesLoaded) {
+                    map.fire('moveend');
+                }
             }
         },
         (err) => {
@@ -210,10 +213,6 @@ function requestLocation() {
                 locationPermission.value = 'error';
                 locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
             }
-            if (!mapInitialized) {
-                initMap([43.26, -2.93]);
-                mapInitialized = true;
-            }
         },
         { enableHighAccuracy: false, timeout: 15000 },
     );
@@ -221,8 +220,16 @@ function requestLocation() {
 }
 
 onMounted(() => {
-    console.log("[geo] onMounted, requesting location first");
-    if (!navigator.geolocation) { console.log("[geo] geolocation NOT available"); locationPermission.value = 'denied'; locationError.value = "Geolocalización no disponible"; initMap([43.26, -2.93]); mapInitialized = true; return; }
+    console.log("[geo] onMounted, initMap with default location immediately");
+    initMap([43.26, -2.93]);
+    mapInitialized = true;
+
+    if (!navigator.geolocation) {
+        console.log("[geo] geolocation NOT available");
+        locationPermission.value = 'denied';
+        locationError.value = "Geolocalización no disponible";
+        return;
+    }
     locationPermission.value = 'prompt';
     requestLocation();
 });
