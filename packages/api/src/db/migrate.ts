@@ -98,6 +98,21 @@ export async function runMigrations() {
     await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_code varchar(20)`);
     await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_description text`);
 
+    // Manual notices table (not in git-tracked migrations because drizzle/ is gitignored)
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "notices" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "title" text NOT NULL,
+            "message" text NOT NULL,
+            "type" varchar(10) DEFAULT 'info' NOT NULL,
+            "active" boolean DEFAULT true NOT NULL,
+            "start_date" timestamp NOT NULL,
+            "end_date" timestamp,
+            "created_at" timestamp DEFAULT now(),
+            "updated_at" timestamp DEFAULT now()
+        )
+    `);
+
     // Run SQL migration files ONLY for unapplied migrations
     const migrationsFolder = findMigrationsFolder();
     if (migrationsFolder) {

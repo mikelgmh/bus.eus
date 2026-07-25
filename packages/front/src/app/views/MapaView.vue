@@ -17,11 +17,38 @@ const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'error' | 'load
 const cleanupFns: Array<() => void> = [];
 const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
+const nearbyPage = ref(1);
+const nearbyTotal = ref(0);
+const nearbyLoadingMore = ref(false);
+const sentinelEl = ref<HTMLElement | null>(null);
+const timesFetchedSet = new Set<string>();
+let sentinelObserver: IntersectionObserver | null = null;
+let loadNearbyLinesPage: ((reset: boolean) => Promise<void>) | null = null;
 
 const notices = ref<Array<{ id: number; title: string; message: string; type: string }>>([]);
 onMounted(async () => {
     const res = await fetch(`${API_URL}/api/notices`);
     if (res.ok) notices.value = await res.json();
+});
+
+async function loadMoreNearbyLines() {
+    if (nearbyLoadingMore.value || nearbyLines.value.length >= nearbyTotal.value) return;
+    nearbyPage.value++;
+    if (loadNearbyLinesPage) await loadNearbyLinesPage(false);
+}
+
+onMounted(() => {
+    sentinelObserver = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting) loadMoreNearbyLines();
+    }, { rootMargin: "200px" });
+});
+
+watch(sentinelEl, (el) => {
+    if (el && sentinelObserver) sentinelObserver.observe(el);
+});
+
+onUnmounted(() => {
+    if (sentinelObserver) sentinelObserver.disconnect();
 });
 
 const filteredLines = computed(() => {
@@ -79,9 +106,15 @@ function initMap(center: [number, number]) {
         });
     }
 
-    async function updateNearbyStops() {
+    async function updateNearbyStops(reset = true) {
         if (!map) return;
-        nearbyLinesLoading.value = true;
+        if (reset) {
+            nearbyLinesLoading.value = true;
+            nearbyPage.value = 1;
+            timesFetchedSet.clear();
+        } else {
+            nearbyLoadingMore.value = true;
+        }
         const bounds = map.getBounds();
         const c = bounds.getCenter();
         const ne = bounds.getNorthEast();
@@ -99,18 +132,23 @@ function initMap(center: [number, number]) {
             }
         }
 
-        const data = await api<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
-        if (!data) { nearbyLinesLoading.value = false; return; }
-        nearbyLines.value = data.map((l) => ({
+        const res = await api<{ data: Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>; total: number }>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}&page=${nearbyPage.value}&limit=15`);
+        if (!res) { nearbyLinesLoading.value = false; nearbyLoadingMore.value = false; return; }
+        const mapped = res.data.map((l) => ({
             ...l,
             entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
         }));
+        if (reset) {
+            nearbyLines.value = mapped;
+        } else {
+            nearbyLines.value = [...nearbyLines.value, ...mapped];
+        }
+        nearbyTotal.value = res.total;
 
-        const timesFetched = new Set<string>();
-        for (const nl of nearbyLines.value) {
+        for (const nl of mapped) {
             for (const entry of nl.entries) {
-                if (timesFetched.has(entry.stop.code)) continue;
-                timesFetched.add(entry.stop.code);
+                if (timesFetchedSet.has(entry.stop.code)) continue;
+                timesFetchedSet.add(entry.stop.code);
                 const _code = entry.stop.code;
                 const _line = nl.line;
                 const unsub = fetchTimesWithFallback(_code, (data: any) => {
@@ -137,11 +175,13 @@ function initMap(center: [number, number]) {
             }
         }
         nearbyLinesLoading.value = false;
-        initialLinesLoaded = true;
+        nearbyLoadingMore.value = false;
+        if (reset) initialLinesLoaded = true;
     }
 
-    updateNearbyStops();
-    map.on("moveend", updateNearbyStops);
+    loadNearbyLinesPage = updateNearbyStops;
+    updateNearbyStops(true);
+    map.on("moveend", () => updateNearbyStops(true));
 
     api<VehiclePos[]>("/api/vehicles").then((v) => {
         if (v) {
@@ -358,6 +398,12 @@ onUnmounted(() => {
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
                     <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationPermission === 'error' ? "No hay líneas cercanas sin ubicación" : locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
                 </div>
+
+                <!-- Infinite scroll sentinel -->
+                <div ref="sentinelEl" v-if="nearbyLines.length < nearbyTotal" class="flex justify-center py-4">
+                    <span v-if="nearbyLoadingMore" class="material-symbols-outlined text-slate-300 animate-spin">progress_activity</span>
+                </div>
+
                 <div class="h-24"></div>
             </section>
         </div>

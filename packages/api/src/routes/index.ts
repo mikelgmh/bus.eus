@@ -135,7 +135,9 @@ export const apiRoutes = new Elysia()
         const lat = parseFloat(query.lat as string);
         const lon = parseFloat(query.lon as string);
         const radius = parseFloat(query.radius as string) || 1;
-        if (isNaN(lat) || isNaN(lon)) return [];
+        const page = Math.max(1, parseInt(query.page as string) || 1);
+        const limit = Math.min(Math.max(1, parseInt(query.limit as string) || 15), 100);
+        if (isNaN(lat) || isNaN(lon)) return { data: [], total: 0, page, limit };
         const seen = new Set<string>();
         const entryMap = new Map<string, { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number } }>();
         // Nearby lines from in-memory Bizkaibus data
@@ -266,7 +268,9 @@ export const apiRoutes = new Elysia()
         }
         const result = Array.from(grouped.values());
         result.sort((a, b) => Math.min(...a.entries.map((e) => e.stop.distance)) - Math.min(...b.entries.map((e) => e.stop.distance)));
-        return result.slice(0, 30);
+        const total = result.length;
+        const offset = (page - 1) * limit;
+        return { data: result.slice(offset, offset + limit), total, page, limit };
     })
     .get("/api/lines", async ({ query: { company } }) => {
         const q = db
