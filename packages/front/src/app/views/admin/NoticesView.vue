@@ -31,8 +31,8 @@ const form = ref({
 });
 
 async function getToken() {
-    const session = await authClient.getSession();
-    return session?.data?.accessToken || "";
+    const { data: session } = await authClient.getSession();
+    return session?.session?.token || "";
 }
 
 async function fetchNotices() {
