@@ -31,6 +31,9 @@ const parser = new XMLParser({
 let stopNameToNodes: Map<string, Set<string>> | null = null;
 let mappingPromise: Promise<void> | null = null;
 
+// In-memory cache: line code → derived destination name
+const lineDestinyCache = new Map<string, string>();
+
 // Exported for testing — resets the cached stop mapping
 export function __resetStopMappingForTest() {
     stopNameToNodes = null;
@@ -398,6 +401,26 @@ class KbusProvider implements TransportProvider {
             }
         }
 
+        // When the API returns the line number as the destination, derive from line description
+        for (const item of results) {
+            if (!item.destiny || item.destiny === item.line) {
+                const cached = lineDestinyCache.get(item.line);
+                if (cached) {
+                    item.destiny = cached;
+                } else {
+                    try {
+                        const [row] = await db.select({ description: lines.description })
+                            .from(lines).where(eq(lines.code, item.line)).limit(1);
+                        if (row?.description) {
+                            const parts = row.description.split(/\s*-\s*/).filter(Boolean);
+                            const dest = parts[parts.length - 1]?.trim() || row.description;
+                            lineDestinyCache.set(item.line, dest);
+                            item.destiny = dest;
+                        }
+                    } catch {}
+                }
+            }
+        }
         return results;
     }
 
