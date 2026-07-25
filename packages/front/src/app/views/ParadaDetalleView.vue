@@ -82,9 +82,11 @@ onMounted(async () => {
         }
     }
     fetchTimes();
+    addVisibilityHandler();
 });
 
 onUnmounted(() => {
+    removeVisibilityHandler();
     if (stopMap) { stopMap.remove(); stopMap = null; }
     if (unsubTimes) unsubTimes();
 });
@@ -96,6 +98,24 @@ function fetchTimes() {
         stopTimes.value = data as Array<{ minutes: number[]; destiny: string; line: string }>;
         timesLoading.value = false;
     }, 5000, stopCompany.value || undefined);
+}
+
+let visibilityHandler: (() => void) | null = null;
+function addVisibilityHandler() {
+    if (typeof document === "undefined" || visibilityHandler) return;
+    visibilityHandler = () => {
+        if (document.visibilityState === "visible") {
+            stopTimes.value = [];
+            timesLoading.value = true;
+        }
+    };
+    document.addEventListener("visibilitychange", visibilityHandler);
+}
+function removeVisibilityHandler() {
+    if (typeof document !== "undefined" && visibilityHandler) {
+        document.removeEventListener("visibilitychange", visibilityHandler);
+        visibilityHandler = null;
+    }
 }
 
 const nearbyCards = computed(() => {

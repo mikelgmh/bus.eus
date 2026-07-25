@@ -150,10 +150,30 @@ function toggleStopTimes(code: string) {
         expandedStopCode.value = null;
         stopTimes.value = [];
         if (unsubTimes) { unsubTimes(); unsubTimes = null; }
+        removeVisibilityHandler();
         return;
     }
     expandedStopCode.value = code;
     fetchStopTimes(code);
+    addVisibilityHandler();
+}
+
+let visibilityHandler: (() => void) | null = null;
+function addVisibilityHandler() {
+    if (typeof document === "undefined" || visibilityHandler) return;
+    visibilityHandler = () => {
+        if (document.visibilityState === "visible" && expandedStopCode.value) {
+            stopTimes.value = [];
+            timesLoading.value = true;
+        }
+    };
+    document.addEventListener("visibilitychange", visibilityHandler);
+}
+function removeVisibilityHandler() {
+    if (typeof document !== "undefined" && visibilityHandler) {
+        document.removeEventListener("visibilitychange", visibilityHandler);
+        visibilityHandler = null;
+    }
 }
 
 function measureStopDots() {
@@ -482,6 +502,7 @@ watch(stops, () => nextTick(() => setTimeout(measureStopDots, 50)));
 watch(line, () => nextTick(() => setTimeout(checkNameOverflow, 50)));
 
 onUnmounted(() => {
+    removeVisibilityHandler();
     if (map) {
         map.remove();
         map = null;
