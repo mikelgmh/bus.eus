@@ -80,6 +80,16 @@ function cleanCode(code: string): string {
     return code.trim();
 }
 
+/**
+ * Returns the UTC offset in minutes for a given IANA timezone at a given Date.
+ * e.g. for Europe/Madrid in summer → 120 (CEST = UTC+2).
+ */
+function getTzOffset(tz: string, date: Date): number {
+    const tzDate = new Date(date.toLocaleString("sv", { timeZone: tz }).replace(" ", "T") + "Z");
+    const utcDate = new Date(date.toLocaleString("sv", { timeZone: "UTC" }).replace(" ", "T") + "Z");
+    return Math.round((tzDate.getTime() - utcDate.getTime()) / 60000);
+}
+
 class RenfeProvider implements TransportProvider {
     id = COMPANY;
     name = "Renfe Cercanías";
@@ -311,11 +321,17 @@ class RenfeProvider implements TransportProvider {
         const allDepartures: Array<{ minutes: number; destiny: string; line: string }> = [];
 
         // Helper to parse "18-07-2026 11:20:00" → minutes from now
+        // The EPE API returns times in Europe/Madrid timezone (CET/CEST).
+        // Since the server may run in UTC, we must adjust the timezone offset.
         function parseDeparture(line: string, dateStr: string, destiny: string) {
             const [datePart, timePart] = dateStr.split(" ");
             const [day, month, year] = datePart.split("-").map(Number);
             const [hour, minute] = timePart.split(":").map(Number);
-            const departure = new Date(year, month - 1, day, hour, minute);
+            // Create the date as if the components were UTC
+            const utcMs = Date.UTC(year, month - 1, day, hour, minute);
+            // Get Europe/Madrid UTC offset at that moment and subtract it
+            const offsetMin = getTzOffset("Europe/Madrid", new Date(utcMs));
+            const departure = new Date(utcMs - offsetMin * 60000);
             return {
                 minutes: Math.max(0, Math.round((departure.getTime() - now) / 60000)),
                 destiny,
