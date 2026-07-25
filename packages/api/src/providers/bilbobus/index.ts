@@ -92,6 +92,28 @@ let gtfsTrips: Map<string, { routeId: string; direction: string }> | null = null
 let gtfsRoutes: Map<string, string> | null = null;
 // Description cache for line codes (avoids repeated DB queries)
 const lineDescCache = new Map<string, string>();
+
+/** When the API returns the line number as the destination, derive from the line description */
+async function enrichDestiny(results: ProviderStopTime[]): Promise<void> {
+    if (!results.length) return;
+    for (const item of results) {
+        if (!item.destiny || item.destiny === item.line) {
+            let desc = lineDescCache.get(item.line);
+            if (!desc) {
+                try {
+                    const [row] = await db.select({ description: lines.description })
+                        .from(lines).where(eq(lines.code, item.line)).limit(1);
+                    desc = row?.description || "";
+                    if (desc) lineDescCache.set(item.line, desc);
+                } catch { continue; }
+            }
+            if (desc && desc !== item.line) {
+                const parts = desc.split(" - ");
+                item.destiny = parts[parts.length - 1]?.trim() || desc;
+            }
+        }
+    }
+}
 // Reusable session cookies for line API (all cookies including TS)
 let sessionCookies = "";
 let sessionTimestamp = 0;
@@ -239,7 +261,7 @@ const BROWSER_HEADERS = {
 };
 
 /** Compute next bus minutes from GTFS static schedule for a given stop code */
-function computeGtfsTimes(stopCode: string): Array<{ lineCode: string; minutes: number; description: string }> | null {
+async function computeGtfsTimes(stopCode: string): Promise<Array<{ lineCode: string; minutes: number; description: string }> | null> {
     if (!gtfsSchedule) return null;
     const entries = gtfsSchedule.get(stopCode);
     if (!entries || entries.length === 0) return null;
@@ -258,7 +280,16 @@ function computeGtfsTimes(stopCode: string): Array<{ lineCode: string; minutes: 
         // If no more today, wrap to first tomorrow
         if (nextSecs === undefined) nextSecs = arrivals[0] + 86400;
         const diffMin = Math.round((nextSecs - currentSecs) / 60);
-        const desc = lineDescCache.get(lineCode) || lineCode;
+        // Look up description from cache or DB
+        let desc = lineDescCache.get(lineCode);
+        if (!desc) {
+            try {
+                const [row] = await db.select({ description: lines.description })
+                    .from(lines).where(eq(lines.code, lineCode)).limit(1);
+                desc = row?.description || lineCode;
+                lineDescCache.set(lineCode, desc);
+            } catch { desc = lineCode; }
+        }
         results.push({ lineCode, minutes: Math.max(0, diffMin), description: desc });
     }
     return results;
@@ -524,6 +555,7 @@ class BilbobusProvider implements TransportProvider {
                     results.push({ minutes: [stopEntry.tiempo, 0], destiny, line: lineCode });
                 }
                 if (results.length > 0) {
+                    await enrichDestiny(results);
                     logger.info({ stopCode, count: results.length, elapsed: Date.now() - _start }, "Bilbobus: live times SUCCESS");
                     return results;
                 }
@@ -550,6 +582,7 @@ class BilbobusProvider implements TransportProvider {
                 csvResults.push({ minutes: [row.minutes, 0], destiny, line: row.lineCode });
             }
             if (csvResults.length > 0) {
+                await enrichDestiny(csvResults);
                 logger.info({ stopCode, numericCode, count: csvResults.length, elapsed: Date.now() - _start, source: "csv" }, "Bilbobus: CSV fallback times");
                 return csvResults;
             }
@@ -557,12 +590,13 @@ class BilbobusProvider implements TransportProvider {
 
         // Fallback 2: GTFS static schedule (no real-time, but better than nothing)
         logger.info({ stopCode, numericCode }, "Bilbobus: falling back to GTFS schedule");
-        const gtfsTimes = computeGtfsTimes(numericCode);
+        const gtfsTimes = await computeGtfsTimes(numericCode);
         if (gtfsTimes && gtfsTimes.length > 0) {
             const results: ProviderStopTime[] = gtfsTimes.map((t) => {
                 const destiny = t.description.split(" - ").pop()?.trim() || "";
                 return { minutes: [t.minutes, 0], destiny, line: t.lineCode };
             });
+            await enrichDestiny(results);
             logger.info({ stopCode, count: results.length, source: MSG_GTFS }, "Bilbobus: GTFS schedule times");
             return results;
         }
