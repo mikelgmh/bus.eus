@@ -71,7 +71,6 @@ async function firstSuccessfulResult(code: string): Promise<unknown[]> {
 
         if (total === 0) {
             logger.warn({ code, pending: [...pendingForCode] }, "firstSuccessfulResult: all providers were pending, returning empty");
-            pendingProviders.delete(code);
             resolve([]);
         }
     });

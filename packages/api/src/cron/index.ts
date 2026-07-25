@@ -11,10 +11,10 @@ const FULL_SYNC_INTERVAL = 3_600_000;
 const ALERTS_INTERVAL = 120_000;
 const STOP_TIMES_INTERVAL = 30_000;
 
-let fullSyncTimer: ReturnType<typeof setInterval> | null = null;
-let vehicleTimer: ReturnType<typeof setInterval> | null = null;
-let alertsTimer: ReturnType<typeof setInterval> | null = null;
-let stopTimesTimer: ReturnType<typeof setInterval> | null = null;
+let fullSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let vehicleTimer: ReturnType<typeof setTimeout> | null = null;
+let alertsTimer: ReturnType<typeof setTimeout> | null = null;
+let stopTimesTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function refreshPopularStops() {
     const topics = getTopicsWithSubscribers();
@@ -42,32 +42,41 @@ async function refreshPopularStops() {
 export function startCronJobs() {
     logger.info("Starting scheduled jobs");
 
-    syncAll().catch((e) => logger.error(e, "Initial sync failed"));
-    syncVehiclePositions().catch((e) => logger.error(e, "Initial vehicle sync failed"));
-    syncAlerts().catch((e) => logger.error(e, "Initial alerts sync failed"));
-    syncTripUpdates().catch((e) => logger.error(e, "Initial trip updates sync failed"));
+    const runFullSync = async () => {
+        try { await syncAll(); } catch (e) { logger.error(e, "Full sync failed"); }
+        fullSyncTimer = setTimeout(runFullSync, FULL_SYNC_INTERVAL);
+    };
 
-    fullSyncTimer = setInterval(() => {
-        syncAll().catch((e) => logger.error(e, "Full sync failed"));
-    }, FULL_SYNC_INTERVAL);
+    const runVehicleSync = async () => {
+        try { await syncVehiclePositions(); } catch (e) { logger.error(e, "Vehicle sync failed"); }
+        vehicleTimer = setTimeout(runVehicleSync, VEHICLE_INTERVAL);
+    };
 
-    vehicleTimer = setInterval(() => {
-        syncVehiclePositions().catch((e) => logger.error(e, "Vehicle sync failed"));
-    }, VEHICLE_INTERVAL);
+    const runAlertsSync = async () => {
+        try {
+            await Promise.all([
+                syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
+                syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
+            ]);
+        } catch (e) {}
+        alertsTimer = setTimeout(runAlertsSync, ALERTS_INTERVAL);
+    };
 
-    alertsTimer = setInterval(() => {
-        Promise.all([
-            syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
-            syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
-        ]);
-    }, ALERTS_INTERVAL);
+    const runStopTimesSync = async () => {
+        try { await refreshPopularStops(); } catch (e) { logger.error(e, "Stop times sync failed"); }
+        stopTimesTimer = setTimeout(runStopTimesSync, STOP_TIMES_INTERVAL);
+    };
 
-    stopTimesTimer = setInterval(refreshPopularStops, STOP_TIMES_INTERVAL);
+    // Trigger initial runs (these will schedule their next runs recursively when done)
+    runFullSync();
+    runVehicleSync();
+    runAlertsSync();
+    runStopTimesSync();
 }
 
 export function stopCronJobs() {
-    if (fullSyncTimer) clearInterval(fullSyncTimer);
-    if (vehicleTimer) clearInterval(vehicleTimer);
-    if (alertsTimer) clearInterval(alertsTimer);
-    if (stopTimesTimer) clearInterval(stopTimesTimer);
+    if (fullSyncTimer) clearTimeout(fullSyncTimer);
+    if (vehicleTimer) clearTimeout(vehicleTimer);
+    if (alertsTimer) clearTimeout(alertsTimer);
+    if (stopTimesTimer) clearTimeout(stopTimesTimer);
 }
