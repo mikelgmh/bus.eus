@@ -64,6 +64,10 @@ async function logout() {
                     <span class="material-symbols-outlined text-lg">error_outline</span>
                     Logs
                 </router-link>
+                <router-link to="/admin/avisos" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
+                    <span class="material-symbols-outlined text-lg">campaign</span>
+                    Avisos
+                </router-link>
             </nav>
             <div class="p-3 border-t border-gray-100">
                 <button @click="logout" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors w-full">

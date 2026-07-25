@@ -101,6 +101,18 @@ export const schedules = pgTable("schedules", {
     updatedAt: timestamp("updated_at").defaultNow(),
 });
 
+export const notices = pgTable("notices", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    title: text("title").notNull(),
+    message: text("message").notNull(),
+    type: varchar("type", { length: 10 }).notNull().default("info"),
+    active: boolean("active").notNull().default(true),
+    startDate: timestamp("start_date").notNull(),
+    endDate: timestamp("end_date"),
+    createdAt: timestamp("created_at").defaultNow(),
+    updatedAt: timestamp("updated_at").defaultNow(),
+});
+
 export const vehiclePositions = pgTable("vehicle_positions", {
     id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
     vehicleRef: varchar("vehicle_ref", { length: 20 }).notNull(),

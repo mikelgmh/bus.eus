@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import { adminMiddleware } from "../middlewares/admin-middleware";
 import { getAllProviders } from "../providers/registry";
 import { db } from "../db";
-import { lines, operators, stops } from "../db/schema";
+import { lines, operators, stops, notices } from "../db/schema";
 import { eq, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { logger } from "../lib/logger";
@@ -265,4 +265,37 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             cachedVehicles: Array.isArray(vehicleCount) ? vehicleCount.length : 0,
             timestamp: new Date().toISOString(),
         };
+    })
+    .get("/notices", async () => {
+        const data = await db.select().from(notices).orderBy(sql`${notices.createdAt} desc`);
+        return { data };
+    })
+    .post("/notices", async ({ body }) => {
+        const { title, message, type, active, startDate, endDate } = body as any;
+        const [notice] = await db.insert(notices).values({
+            title,
+            message,
+            type: type || "info",
+            active: active ?? true,
+            startDate: new Date(startDate),
+            endDate: endDate ? new Date(endDate) : null,
+        }).returning();
+        return { success: true, notice };
+    })
+    .put("/notices/:id", async ({ params: { id }, body }) => {
+        const { title, message, type, active, startDate, endDate } = body as any;
+        const [notice] = await db.update(notices).set({
+            title,
+            message,
+            type,
+            active,
+            startDate: new Date(startDate),
+            endDate: endDate ? new Date(endDate) : null,
+            updatedAt: new Date(),
+        }).where(eq(notices.id, Number(id))).returning();
+        return { success: true, notice };
+    })
+    .delete("/notices/:id", async ({ params: { id } }) => {
+        await db.delete(notices).where(eq(notices.id, Number(id)));
+        return { success: true };
     });

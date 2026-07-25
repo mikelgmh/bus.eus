@@ -9,8 +9,9 @@ import {
     vehiclePositions,
     schedules,
     lineStops,
+    notices,
 } from "../db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, or, lte, gte, isNull, sql } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
@@ -430,6 +431,19 @@ export const apiRoutes = new Elysia()
         const alerts = cache.get("serviceAlerts") as Array<{ affectedLines: string[] }> | null;
         if (!alerts) return [];
         return alerts.filter((a) => a.affectedLines.includes(lineCode));
+    })
+    .get("/api/notices", async () => {
+        const now = new Date();
+        const activeNotices = await db.select().from(notices)
+            .where(
+                and(
+                    eq(notices.active, true),
+                    lte(notices.startDate, now),
+                    or(isNull(notices.endDate), gte(notices.endDate, now)),
+                )
+            )
+            .orderBy(sql`${notices.createdAt} desc`);
+        return activeNotices;
     })
     .get("/api/trip-updates", async () => {
         const updates = cache.get("tripUpdates");

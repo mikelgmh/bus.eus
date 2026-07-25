@@ -4,6 +4,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { getLineColor } from "../../lib/line-colors";
+import { API_URL } from "../../lib/api-url";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 
 const vehicles = ref<VehiclePos[]>([]);
@@ -16,6 +17,12 @@ const locationPermission = ref<'prompt' | 'granted' | 'denied' | 'error' | 'load
 const cleanupFns: Array<() => void> = [];
 const { fetchTimesWithFallback } = useWebSocket();
 const searchQuery = ref("");
+
+const notices = ref<Array<{ id: number; title: string; message: string; type: string }>>([]);
+onMounted(async () => {
+    const res = await fetch(`${API_URL}/api/notices`);
+    if (res.ok) notices.value = await res.json();
+});
 
 const filteredLines = computed(() => {
     const q = searchQuery.value.toLowerCase().trim();
@@ -282,6 +289,32 @@ onUnmounted(() => {
                         <span class="material-symbols-outlined text-orange-600 text-[18px] shrink-0 mt-0.5">gps_off</span>
                         <p class="text-xs text-orange-800 leading-relaxed">{{ locationError || "No se ha podido determinar la ubicación. Activa el GPS o WiFi e inténtalo de nuevo." }}</p>
                     </div>
+
+                    <!-- Active notices -->
+                    <div v-for="n in notices" :key="n.id" class="mb-3 flex items-start gap-2.5 rounded-xl p-3.5" :class="{
+                        'bg-blue-50 border border-blue-200': n.type === 'info',
+                        'bg-amber-50 border border-amber-200': n.type === 'warning',
+                        'bg-red-50 border border-red-200': n.type === 'error',
+                    }">
+                        <span class="material-symbols-outlined text-[18px] shrink-0 mt-0.5" :class="{
+                            'text-blue-600': n.type === 'info',
+                            'text-amber-600': n.type === 'warning',
+                            'text-red-600': n.type === 'error',
+                        }">{{ n.type === 'error' ? 'error' : n.type === 'warning' ? 'warning' : 'info' }}</span>
+                        <div>
+                            <p v-if="n.title" class="text-xs font-bold" :class="{
+                                'text-blue-800': n.type === 'info',
+                                'text-amber-800': n.type === 'warning',
+                                'text-red-800': n.type === 'error',
+                            }">{{ n.title }}</p>
+                            <p class="text-xs leading-relaxed" :class="{
+                                'text-blue-800': n.type === 'info',
+                                'text-amber-800': n.type === 'warning',
+                                'text-red-800': n.type === 'error',
+                            }">{{ n.message }}</p>
+                        </div>
+                    </div>
+
                     <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">Cerca de ti</p>
                     <h1 class="mt-0.5 text-xl font-bold tracking-tight">Líneas cercanas</h1>
                     <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
