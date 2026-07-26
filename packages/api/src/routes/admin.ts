@@ -75,7 +75,11 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         const stream = new ReadableStream({
             async start(controller) {
                 const send = (type: string, message: string, data?: unknown) => {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                    try {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                    } catch {
+                        // Stream may have been closed by client during long operations
+                    }
                 };
 
                 const countForCompany = (table: any) =>
@@ -133,7 +137,11 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         const stream = new ReadableStream({
             async start(controller) {
                 const send = (type: string, message: string, data?: unknown) => {
-                    controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                    try {
+                        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ type, message, data, timestamp: new Date().toISOString() })}\n\n`));
+                    } catch {
+                        // Stream may have been closed by client during long operations
+                    }
                 };
 
                 send("start", "Iniciando sincronización completa...");
