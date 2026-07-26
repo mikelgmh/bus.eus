@@ -110,6 +110,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
 
                     send("done", `Sincronización de ${provider.name} completada`);
                 } catch (e: any) {
+                    logger.error(e, "Sync failed for %s", provider.id);
                     send("error", `Error: ${e?.message || "Error desconocido"}`);
                     send("done", "Sincronización finalizada con errores");
                 } finally {
@@ -151,6 +152,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                         else if (linesDiff < 0) send("success", `[${p.name}] Líneas: ${linesBefore} → ${linesAfter} (${linesDiff})`);
                         else send("info", `[${p.name}] Líneas: sin cambios (${linesAfter})`);
                     } catch (e: any) {
+                        logger.error(e, "Sync lines failed for %s", p.id);
                         send("error", `[${p.name}] Error en líneas: ${e?.message || "Error desconocido"}`);
                     }
 
@@ -164,6 +166,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                         else if (stopsDiff < 0) send("success", `[${p.name}] Paradas: ${stopsBefore} → ${stopsAfter} (${stopsDiff})`);
                         else send("info", `[${p.name}] Paradas: sin cambios (${stopsAfter})`);
                     } catch (e: any) {
+                        logger.error(e, "Sync stops failed for %s", p.id);
                         send("error", `[${p.name}] Error en paradas: ${e?.message || "Error desconocido"}`);
                     }
 
