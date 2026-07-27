@@ -325,10 +325,18 @@ class EuskotrenProvider implements TransportProvider {
         const results: ProviderStopTime[] = [];
         for (const [lc, arrivals] of byLine) {
             arrivals.sort((a, b) => a - b);
-            let nextSecs = arrivals.find((s) => s >= currentSecs);
-            if (nextSecs === undefined) nextSecs = arrivals[0] + 86400;
+            const nextIdx = arrivals.findIndex((s) => s >= currentSecs);
+            let nextSecs: number;
+            let secondSecs: number | undefined;
+            if (nextIdx >= 0) {
+                nextSecs = arrivals[nextIdx];
+                secondSecs = arrivals.length > nextIdx + 1 ? arrivals[nextIdx + 1] : undefined;
+            } else {
+                nextSecs = arrivals[0] + 86400;
+                secondSecs = arrivals.length > 1 ? arrivals[1] + 86400 : undefined;
+            }
             const diffMin = Math.round((nextSecs - currentSecs) / 60);
-            const mins2 = arrivals.length > 1 ? Math.round((arrivals[1] >= currentSecs ? arrivals[1] : arrivals[1] + 86400 - currentSecs) / 60) : 0;
+            const mins2 = secondSecs !== undefined ? Math.round(Math.max(0, (secondSecs - currentSecs) / 60)) : 0;
             results.push({
                 minutes: [Math.max(0, diffMin), Math.max(0, mins2)],
                 destiny: LINE_DESCRIPTIONS[lc] || lc,
