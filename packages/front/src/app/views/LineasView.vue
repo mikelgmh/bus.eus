@@ -44,11 +44,20 @@ const groupedLines = computed(() => {
     return Array.from(map.entries());
 });
 
-function goToLine(code: string) {
+function saveLineasState() {
     const main = document.querySelector("main");
     if (main) sessionStorage.setItem("lineas-scroll", String(main.scrollTop));
+    sessionStorage.setItem("lineas-filter", JSON.stringify({ company: activeCompany.value, query: search.value }));
+}
+
+function goToLine(code: string) {
+    saveLineasState();
     router.push({ path: `/lineas/${code}` });
 }
+
+onBeforeUnmount(() => {
+    saveLineasState();
+});
 
 async function loadLines() {
     linesLoading.value = true;
@@ -67,6 +76,16 @@ onMounted(async () => {
     if (data) lines.value = data;
     if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
     linesLoading.value = false;
+
+    const savedFilter = sessionStorage.getItem("lineas-filter");
+    if (savedFilter) {
+        try {
+            const { company, query } = JSON.parse(savedFilter);
+            if (company) activeCompany.value = company;
+            if (query) search.value = query;
+        } catch {}
+        sessionStorage.removeItem("lineas-filter");
+    }
 
     nextTick(() => {
         const saved = sessionStorage.getItem("lineas-scroll");
