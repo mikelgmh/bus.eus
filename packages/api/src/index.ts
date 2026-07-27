@@ -30,14 +30,14 @@ const app = new Elysia()
     .use(adminRoutes)
     .mount(auth.handler)
     .use(cron({
-        name: "euskotren-gtfs-sync",
+        name: "gtfs-static-sync",
         pattern: Patterns.everyDayAt("04:00"),
         run() {
-            logger.info("cron: starting daily GTFS sync for euskotren");
+            logger.info("cron: starting daily GTFS sync");
             for (const provider of getAllProviders()) {
-                if (provider.id === "euskotren") {
-                    provider.syncLines().catch((e) => logger.error(e, "euskotren: daily lines sync failed"));
-                    provider.syncStops().catch((e) => logger.error(e, "euskotren: daily stops sync failed"));
+                if (provider.id === "euskotren" || provider.id === "bilbobus" || provider.id === "kbus") {
+                    provider.syncLines().catch((e) => logger.error(e, "%s: daily lines sync failed", provider.id));
+                    provider.syncStops().catch((e) => logger.error(e, "%s: daily stops sync failed", provider.id));
                 }
             }
         },
