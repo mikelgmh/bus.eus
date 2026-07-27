@@ -272,7 +272,8 @@ class EuskotrenProvider implements TransportProvider {
                     const code = stopIdToCode(st.stop_id || "");
                     if (!code) continue;
                     const parts = (st.arrival_time || "00:00:00").split(":");
-                    const secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                    let secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                    if (secs >= 86400) secs -= 86400;
                     if (!schedule.has(code)) schedule.set(code, []);
                     schedule.get(code)!.push({ lineCode: lc, arrivalSeconds: secs, tripId: st.trip_id });
                 }
@@ -315,16 +316,16 @@ class EuskotrenProvider implements TransportProvider {
         const now = new Date();
         const currentSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
 
-        // Group arrivals by line, then find next departure per line (allow wrap past midnight)
-        const byLine = new Map<string, number[]>();
+        // Group unique arrival times by line, then find next departure per line (allow wrap past midnight)
+        const byLine = new Map<string, Set<number>>();
         for (const e of entries) {
-            if (!byLine.has(e.lineCode)) byLine.set(e.lineCode, []);
-            byLine.get(e.lineCode)!.push(e.arrivalSeconds);
+            if (!byLine.has(e.lineCode)) byLine.set(e.lineCode, new Set());
+            byLine.get(e.lineCode)!.add(e.arrivalSeconds);
         }
 
         const results: ProviderStopTime[] = [];
-        for (const [lc, arrivals] of byLine) {
-            arrivals.sort((a, b) => a - b);
+        for (const [lc, secSet] of byLine) {
+            const arrivals = Array.from(secSet).sort((a, b) => a - b);
             const nextIdx = arrivals.findIndex((s) => s >= currentSecs);
             let nextSecs: number;
             let secondSecs: number | undefined;
