@@ -11,6 +11,7 @@
         "migrate": "drizzle-kit migrate"
     },
     "dependencies": {
+        "@elysia/cron": "^1.4.2",
         "@elysiajs/cors": "^1.2.0",
         "adm-zip": "^0.6.0",
         "bcryptjs": "^3.0.3",

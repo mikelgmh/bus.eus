@@ -9,9 +9,37 @@ import { tmpdir } from "os";
 import AdmZip from "adm-zip";
 
 const COMPANY = "euskotren";
-const GTFS_URL = "https://www.geo.euskadi.eus/cartografia/DatosDescarga/Transporte/Moveuskadi/Euskotren/google_transit.zip";
 const GTFS_RT_TRIP_UPDATES = "https://gtfs.euskotren.eus/Euskotren_tripupdate.pb";
 const FETCH_TIMEOUT = 120_000;
+
+const NAP_API_BASE = "https://nap.transportes.gob.es/api";
+const NAP_FICHERO_ID = 1263; // Euskotren GTFS-ZIP ficheroId
+
+// In-memory GTFS schedule built during syncStops, used as fallback in fetchStopTimes
+let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
+
+async function getNapDownloadUrl(): Promise<string | null> {
+    const apiKey = process.env.NAP_API_KEY;
+    if (!apiKey) {
+        logger.warn("euskotren: NAP_API_KEY not set");
+        return null;
+    }
+    try {
+        const res = await fetch(`${NAP_API_BASE}/Fichero/downloadLink/${NAP_FICHERO_ID}`, {
+            headers: { ApiKey: apiKey, accept: "application/json" },
+            signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) {
+            logger.warn({ status: res.status }, "euskotren: NAP API returned error");
+            return null;
+        }
+        const url: string = await res.json();
+        return url;
+    } catch (e) {
+        logger.warn(e, "euskotren: failed to get NAP download URL");
+        return null;
+    }
+}
 
 // Known line codes and their descriptions
 const LINE_DESCRIPTIONS: Record<string, string> = {
@@ -55,20 +83,39 @@ function readCsv(path: string): Array<Record<string, string>> {
     });
 }
 
+const GTFS_TMPDIR = join(tmpdir(), "euskotren-gtfs");
+const LAST_SYNC_FILE = join(GTFS_TMPDIR, ".lastsync");
+const ONE_DAY_MS = 86_400_000;
+
+/** Returns true if the cached GTFS files are less than 24h old */
+function hasFreshCache(): boolean {
+    try {
+        if (!existsSync(LAST_SYNC_FILE)) return false;
+        const ts = parseInt(readFileSync(LAST_SYNC_FILE, "utf8").trim(), 10);
+        if (isNaN(ts)) return false;
+        return Date.now() - ts < ONE_DAY_MS;
+    } catch {
+        return false;
+    }
+}
+
 async function downloadGtfs(): Promise<string | null> {
-    const tmpDir = join(tmpdir(), "euskotren-gtfs");
-    if (existsSync(tmpDir)) {
-        const existing = readCsv(join(tmpDir, "routes.txt"));
-        if (existing.length > 0) return tmpDir;
-        rmSync(tmpDir, { recursive: true, force: true });
+    const tmpDir = GTFS_TMPDIR;
+    // Reuse cached files if still fresh
+    if (hasFreshCache() && existsSync(join(tmpDir, "routes.txt"))) {
+        return tmpDir;
     }
     try {
-        const res = await fetch(GTFS_URL, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+        if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
+        const url = await getNapDownloadUrl();
+        if (!url) return null;
+        const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
         if (!res.ok || !res.body) return null;
         const buf = Buffer.from(await res.arrayBuffer());
         mkdirSync(tmpDir, { recursive: true });
         writeFileSync(join(tmpDir, "gtfs.zip"), buf);
         new AdmZip(join(tmpDir, "gtfs.zip")).extractAllTo(tmpDir, true);
+        writeFileSync(LAST_SYNC_FILE, String(Date.now()));
         return tmpDir;
     } catch (e) {
         logger.warn(e, "euskotren: GTFS download failed");
@@ -215,14 +262,35 @@ class EuskotrenProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted: lsInserted }, "euskotren: line-stops synced");
 
-            rmSync(dir, { recursive: true, force: true });
+            // Build in-memory schedule from stop_times for fetchStopTimes fallback
+            try {
+                const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
+                for (const st of stopTimesData) {
+                    const routeId = tripRouteMap.get(st.trip_id) || "";
+                    const lc = routeToLineMap.get(routeId);
+                    if (!lc) continue;
+                    const code = stopIdToCode(st.stop_id || "");
+                    if (!code) continue;
+                    const parts = (st.arrival_time || "00:00:00").split(":");
+                    const secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                    if (!schedule.has(code)) schedule.set(code, []);
+                    schedule.get(code)!.push({ lineCode: lc, arrivalSeconds: secs, tripId: st.trip_id });
+                }
+                gtfsSchedule = schedule;
+                const totalEntries = Array.from(schedule.values()).reduce((a, b) => a + b.length, 0);
+                logger.info({ stops: schedule.size, entries: totalEntries }, "euskotren: GTFS schedule cached");
+            } catch (e) {
+                logger.warn(e, "euskotren: GTFS schedule build failed");
+            }
+
+            // Keep GTFS files cached in tmpdir for next startup / fetchStopTimes
         } catch (e) {
             logger.error(e, "euskotren: stops sync failed");
         }
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
-        // Try GTFS-RT trip updates (real-time)
+        // Try GTFS-RT trip updates (real-time) — currently always falls through
         try {
             const res = await fetch(GTFS_RT_TRIP_UPDATES, {
                 headers: {
@@ -233,78 +301,43 @@ class EuskotrenProvider implements TransportProvider {
             });
             if (res.ok) {
                 // GTFS-RT protobuf parsing would go here
-                // For now, fall through to fallback
             }
         } catch { /* GTFS-RT unavailable */ }
 
-        // Static schedule fallback: compute next departures from GTFS stop_times
-        try {
-            const dir = await downloadGtfs();
-            if (!dir) return [];
-            const stopTimesData = readCsv(join(dir, "stop_times.txt"));
-            const tripsData = readCsv(join(dir, "trips.txt"));
-            const routesData = readCsv(join(dir, "routes.txt"));
-
-            const routeToLineMap = new Map<string, string>();
-            for (const r of routesData) {
-                const code = routeToLine(r.route_id, r.route_short_name || "");
-                if (code) routeToLineMap.set(r.route_id, code);
-            }
-
-            const tripLineMap = new Map<string, string>();
-            for (const t of tripsData) {
-                const lc = routeToLineMap.get(t.route_id || "");
-                if (lc) tripLineMap.set(t.trip_id, lc);
-            }
-
-            const now = new Date();
-            const currentSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-            const today = now.toISOString().slice(0, 10);
-
-            // Collect all departures for this stop code that happen today
-            const departures: Array<{ line: string; arrivalSecs: number }> = [];
-            for (const st of stopTimesData) {
-                const code = stopIdToCode(st.stop_id || "");
-                if (code !== stopCode) continue;
-                const lc = tripLineMap.get(st.trip_id || "");
-                if (!lc) continue;
-                const arrival = st.arrival_time || "";
-                const parts = arrival.split(":").map(Number);
-                if (parts.length < 3) continue;
-                let secs = parts[0] * 3600 + parts[1] * 60 + (parts[2] || 0);
-                // Handle times past midnight (>= 24:00:00)
-                if (secs >= 86400) secs -= 86400;
-                departures.push({ line: lc, arrivalSecs: secs });
-            }
-
-            // Find next departure per line
-            const perLine = new Map<string, number[]>();
-            for (const d of departures) {
-                let diff = d.arrivalSecs - currentSecs;
-                if (diff < 0) diff += 86400; // next day
-                if (!perLine.has(d.line)) perLine.set(d.line, []);
-                perLine.get(d.line)!.push(diff);
-            }
-
-            const results: ProviderStopTime[] = [];
-            for (const [lc, diffs] of perLine) {
-                diffs.sort((a, b) => a - b);
-                const mins1 = Math.round((diffs[0] || 0) / 60);
-                const mins2 = diffs.length > 1 ? Math.round(diffs[1] / 60) : 0;
-                results.push({
-                    minutes: [Math.max(0, mins1), Math.max(0, mins2)],
-                    destiny: LINE_DESCRIPTIONS[lc] || lc,
-                    line: lc,
-                });
-            }
-
-            rmSync(dir, { recursive: true, force: true });
-            results.sort((a, b) => a.minutes[0] - b.minutes[0]);
-            return results;
-        } catch (e) {
-            logger.warn(e, "euskotren: fetchStopTimes failed");
+        // Static schedule from GTFS (built during daily syncStops)
+        if (!gtfsSchedule) {
+            logger.warn("euskotren: no GTFS schedule available");
             return [];
         }
+        const entries = gtfsSchedule.get(stopCode);
+        if (!entries || entries.length === 0) return [];
+
+        const now = new Date();
+        const currentSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+
+        // Group arrivals by line, then find next departure per line (allow wrap past midnight)
+        const byLine = new Map<string, number[]>();
+        for (const e of entries) {
+            if (!byLine.has(e.lineCode)) byLine.set(e.lineCode, []);
+            byLine.get(e.lineCode)!.push(e.arrivalSeconds);
+        }
+
+        const results: ProviderStopTime[] = [];
+        for (const [lc, arrivals] of byLine) {
+            arrivals.sort((a, b) => a - b);
+            let nextSecs = arrivals.find((s) => s >= currentSecs);
+            if (nextSecs === undefined) nextSecs = arrivals[0] + 86400;
+            const diffMin = Math.round((nextSecs - currentSecs) / 60);
+            const mins2 = arrivals.length > 1 ? Math.round((arrivals[1] >= currentSecs ? arrivals[1] : arrivals[1] + 86400 - currentSecs) / 60) : 0;
+            results.push({
+                minutes: [Math.max(0, diffMin), Math.max(0, mins2)],
+                destiny: LINE_DESCRIPTIONS[lc] || lc,
+                line: lc,
+            });
+        }
+
+        results.sort((a, b) => a.minutes[0] - b.minutes[0]);
+        return results;
     }
 
     async syncVehiclePositions(): Promise<void> {}
@@ -313,3 +346,8 @@ class EuskotrenProvider implements TransportProvider {
 }
 
 export const euskotrenProvider = new EuskotrenProvider();
+
+/** @internal used in tests to reset caches between test runs */
+export function _resetEuskotrenCache() {
+    gtfsSchedule = null;
+}

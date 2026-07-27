@@ -1,5 +1,6 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
+import { cron, Patterns } from "@elysia/cron";
 import { apiRoutes } from "./routes";
 import { timesRoutes, getCachedStopTimes } from "./routes/times";
 import { adminRoutes } from "./routes/admin";
@@ -28,6 +29,19 @@ const app = new Elysia()
     .use(timesRoutes)
     .use(adminRoutes)
     .mount(auth.handler)
+    .use(cron({
+        name: "euskotren-gtfs-sync",
+        pattern: Patterns.everyDayAt("04:00"),
+        run() {
+            logger.info("cron: starting daily GTFS sync for euskotren");
+            for (const provider of getAllProviders()) {
+                if (provider.id === "euskotren") {
+                    provider.syncLines().catch((e) => logger.error(e, "euskotren: daily lines sync failed"));
+                    provider.syncStops().catch((e) => logger.error(e, "euskotren: daily stops sync failed"));
+                }
+            }
+        },
+    }))
     .ws("/ws", {
         open(ws) {
             const id = crypto.randomUUID();
