@@ -113,6 +113,17 @@ export async function runMigrations() {
         )
     `);
 
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "sync_history" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "provider_id" varchar(50) NOT NULL,
+            "service" varchar(50) NOT NULL,
+            "status" varchar(20) NOT NULL,
+            "message" text,
+            "created_at" timestamp DEFAULT now()
+        )
+    `);
+
     // Run SQL migration files ONLY for unapplied migrations
     const migrationsFolder = findMigrationsFolder();
     if (migrationsFolder) {
