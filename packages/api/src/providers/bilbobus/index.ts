@@ -74,6 +74,60 @@ async function downloadAndParseGtfs() {
     return tmpDir;
 }
 
+/** Returns the cached GTFS directory without downloading, even if the cache is older than 24h. */
+function getCachedGtfsDirBilbo(): string | null {
+    const tmpDir = GTFS_TMPDIR_BILBO;
+    if (
+        existsSync(join(tmpDir, "routes.txt")) &&
+        existsSync(join(tmpDir, "stops.txt")) &&
+        existsSync(join(tmpDir, "trips.txt")) &&
+        existsSync(join(tmpDir, "stop_times.txt"))
+    ) {
+        return tmpDir;
+    }
+    return null;
+}
+
+/** Build the in-memory GTFS schedule from files in the given directory. */
+function buildGtfsScheduleBilbo(dir: string): Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null {
+    try {
+        const stopsData = readCsv(join(dir, "stops.txt"));
+        const routesData = readCsv(join(dir, "routes.txt"));
+        const tripsData = readCsv(join(dir, "trips.txt"));
+        const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+
+        const stopIdToCode = new Map<string, string>();
+        for (const s of stopsData) {
+            if (s.stop_id) stopIdToCode.set(s.stop_id, s.stop_code || s.stop_id);
+        }
+
+        const routesMap = new Map<string, string>();
+        for (const r of routesData) routesMap.set(r.route_id, r.route_short_name || r.route_id);
+
+        const tripsMap = new Map<string, { routeId: string; direction: string }>();
+        for (const t of tripsData) tripsMap.set(t.trip_id, { routeId: t.route_id, direction: t.direction_id === "0" ? "ida" : "vuelta" });
+
+        const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
+        for (const st of stopTimesData) {
+            const tripInfo = tripsMap.get(st.trip_id);
+            if (!tripInfo) continue;
+            const lineCode = routesMap.get(tripInfo.routeId) || tripInfo.routeId;
+            const publicCode = stopIdToCode.get(st.stop_id) || st.stop_id;
+            const parts = (st.arrival_time || "00:00:00").split(":");
+            const secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+            if (!schedule.has(publicCode)) schedule.set(publicCode, []);
+            schedule.get(publicCode)!.push({ lineCode, arrivalSeconds: secs, tripId: st.trip_id });
+        }
+        gtfsTrips = tripsMap;
+        gtfsRoutes = routesMap;
+        logger.info({ stops: schedule.size, entries: Array.from(schedule.values()).reduce((a, b) => a + b.length, 0) }, "Bilbobus: GTFS schedule loaded from cache");
+        return schedule;
+    } catch (e) {
+        logger.warn(e, "Bilbobus: failed to build GTFS schedule from cache");
+        return null;
+    }
+}
+
 function readCsv(path: string): Array<Record<string, string>> {
     if (!existsSync(path)) return [];
     const text = readFileSync(path, "utf8");
@@ -282,6 +336,14 @@ const BROWSER_HEADERS = {
 
 /** Compute next bus minutes from GTFS static schedule for a given stop code */
 async function computeGtfsTimes(stopCode: string): Promise<Array<{ lineCode: string; minutes: number; description: string }> | null> {
+    if (!gtfsSchedule) {
+        let dir = getCachedGtfsDirBilbo();
+        if (!dir) {
+            logger.info("Bilbobus: no cached GTFS files, downloading on demand");
+            dir = await downloadAndParseGtfs();
+        }
+        if (dir) gtfsSchedule = buildGtfsScheduleBilbo(dir);
+    }
     if (!gtfsSchedule) return null;
     const entries = gtfsSchedule.get(stopCode);
     if (!entries || entries.length === 0) return null;
@@ -462,29 +524,7 @@ class BilbobusProvider implements TransportProvider {
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
 
             // Build GTFS schedule cache from stop_times for fallback
-            try {
-                const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
-                const tripsMap = new Map<string, { routeId: string; direction: string }>();
-                const routesMap = new Map<string, string>();
-                for (const r of routesData) routesMap.set(r.route_id, r.route_short_name || r.route_id);
-                for (const t of tripsData) tripsMap.set(t.trip_id, { routeId: t.route_id, direction: t.direction_id === "0" ? "ida" : "vuelta" });
-                for (const st of stopTimesData) {
-                    const tripInfo = tripsMap.get(st.trip_id);
-                    if (!tripInfo) continue;
-                    const lineCode = routesMap.get(tripInfo.routeId) || tripInfo.routeId;
-                    const publicCode = stopIdToCode.get(st.stop_id) || st.stop_id;
-                    const parts = (st.arrival_time || "00:00:00").split(":");
-                    const secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
-                    if (!schedule.has(publicCode)) schedule.set(publicCode, []);
-                    schedule.get(publicCode)!.push({ lineCode, arrivalSeconds: secs, tripId: st.trip_id });
-                }
-                gtfsSchedule = schedule;
-                gtfsTrips = tripsMap;
-                gtfsRoutes = routesMap;
-                logger.info({ stops: schedule.size, entries: Array.from(schedule.values()).reduce((a, b) => a + b.length, 0) }, "Bilbobus: GTFS schedule cached");
-            } catch (e) {
-                logger.warn(e, "Bilbobus: GTFS schedule build failed");
-            }
+            gtfsSchedule = buildGtfsScheduleBilbo(dir);
 
             // Build route geometries from shapes
             const shapesData = readCsv(join(dir, "shapes.txt"));

@@ -123,6 +123,63 @@ async function downloadGtfs(): Promise<string | null> {
     }
 }
 
+/** Returns the cached GTFS directory without downloading, even if the cache is older than 24h. */
+function getCachedGtfsDir(): string | null {
+    const tmpDir = GTFS_TMPDIR;
+    if (
+        existsSync(join(tmpDir, "routes.txt")) &&
+        existsSync(join(tmpDir, "stops.txt")) &&
+        existsSync(join(tmpDir, "trips.txt")) &&
+        existsSync(join(tmpDir, "stop_times.txt"))
+    ) {
+        return tmpDir;
+    }
+    return null;
+}
+
+/** Build the in-memory GTFS schedule from files in the given directory. */
+function buildGtfsSchedule(dir: string): Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null {
+    try {
+        const tripsData = readCsv(join(dir, "trips.txt"));
+        const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+        const routesData = readCsv(join(dir, "routes.txt"));
+
+        const routeToLineMap = new Map<string, string>();
+        const seenLines = new Set<string>();
+        for (const r of routesData) {
+            const code = routeToLine(r.route_id, r.route_short_name || "");
+            if (!code || seenLines.has(code)) continue;
+            seenLines.add(code);
+            routeToLineMap.set(r.route_id, code);
+        }
+
+        const tripRouteMap = new Map<string, string>();
+        for (const t of tripsData) {
+            tripRouteMap.set(t.trip_id, t.route_id);
+        }
+
+        const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
+        for (const st of stopTimesData) {
+            const routeId = tripRouteMap.get(st.trip_id) || "";
+            const lc = routeToLineMap.get(routeId);
+            if (!lc) continue;
+            const code = stopIdToCode(st.stop_id || "");
+            if (!code) continue;
+            const parts = (st.arrival_time || "00:00:00").split(":");
+            let secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+            if (secs >= 86400) secs -= 86400;
+            if (!schedule.has(code)) schedule.set(code, []);
+            schedule.get(code)!.push({ lineCode: lc, arrivalSeconds: secs, tripId: st.trip_id });
+        }
+        const totalEntries = Array.from(schedule.values()).reduce((a, b) => a + b.length, 0);
+        logger.info({ stops: schedule.size, entries: totalEntries }, "euskotren: GTFS schedule loaded from cache");
+        return schedule;
+    } catch (e) {
+        logger.warn(e, "euskotren: failed to build GTFS schedule from cache");
+        return null;
+    }
+}
+
 /** Extract a clean stop code from namespaced GTFS stop_id.
  *  Handles trailing colon: "ES:Euskotren:Quay:1468_Plataforma_Q1:" → "1468" */
 function stopIdToCode(stopId: string): string {
@@ -265,26 +322,7 @@ class EuskotrenProvider implements TransportProvider {
             logger.info({ lineStopsInserted: lsInserted }, "euskotren: line-stops synced");
 
             // Build in-memory schedule from stop_times for fetchStopTimes fallback
-            try {
-                const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
-                for (const st of stopTimesData) {
-                    const routeId = tripRouteMap.get(st.trip_id) || "";
-                    const lc = routeToLineMap.get(routeId);
-                    if (!lc) continue;
-                    const code = stopIdToCode(st.stop_id || "");
-                    if (!code) continue;
-                    const parts = (st.arrival_time || "00:00:00").split(":");
-                    let secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
-                    if (secs >= 86400) secs -= 86400;
-                    if (!schedule.has(code)) schedule.set(code, []);
-                    schedule.get(code)!.push({ lineCode: lc, arrivalSeconds: secs, tripId: st.trip_id });
-                }
-                gtfsSchedule = schedule;
-                const totalEntries = Array.from(schedule.values()).reduce((a, b) => a + b.length, 0);
-                logger.info({ stops: schedule.size, entries: totalEntries }, "euskotren: GTFS schedule cached");
-            } catch (e) {
-                logger.warn(e, "euskotren: GTFS schedule build failed");
-            }
+            gtfsSchedule = buildGtfsSchedule(dir);
 
             // Keep GTFS files cached in tmpdir for next startup / fetchStopTimes
         } catch (e) {
@@ -307,7 +345,15 @@ class EuskotrenProvider implements TransportProvider {
             }
         } catch { /* GTFS-RT unavailable */ }
 
-        // Static schedule from GTFS (built during daily syncStops)
+        // Static schedule from GTFS (built during daily syncStops, or loaded/downloaded on demand)
+        if (!gtfsSchedule) {
+            let dir = getCachedGtfsDir();
+            if (!dir) {
+                logger.info("euskotren: no cached GTFS files, downloading on demand");
+                dir = await downloadGtfs();
+            }
+            if (dir) gtfsSchedule = buildGtfsSchedule(dir);
+        }
         if (!gtfsSchedule) {
             logger.warn("euskotren: no GTFS schedule available");
             return [];
