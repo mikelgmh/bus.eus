@@ -2,6 +2,7 @@
 import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
 import { getLineColor } from "../../lib/line-colors";
+import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 
 const search = ref("");
@@ -11,6 +12,7 @@ const linesLoading = ref(true);
 
 const route = useRoute();
 const router = useRouter();
+const { connect } = useWebSocket();
 
 const lines = ref<Line[]>([]);
 
@@ -54,6 +56,7 @@ async function loadLines() {
 }
 
 onMounted(async () => {
+    connect();
     const [data, alerts] = await Promise.all([
         api<Line[]>("/api/lines"),
         api<Alert[]>("/api/alerts"),
