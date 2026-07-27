@@ -45,6 +45,8 @@ const groupedLines = computed(() => {
 });
 
 function goToLine(code: string) {
+    const main = document.querySelector("main");
+    if (main) sessionStorage.setItem("lineas-scroll", String(main.scrollTop));
     router.push({ path: `/lineas/${code}` });
 }
 
@@ -65,6 +67,15 @@ onMounted(async () => {
     if (data) lines.value = data;
     if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
     linesLoading.value = false;
+
+    nextTick(() => {
+        const saved = sessionStorage.getItem("lineas-scroll");
+        if (saved) {
+            const main = document.querySelector("main");
+            if (main) main.scrollTop = parseInt(saved, 10);
+            sessionStorage.removeItem("lineas-scroll");
+        }
+    });
 });
 </script>
 
