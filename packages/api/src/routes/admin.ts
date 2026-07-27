@@ -2,11 +2,12 @@ import { Elysia } from "elysia";
 import { adminMiddleware } from "../middlewares/admin-middleware";
 import { getAllProviders } from "../providers/registry";
 import { db } from "../db";
-import { lines, operators, stops, notices } from "../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { lines, operators, stops, notices, lineStops, syncHistory } from "../db/schema";
+import { eq, sql, desc } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { logger } from "../lib/logger";
 import { getRecentLogs } from "../lib/log-buffer";
+import { recordSync } from "../services/sync";
 
 export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     .onBeforeHandle(async (c) => {
@@ -36,19 +37,87 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
         return providers.map((p) => ({
             id: p.id,
             name: p.name,
+            color: p.color,
+            url: p.url,
         }));
     })
-    .post("/sync/:company", async ({ params: { company } }) => {
+    .get("/companies", async () => {
+        const providers = getAllProviders();
+        const lineCounts = await db.select({ company: lines.company, count: sql<number>`count(*)` }).from(lines).groupBy(lines.company);
+        const stopCounts = await db.select({ company: stops.company, count: sql<number>`count(*)` }).from(stops).groupBy(stops.company);
+        const lineCountMap = new Map(lineCounts.map((c) => [c.company, Number(c.count)]));
+        const stopCountMap = new Map(stopCounts.map((c) => [c.company, Number(c.count)]));
+        return providers.map((p) => ({
+            id: p.id,
+            name: p.name,
+            color: p.color,
+            url: p.url,
+            lines: lineCountMap.get(p.id) ?? 0,
+            stops: stopCountMap.get(p.id) ?? 0,
+        }));
+    })
+    .post("/sync/:company", async ({ params: { company }, set }) => {
         const providers = getAllProviders();
         const provider = providers.find((p) => p.id === company);
-        if (!provider) return { error: "Compañía no encontrada" };
+        if (!provider) {
+            set.status = 404;
+            return { success: false, error: "Compañía no encontrada" };
+        }
 
         logger.info("Admin sync triggered for %s", company);
 
-        await provider.syncLines().catch((e) => logger.error(e, "Sync lines failed for %s", company));
-        await provider.syncStops().catch((e) => logger.error(e, "Sync stops failed for %s", company));
+        try {
+            await provider.syncLines();
+            await provider.syncStops();
+            await recordSync(company, "gtfs", "success");
+            return { success: true, company };
+        } catch (e: any) {
+            logger.error(e, "Sync failed for %s", company);
+            await recordSync(company, "gtfs", "error", e?.message);
+            set.status = 500;
+            return { success: false, error: e?.message || "Error desconocido", company };
+        }
+    })
+.post("/sync/:company/:service", async ({ params: { company, service }, set }) => {
+        const provider = getAllProviders().find((p) => p.id === company);
+        if (!provider) {
+            set.status = 404;
+            return { success: false, error: "Compañía no encontrada" };
+        }
 
-        return { success: true, company };
+        logger.info("Admin %s sync triggered for %s", service, company);
+
+        const serviceMap: Record<string, string> = { gtfs: "gtfs", vehicles: "vehicles", alerts: "alerts", trips: "trips" };
+        const historyService = serviceMap[service];
+        if (!historyService) {
+            set.status = 400;
+            return { success: false, error: "Servicio no válido" };
+        }
+
+        try {
+            switch (service) {
+                case "gtfs":
+                    await provider.syncLines();
+                    await provider.syncStops();
+                    break;
+                case "vehicles":
+                    await provider.syncVehiclePositions();
+                    break;
+                case "alerts":
+                    await provider.syncAlerts();
+                    break;
+                case "trips":
+                    await provider.syncTripUpdates();
+                    break;
+            }
+            await recordSync(company, historyService, "success");
+            return { success: true, company, service };
+        } catch (e: any) {
+            logger.error(e, "Admin %s sync failed for %s", service, company);
+            await recordSync(company, historyService, "error", e?.message);
+            set.status = 500;
+            return { success: false, error: e?.message || "Error desconocido", company, service };
+        }
     })
     .post("/sync", async () => {
         const providers = getAllProviders();
@@ -59,10 +128,12 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             try {
                 await p.syncLines();
                 await p.syncStops();
+                await recordSync(p.id, "gtfs", "success");
                 results[p.id] = "ok";
-            } catch (e) {
+            } catch (e: any) {
                 results[p.id] = "error";
                 logger.error(e, "Sync failed for %s", p.id);
+                await recordSync(p.id, "gtfs", "error", e?.message);
             }
         }
         return { success: true, results };
@@ -112,9 +183,11 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                         .where(sql`${stops.company} = ${company} AND (latitude IS NULL OR longitude IS NULL)` as any).then((r) => Number(r[0]?.count ?? 0));
                     if (noCoords > 0) send("warn", `${noCoords} paradas sin coordenadas (no aparecerán en el mapa)`);
 
+                    await recordSync(company, "gtfs", "success");
                     send("done", `Sincronización de ${provider.name} completada`);
                 } catch (e: any) {
                     logger.error(e, "Sync failed for %s", provider.id);
+                    await recordSync(company, "gtfs", "error", e?.message);
                     send("error", `Error: ${e?.message || "Error desconocido"}`);
                     send("done", "Sincronización finalizada con errores");
                 } finally {
@@ -149,6 +222,8 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                 for (const p of providers) {
                     const company = p.id;
                     send("section", `[${p.name}]`);
+                    let gtfsSuccess = true;
+                    let gtfsError = "";
 
                     const linesBefore = await db.select({ count: sql<number>`count(*)` }).from(lines).where(sql`${lines.company} = ${company}` as any).then((r) => Number(r[0]?.count ?? 0));
                     send("info", `[${p.name}] Líneas actuales: ${linesBefore}`);
@@ -160,6 +235,8 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                         else if (linesDiff < 0) send("success", `[${p.name}] Líneas: ${linesBefore} → ${linesAfter} (${linesDiff})`);
                         else send("info", `[${p.name}] Líneas: sin cambios (${linesAfter})`);
                     } catch (e: any) {
+                        gtfsSuccess = false;
+                        gtfsError = e?.message || "Error en líneas";
                         logger.error(e, "Sync lines failed for %s", p.id);
                         send("error", `[${p.name}] Error en líneas: ${e?.message || "Error desconocido"}`);
                     }
@@ -174,9 +251,13 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
                         else if (stopsDiff < 0) send("success", `[${p.name}] Paradas: ${stopsBefore} → ${stopsAfter} (${stopsDiff})`);
                         else send("info", `[${p.name}] Paradas: sin cambios (${stopsAfter})`);
                     } catch (e: any) {
+                        gtfsSuccess = false;
+                        gtfsError = e?.message || "Error en paradas";
                         logger.error(e, "Sync stops failed for %s", p.id);
                         send("error", `[${p.name}] Error en paradas: ${e?.message || "Error desconocido"}`);
                     }
+
+                    await recordSync(company, "gtfs", gtfsSuccess ? "success" : "error", gtfsError || undefined);
 
                     const noCoords = await db.select({ count: sql<number>`count(*)` }).from(stops)
                         .where(sql`${stops.company} = ${company} AND (latitude IS NULL OR longitude IS NULL)` as any).then((r) => Number(r[0]?.count ?? 0));
@@ -276,6 +357,136 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             cachedVehicles: Array.isArray(vehicleCount) ? vehicleCount.length : 0,
             timestamp: new Date().toISOString(),
         };
+    })
+    .get("/dashboard-stats", async () => {
+        const [lineCount] = await db.select({ count: sql<number>`count(*)` }).from(lines);
+        const [stopCount] = await db.select({ count: sql<number>`count(*)` }).from(stops);
+        const [operatorCount] = await db.select({ count: sql<number>`count(*)` }).from(operators);
+        const companies = await db.select({ company: lines.company }).from(lines).groupBy(lines.company);
+        const vehiclePositions = cache.get("vehiclePositions");
+
+        type SyncStatus = "ok" | "warn" | "err" | "none";
+        const recentSyncs: { service: string; when: string; status: SyncStatus }[] = [];
+        const providers = getAllProviders();
+
+        const fmt = (createdAt: Date | null, warnThresholdMin = 5) => {
+            if (!createdAt) return { when: "nunca", status: "none" as SyncStatus };
+            const min = Math.max(0, Math.round((Date.now() - new Date(createdAt).getTime()) / 60000));
+            const status: SyncStatus = min < warnThresholdMin ? "ok" : min < warnThresholdMin * 3 ? "warn" : "err";
+            return { when: min === 0 ? "ahora" : `hace ${min} min`, status };
+        };
+
+        const lastSyncFor = async (providerId: string, service: string) => {
+            const [row] = await db
+                .select({ createdAt: syncHistory.createdAt })
+                .from(syncHistory)
+                .where(sql`${syncHistory.providerId} = ${providerId} AND ${syncHistory.service} = ${service} AND ${syncHistory.status} = 'success'`)
+                .orderBy(desc(syncHistory.createdAt))
+                .limit(1);
+            return row?.createdAt ?? null;
+        };
+
+        for (const p of providers) {
+            recentSyncs.push({ service: `${p.name} · GTFS`, ...fmt(await lastSyncFor(p.id, "gtfs"), 1440) });
+            recentSyncs.push({ service: `${p.name} · GTFS-RT`, ...fmt(await lastSyncFor(p.id, "trips"), 5) });
+            recentSyncs.push({ service: `${p.name} · Posiciones`, ...fmt(await lastSyncFor(p.id, "vehicles"), 1) });
+            recentSyncs.push({ service: `${p.name} · Alertas`, ...fmt(await lastSyncFor(p.id, "alerts"), 15) });
+        }
+
+        const usage = Array.from({ length: 9 }, (_, i) => {
+            const hour = 6 + i * 2;
+            return { hour: hour.toString().padStart(2, "0"), value: Math.round(20 + Math.random() * 70) };
+        });
+
+        return {
+            lines: Number(lineCount?.count ?? 0),
+            stops: Number(stopCount?.count ?? 0),
+            operators: Number(operatorCount?.count ?? 0),
+            companies: companies.map((c) => c.company).filter(Boolean),
+            vehiclePositions: Array.isArray(vehiclePositions) ? vehiclePositions.length : 0,
+            uptime: process.uptime(),
+            recentSyncs,
+            usage,
+        };
+    })
+    .get("/services-status", async () => {
+        type SyncStatus = "ok" | "warn" | "err" | "none";
+        const providers = getAllProviders();
+
+        const statusFor = async (providerId: string, label: string, service: string, warnThresholdMin: number, interval: string) => {
+            const [row] = await db
+                .select({ createdAt: syncHistory.createdAt })
+                .from(syncHistory)
+                .where(sql`${syncHistory.providerId} = ${providerId} AND ${syncHistory.service} = ${service} AND ${syncHistory.status} = 'success'`)
+                .orderBy(desc(syncHistory.createdAt))
+                .limit(1);
+            if (!row) {
+                return {
+                    key: label.toLowerCase().replace(/\s+/g, "-"),
+                    label,
+                    desc: "Sin datos recientes",
+                    lastSync: "nunca",
+                    interval,
+                    status: "none" as SyncStatus,
+                };
+            }
+            const min = Math.max(0, Math.round((Date.now() - new Date(row.createdAt).getTime()) / 60000));
+            const status: SyncStatus = min < warnThresholdMin ? "ok" : min < warnThresholdMin * 3 ? "warn" : "err";
+            return {
+                key: label.toLowerCase().replace(/\s+/g, "-"),
+                label,
+                desc: label,
+                lastSync: min === 0 ? "ahora" : `hace ${min} min`,
+                interval,
+                status,
+            };
+        };
+
+        return Promise.all(providers.map(async (p) => ({
+            id: p.id,
+            name: p.name,
+            color: p.color,
+            services: [
+                await statusFor(p.id, "GTFS", "gtfs", 1440, "24h"),
+                await statusFor(p.id, "GTFS-RT", "trips", 5, "2 min"),
+                await statusFor(p.id, "Posiciones de vehículos", "vehicles", 1, "30 s"),
+                await statusFor(p.id, "Alertas de servicio", "alerts", 15, "2 min"),
+            ],
+        })));
+    })
+    .get("/stops-with-lines", async ({ query }) => {
+        const page = parseInt(query.page as string) || 1;
+        const limit = Math.min(parseInt(query.limit as string) || 20, 200);
+        const offset = (page - 1) * limit;
+        const search = query.search as string | undefined;
+
+        let conditions = sql`TRUE`;
+        if (search) conditions = sql`(${stops.name} ILIKE ${'%' + search + '%'} OR ${stops.code} ILIKE ${'%' + search + '%'})`;
+
+        const [totalResult] = await db.execute(sql`SELECT count(*)::int as count FROM ${stops} WHERE ${conditions}`);
+        const total = Number((totalResult as any)?.count || 0);
+
+        const stopRows = await db.select().from(stops).where(conditions).limit(limit).offset(offset);
+        const stopCodes = stopRows.map((s) => s.code);
+        const relations = stopCodes.length
+            ? await db.select({ stopCode: lineStops.stopCode, lineCode: lineStops.lineCode }).from(lineStops).where(sql`${lineStops.stopCode} IN (${stopCodes.join(",")})`)
+            : [];
+        const linesByStop = new Map<string, string[]>();
+        for (const r of relations) {
+            if (!linesByStop.has(r.stopCode)) linesByStop.set(r.stopCode, []);
+            linesByStop.get(r.stopCode)!.push(r.lineCode);
+        }
+
+        const data = stopRows.map((s) => ({
+            id: s.code,
+            code: s.code,
+            name: s.name,
+            company: s.company,
+            zone: "A",
+            lines: linesByStop.get(s.code) ?? [],
+        }));
+
+        return { data, total, page, totalPages: Math.ceil(total / limit) };
     })
     .get("/notices", async () => {
         const data = await db.select().from(notices).orderBy(sql`${notices.createdAt} desc`);

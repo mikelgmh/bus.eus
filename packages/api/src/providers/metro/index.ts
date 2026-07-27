@@ -114,6 +114,8 @@ async function getLineStations(lineSlug: string, dir: number): Promise<Array<{ c
 class MetroProvider implements TransportProvider {
     id = COMPANY;
     name = "Metro Bilbao";
+    color = "#0077b6";
+    url = "metrobilbao.eus";
 
     async syncLines(): Promise<void> {
         try {

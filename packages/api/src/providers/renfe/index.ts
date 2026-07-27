@@ -93,6 +93,8 @@ function getTzOffset(tz: string, date: Date): number {
 class RenfeProvider implements TransportProvider {
     id = COMPANY;
     name = "Renfe Cercanías";
+    color = "#6a4c93";
+    url = "renfe.com";
 
     async syncLines(): Promise<void> {
         try {

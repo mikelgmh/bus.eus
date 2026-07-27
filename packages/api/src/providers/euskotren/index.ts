@@ -146,6 +146,8 @@ function routeToLine(routeId: string, shortName: string): string {
 class EuskotrenProvider implements TransportProvider {
     id = COMPANY;
     name = "Euskotren";
+    color = "#00843d";
+    url = "euskotren.eus";
 
     async syncLines(): Promise<void> {
         try {

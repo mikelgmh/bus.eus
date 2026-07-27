@@ -1,11 +1,33 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import { authClient } from "../../../lib/auth-client";
-import { useRouter } from "vue-router";
+import { useRouter, useRoute, RouterView } from "vue-router";
+import {
+    LayoutDashboard,
+    Router as RouteIcon,
+    MapPin,
+    Building2,
+    RefreshCw,
+    Bell,
+    FileText,
+    Bus,
+    LogOut,
+} from "lucide-vue-next";
 
 const router = useRouter();
+const route = useRoute();
 const session = ref<any>(null);
 const checking = ref(true);
+
+const items = [
+    { to: "/admin", label: "Dashboard", Icon: LayoutDashboard, exact: true },
+    { to: "/admin/lines", label: "Líneas", Icon: RouteIcon },
+    { to: "/admin/stops", label: "Paradas", Icon: MapPin },
+    { to: "/admin/providers", label: "Compañías", Icon: Building2 },
+    { to: "/admin/sync", label: "Sincronización", Icon: RefreshCw },
+    { to: "/admin/avisos", label: "Alertas", Icon: Bell },
+    { to: "/admin/logs", label: "Logs", Icon: FileText },
+];
 
 onMounted(async () => {
     try {
@@ -27,57 +49,84 @@ async function logout() {
     await authClient.signOut();
     router.push("/admin/login");
 }
+
+function isActive(to: string, exact?: boolean) {
+    const path = route.path;
+    return exact ? path === to : path === to || path.startsWith(to + "/");
+}
 </script>
 
 <template>
-    <div v-if="checking" class="min-h-dvh flex items-center justify-center bg-gray-50">
-        <p class="text-gray-400 text-sm">Verificando sesión...</p>
+    <div v-if="checking" class="min-h-screen flex items-center justify-center bg-admin-background">
+        <p class="text-admin-muted-foreground text-sm">Verificando sesión...</p>
     </div>
-    <div v-else-if="session" class="min-h-dvh flex bg-gray-50">
-        <aside class="w-64 bg-white border-r border-gray-200 flex flex-col shrink-0">
-            <div class="p-5 border-b border-gray-100">
-                <h1 class="text-lg font-black text-gray-900">bus.eus</h1>
-                <p class="text-xs text-gray-400 mt-0.5">Panel de administración</p>
+    <div v-else-if="session" class="h-screen flex bg-admin-background/60 text-admin-foreground">
+        <aside class="hidden md:flex md:flex-col md:w-64 md:shrink-0 md:min-h-screen md:sticky md:top-0 md:h-screen bg-admin-card border-r border-admin-border">
+            <div class="px-5 py-5 border-b border-admin-border">
+                <router-link to="/admin" class="flex items-center gap-2.5">
+                    <div class="h-9 w-9 rounded-xl bg-admin-primary text-admin-primary-foreground grid place-items-center shadow-sm">
+                        <Bus class="h-5 w-5" stroke-width="2.4" />
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-admin-muted-foreground">Admin</p>
+                        <p class="text-sm font-bold truncate">bus.eus Console</p>
+                    </div>
+                </router-link>
             </div>
-            <nav class="flex-1 p-3 space-y-1">
-                <router-link to="/admin" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">dashboard</span>
-                    Dashboard
-                </router-link>
-                <router-link to="/admin/sync" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">sync</span>
-                    Sincronizar
-                </router-link>
-                <router-link to="/admin/lines" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">route</span>
-                    Líneas
-                </router-link>
-                <router-link to="/admin/stops" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">location_on</span>
-                    Paradas
-                </router-link>
-                <router-link to="/admin/providers" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">business</span>
-                    Proveedores
-                </router-link>
-                <router-link to="/admin/logs" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">error_outline</span>
-                    Logs
-                </router-link>
-                <router-link to="/admin/avisos" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-100 transition-colors" active-class="bg-primary/10 text-primary">
-                    <span class="material-symbols-outlined text-lg">campaign</span>
-                    Avisos
+
+            <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+                <router-link
+                    v-for="{ to, label, Icon, exact } in items"
+                    :key="to"
+                    :to="to"
+                    :class="[
+                        'flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors',
+                        isActive(to, exact)
+                            ? 'bg-admin-primary text-admin-primary-foreground shadow-sm shadow-admin-primary/20'
+                            : 'text-admin-foreground/70 hover:text-admin-foreground hover:bg-admin-primary-soft',
+                    ]"
+                >
+                    <Icon class="h-4.5 w-4.5" stroke-width="2.2" />
+                    <span>{{ label }}</span>
                 </router-link>
             </nav>
-            <div class="p-3 border-t border-gray-100">
-                <button @click="logout" class="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 transition-colors w-full">
-                    <span class="material-symbols-outlined text-lg">logout</span>
-                    Cerrar sesión
+
+            <div class="p-3 border-t border-admin-border space-y-1">
+                <button
+                    @click="logout"
+                    class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-admin-destructive hover:bg-admin-destructive/10 transition-colors w-full"
+                >
+                    <LogOut class="h-4.5 w-4.5" stroke-width="2.2" />
+                    <span>Cerrar sesión</span>
                 </button>
+                <router-link
+                    to="/"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-admin-muted-foreground hover:text-admin-primary transition-colors"
+                >
+                    ← Volver a la app
+                </router-link>
             </div>
         </aside>
-        <main class="flex-1 overflow-y-auto p-6">
-            <router-view />
+
+        <!-- Mobile header -->
+        <div class="md:hidden fixed top-0 left-0 right-0 z-50 bg-admin-card border-b border-admin-border px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+                <div class="h-8 w-8 rounded-lg bg-admin-primary text-admin-primary-foreground grid place-items-center">
+                    <Bus class="h-4 w-4" stroke-width="2.4" />
+                </div>
+                <span class="text-sm font-bold">bus.eus</span>
+            </div>
+            <select
+                :value="route.path"
+                @change="(e) => router.push((e.target as HTMLSelectElement).value)"
+                class="bg-admin-muted border border-admin-border rounded-lg text-xs px-2 py-1.5"
+            >
+                <option v-for="item in items" :key="item.to" :value="item.to">{{ item.label }}</option>
+            </select>
+        </div>
+
+        <main class="flex-1 min-w-0 md:pt-0 pt-14 overflow-y-auto">
+            <RouterView />
         </main>
     </div>
 </template>

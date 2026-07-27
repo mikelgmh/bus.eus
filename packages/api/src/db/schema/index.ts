@@ -125,3 +125,12 @@ export const vehiclePositions = pgTable("vehicle_positions", {
     recordedAt: timestamp("recorded_at").notNull(),
     createdAt: timestamp("created_at").defaultNow(),
 });
+
+export const syncHistory = pgTable("sync_history", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    providerId: varchar("provider_id", { length: 50 }).notNull(),
+    service: varchar("service", { length: 50 }).notNull(),
+    status: varchar("status", { length: 20 }).notNull(),
+    message: text("message"),
+    createdAt: timestamp("created_at").defaultNow(),
+});

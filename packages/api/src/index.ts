@@ -9,6 +9,7 @@ import { startCronJobs } from "./cron";
 import { runMigrations } from "./db/migrate";
 import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
+import { recordSync } from "./services/sync";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
 import { setPublisher } from "./services/broadcast";
@@ -32,12 +33,18 @@ const app = new Elysia()
     .use(cron({
         name: "gtfs-static-sync",
         pattern: Patterns.everyDayAt("04:00"),
-        run() {
+        async run() {
             logger.info("cron: starting daily GTFS sync");
             for (const provider of getAllProviders()) {
                 if (provider.id === "euskotren" || provider.id === "bilbobus" || provider.id === "kbus") {
-                    provider.syncLines().catch((e) => logger.error(e, "%s: daily lines sync failed", provider.id));
-                    provider.syncStops().catch((e) => logger.error(e, "%s: daily stops sync failed", provider.id));
+                    try {
+                        await provider.syncLines();
+                        await provider.syncStops();
+                        await recordSync(provider.id, "gtfs", "success");
+                    } catch (e: any) {
+                        logger.error(e, "%s: daily GTFS sync failed", provider.id);
+                        await recordSync(provider.id, "gtfs", "error", e?.message);
+                    }
                 }
             }
         },
@@ -176,8 +183,14 @@ setTimeout(async () => {
     logger.info("Starting background provider syncs...");
     for (const provider of getAllProviders()) {
         if (provider.id !== "bizkaibus") {
-            await provider.syncLines().catch((e) => logger.error(e, "%s lines sync failed", provider.id));
-            await provider.syncStops().catch((e) => logger.error(e, "%s stops sync failed", provider.id));
+            try {
+                await provider.syncLines();
+                await provider.syncStops();
+                await recordSync(provider.id, "gtfs", "success");
+            } catch (e: any) {
+                logger.error(e, "%s background GTFS sync failed", provider.id);
+                await recordSync(provider.id, "gtfs", "error", e?.message);
+            }
         }
     }
     logger.info("Background provider syncs complete");

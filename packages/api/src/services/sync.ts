@@ -7,6 +7,7 @@ import {
     stopFares,
     stops,
     vehiclePositions,
+    syncHistory,
 } from "../db/schema";
 import { cache } from "./cache";
 import { eq, sql } from "drizzle-orm";
@@ -15,12 +16,26 @@ import { logger } from "../lib/logger";
 import { readFileSync, readdirSync, existsSync } from "fs";
 import { join } from "path";
 
+export async function recordSync(providerId: string, service: string, status: "success" | "error", message?: string) {
+    try {
+        await db.insert(syncHistory).values({ providerId, service, status, message: message || null });
+    } catch (e) {
+        logger.error(e, "Failed to record sync history");
+    }
+}
+
 export async function syncAll() {
     logger.info("Starting data sync...");
-    await syncOperatorsAndLines();
-    await syncFares();
-    await syncStops();
-    logger.info("Data sync complete");
+    try {
+        await syncOperatorsAndLines();
+        await syncFares();
+        await syncStops();
+        await recordSync("bizkaibus", "gtfs", "success");
+        logger.info("Data sync complete");
+    } catch (e: any) {
+        await recordSync("bizkaibus", "gtfs", "error", e?.message);
+        throw e;
+    }
 }
 
 async function syncOperatorsAndLines() {
@@ -64,7 +79,8 @@ async function syncOperatorsAndLines() {
                 },
             });
     }
-    logger.info({ count: data.length }, "Synced lines");
+            logger.info({ count: data.length }, "Synced lines");
+            logger.info("bizkaibus: lines synced");
 }
 
 async function syncFares() {
@@ -121,40 +137,70 @@ async function syncFares() {
 }
 
 export async function syncVehiclePositions() {
-    const data = await bizkaibus.fetchVehiclePositions();
-    if (!data.length) return;
-
-    const batch = data.map((v) => ({
-        vehicleRef: v.vehicleRef,
-        lineCode: v.lineCode || null,
-        journeyRef: v.journeyRef || null,
-        longitude: v.longitude || "0",
-        latitude: v.latitude || "0",
-        stopPointRef: v.stopPointRef || null,
-        recordedAt: new Date(v.recordedAt || Date.now()),
-    }));
-
-    if (batch.length) {
-        await db.delete(vehiclePositions);
-        for (let i = 0; i < batch.length; i += 50) {
-            await db.insert(vehiclePositions).values(batch.slice(i, i + 50));
+    try {
+        const data = await bizkaibus.fetchVehiclePositions();
+        if (!data.length) {
+            await recordSync("bizkaibus", "vehicles", "success");
+            return;
         }
+
+        const batch = data.map((v) => ({
+            vehicleRef: v.vehicleRef,
+            lineCode: v.lineCode || null,
+            journeyRef: v.journeyRef || null,
+            longitude: v.longitude || "0",
+            latitude: v.latitude || "0",
+            stopPointRef: v.stopPointRef || null,
+            recordedAt: new Date(v.recordedAt || Date.now()),
+        }));
+
+        if (batch.length) {
+            await db.delete(vehiclePositions);
+            for (let i = 0; i < batch.length; i += 50) {
+                await db.insert(vehiclePositions).values(batch.slice(i, i + 50));
+            }
+        }
+        logger.info({ count: batch.length }, "Synced vehicle positions");
+        logger.info("bizkaibus: vehicle positions synced");
+        await recordSync("bizkaibus", "vehicles", "success");
+    } catch (e: any) {
+        await recordSync("bizkaibus", "vehicles", "error", e?.message);
+        throw e;
     }
-    logger.info({ count: batch.length }, "Synced vehicle positions");
 }
 
 export async function syncAlerts() {
-    const data = await bizkaibus.fetchServiceAlerts();
-    if (!data.length) return;
-    cache.set("serviceAlerts", data, 120_000);
-    logger.info({ count: data.length }, "Cached service alerts");
+    try {
+        const data = await bizkaibus.fetchServiceAlerts();
+        if (!data.length) {
+            await recordSync("bizkaibus", "alerts", "success");
+            return;
+        }
+        cache.set("serviceAlerts", data, 120_000);
+        logger.info({ count: data.length }, "Cached service alerts");
+        logger.info("bizkaibus: alerts synced");
+        await recordSync("bizkaibus", "alerts", "success");
+    } catch (e: any) {
+        await recordSync("bizkaibus", "alerts", "error", e?.message);
+        throw e;
+    }
 }
 
 export async function syncTripUpdates() {
-    const data = await bizkaibus.fetchTripUpdates();
-    if (!data.length) return;
-    cache.set("tripUpdates", data, 120_000);
-    logger.info({ count: data.length }, "Cached trip updates");
+    try {
+        const data = await bizkaibus.fetchTripUpdates();
+        if (!data.length) {
+            await recordSync("bizkaibus", "trips", "success");
+            return;
+        }
+        cache.set("tripUpdates", data, 120_000);
+        logger.info({ count: data.length }, "Cached trip updates");
+        logger.info("bizkaibus: trip updates synced");
+        await recordSync("bizkaibus", "trips", "success");
+    } catch (e: any) {
+        await recordSync("bizkaibus", "trips", "error", e?.message);
+        throw e;
+    }
 }
 
 async function upsertStops(stopsList: Array<{ code: string; name: string; municipality?: string | null; latitude?: string | null; longitude?: string | null }>): Promise<Set<string>> {
@@ -280,4 +326,5 @@ export async function syncStops() {
         await db.delete(stops).where(eq(stops.company, "bizkaibus"));
         await syncStopsFromFiles();
     }
+    logger.info("bizkaibus: stops synced");
 }

@@ -1,7 +1,8 @@
-import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates } from "../services/sync";
+import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, recordSync } from "../services/sync";
 import { syncAllRoutes } from "../services/wfs-routes";
 import { refreshStopTimes } from "../routes/times";
 import { getTopicsWithSubscribers } from "../routes/ws";
+import { getAllProviders } from "../providers/registry";
 import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 import { logger } from "../lib/logger";
@@ -49,6 +50,16 @@ export function startCronJobs() {
 
     const runVehicleSync = async () => {
         try { await syncVehiclePositions(); } catch (e) { logger.error(e, "Vehicle sync failed"); }
+        for (const p of getAllProviders()) {
+            if (p.id === "bizkaibus") continue;
+            try {
+                await p.syncVehiclePositions();
+                await recordSync(p.id, "vehicles", "success");
+            } catch (e: any) {
+                logger.error(e, "%s: vehicle positions sync failed", p.id);
+                await recordSync(p.id, "vehicles", "error", e?.message);
+            }
+        }
         vehicleTimer = setTimeout(runVehicleSync, VEHICLE_INTERVAL);
     };
 
@@ -58,6 +69,23 @@ export function startCronJobs() {
                 syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
                 syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
             ]);
+            for (const p of getAllProviders()) {
+                if (p.id === "bizkaibus") continue;
+                try {
+                    await p.syncAlerts();
+                    await recordSync(p.id, "alerts", "success");
+                } catch (e: any) {
+                    logger.error(e, "%s: alerts sync failed", p.id);
+                    await recordSync(p.id, "alerts", "error", e?.message);
+                }
+                try {
+                    await p.syncTripUpdates();
+                    await recordSync(p.id, "trips", "success");
+                } catch (e: any) {
+                    logger.error(e, "%s: trip updates sync failed", p.id);
+                    await recordSync(p.id, "trips", "error", e?.message);
+                }
+            }
         } catch (e) {}
         alertsTimer = setTimeout(runAlertsSync, ALERTS_INTERVAL);
     };

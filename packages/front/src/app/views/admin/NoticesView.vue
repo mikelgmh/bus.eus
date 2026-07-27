@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import { authClient } from "../../../lib/auth-client";
 import { API_URL } from "../../../lib/api-url";
+import { Plus, AlertTriangle, AlertCircle, Info, Trash2, X, Pencil } from "lucide-vue-next";
 
 interface Notice {
     id: number;
@@ -15,6 +16,8 @@ interface Notice {
     updatedAt: string;
 }
 
+type NoticeType = "info" | "warning" | "error";
+
 const notices = ref<Notice[]>([]);
 const loading = ref(true);
 const showForm = ref(false);
@@ -24,7 +27,7 @@ const saving = ref(false);
 const form = ref({
     title: "",
     message: "",
-    type: "info" as "info" | "warning" | "error",
+    type: "info" as NoticeType,
     active: true,
     startDate: "",
     endDate: "",
@@ -36,6 +39,7 @@ async function getToken() {
 }
 
 async function fetchNotices() {
+    loading.value = true;
     const token = await getToken();
     const res = await fetch(`${API_URL}/api/admin/notices`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -106,126 +110,228 @@ async function remove(notice: Notice) {
     await fetchNotices();
 }
 
-function typeBadge(type: string) {
-    const map: Record<string, string> = {
-        info: "bg-blue-100 text-blue-700",
-        warning: "bg-amber-100 text-amber-700",
-        error: "bg-red-100 text-red-700",
-    };
-    return map[type] || "bg-gray-100 text-gray-700";
+function typeMeta(type: NoticeType) {
+    if (type === "warning")
+        return { Icon: AlertTriangle, bg: "bg-amber-50", text: "text-amber-700", label: "Warning" };
+    if (type === "error")
+        return { Icon: AlertCircle, bg: "bg-rose-50", text: "text-rose-700", label: "Error" };
+    return { Icon: Info, bg: "bg-sky-50", text: "text-sky-700", label: "Info" };
+}
+
+function formatDate(iso: string) {
+    try {
+        const d = new Date(iso);
+        return d.toLocaleDateString("es-ES", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+    } catch {
+        return iso;
+    }
 }
 
 onMounted(fetchNotices);
 </script>
 
 <template>
-    <div>
-        <div class="flex items-center justify-between mb-6">
+    <div class="p-6 lg:p-8 space-y-6">
+        <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
-                <h1 class="text-xl font-black text-gray-900">Avisos</h1>
-                <p class="text-sm text-gray-500 mt-0.5">Gestiona los avisos manuales que se muestran en la app</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-admin-primary">Comunicación</p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-admin-foreground">Alertas</h1>
+                <p class="text-sm text-admin-muted-foreground">Crea y gestiona avisos visibles en la app.</p>
             </div>
-            <button @click="openCreate" class="px-4 py-2 bg-primary text-white text-sm font-bold rounded-xl hover:opacity-90 transition-opacity">
-                Nuevo aviso
+            <button
+                @click="openCreate"
+                class="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-admin-primary text-admin-primary-foreground text-sm font-semibold shadow-sm hover:bg-admin-primary-glow transition-colors"
+            >
+                <Plus class="h-4 w-4" /> Crear alerta
             </button>
-        </div>
+        </header>
 
-        <div v-if="loading" class="space-y-3">
-            <div v-for="i in 3" :key="i" class="bg-white rounded-xl p-5 animate-pulse">
-                <div class="h-5 w-48 bg-gray-200 rounded mb-3"></div>
-                <div class="h-4 w-full bg-gray-100 rounded mb-2"></div>
-                <div class="h-4 w-3/4 bg-gray-100 rounded"></div>
+        <div v-if="loading" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div v-for="i in 4" :key="i" class="bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm animate-pulse">
+                <div class="flex items-start gap-3">
+                    <div class="h-10 w-10 rounded-xl bg-admin-muted"></div>
+                    <div class="flex-1 space-y-2">
+                        <div class="h-4 w-32 bg-admin-muted rounded"></div>
+                        <div class="h-3 w-full bg-admin-muted rounded"></div>
+                        <div class="h-3 w-2/3 bg-admin-muted rounded"></div>
+                    </div>
+                </div>
             </div>
         </div>
 
-        <div v-else-if="notices.length === 0" class="text-center py-16 text-gray-400">
-            <span class="material-symbols-outlined text-4xl mb-3">campaign</span>
-            <p class="text-sm font-medium">No hay avisos todavía</p>
+        <div v-else-if="notices.length === 0" class="text-center py-16 text-admin-muted-foreground">
+            <Info class="h-8 w-8 mx-auto mb-3 opacity-50" />
+            <p class="text-sm font-medium">No hay alertas activas.</p>
         </div>
 
-        <div v-else class="space-y-3">
-            <div v-for="notice in notices" :key="notice.id" class="bg-white rounded-xl border border-gray-100 p-5">
-                <div class="flex items-start justify-between gap-4">
+        <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div
+                v-for="notice in notices"
+                :key="notice.id"
+                class="bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm"
+            >
+                <div class="flex items-start gap-3">
+                    <div
+                        class="h-10 w-10 rounded-xl grid place-items-center shrink-0"
+                        :class="[typeMeta(notice.type).bg, typeMeta(notice.type).text]"
+                    >
+                        <component :is="typeMeta(notice.type).Icon" class="h-5 w-5" />
+                    </div>
                     <div class="flex-1 min-w-0">
-                        <div class="flex items-center gap-2 mb-1">
-                            <span class="text-xs font-bold px-2 py-0.5 rounded-full" :class="typeBadge(notice.type)">
-                                {{ notice.type }}
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span
+                                class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                                :class="[typeMeta(notice.type).bg, typeMeta(notice.type).text]"
+                            >
+                                {{ typeMeta(notice.type).label }}
                             </span>
-                            <span v-if="notice.active" class="text-xs font-bold text-green-600">Activo</span>
-                            <span v-else class="text-xs font-bold text-gray-400">Inactivo</span>
+                            <span
+                                class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded"
+                                :class="notice.active ? 'bg-emerald-50 text-emerald-700' : 'bg-admin-muted text-admin-muted-foreground'"
+                            >
+                                {{ notice.active ? "Activo" : "Inactivo" }}
+                            </span>
                         </div>
-                        <h3 class="text-base font-bold text-gray-900">{{ notice.title }}</h3>
-                        <p class="text-sm text-gray-600 mt-1 whitespace-pre-line">{{ notice.message }}</p>
-                        <div class="flex items-center gap-4 mt-2 text-xs text-gray-400">
-                            <span>Inicio: {{ new Date(notice.startDate).toLocaleString("es") }}</span>
-                            <span v-if="notice.endDate">Fin: {{ new Date(notice.endDate).toLocaleString("es") }}</span>
-                        </div>
+                        <p class="font-semibold truncate text-admin-foreground mt-1.5">{{ notice.title }}</p>
+                        <p class="mt-1 text-sm text-admin-muted-foreground">{{ notice.message }}</p>
+                        <p class="mt-3 text-xs text-admin-muted-foreground">
+                            {{ formatDate(notice.startDate) }} → {{ notice.endDate ? formatDate(notice.endDate) : "Sin fin" }}
+                        </p>
                     </div>
                     <div class="flex items-center gap-1 shrink-0">
-                        <button @click="openEdit(notice)" class="w-8 h-8 flex items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 transition-colors">
-                            <span class="material-symbols-outlined text-lg">edit</span>
+                        <button
+                            @click="openEdit(notice)"
+                            class="h-8 w-8 grid place-items-center rounded-lg text-admin-muted-foreground hover:bg-admin-muted transition-colors"
+                            aria-label="Editar"
+                        >
+                            <Pencil class="h-4 w-4" />
                         </button>
-                        <button @click="remove(notice)" class="w-8 h-8 flex items-center justify-center rounded-lg text-red-400 hover:bg-red-50 transition-colors">
-                            <span class="material-symbols-outlined text-lg">delete</span>
+                        <button
+                            @click="remove(notice)"
+                            class="h-8 w-8 grid place-items-center rounded-lg text-admin-muted-foreground hover:bg-rose-50 hover:text-admin-destructive transition-colors"
+                            aria-label="Eliminar"
+                        >
+                            <Trash2 class="h-4 w-4" />
                         </button>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Modal -->
         <Teleport to="body">
-            <div v-if="showForm" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click="showForm = false">
-                <div class="mx-4 w-full max-w-lg bg-white rounded-2xl p-6 shadow-xl" @click.stop>
-                    <h2 class="text-lg font-extrabold text-gray-900 mb-4">{{ editing ? "Editar aviso" : "Nuevo aviso" }}</h2>
+            <div
+                v-if="showForm"
+                class="fixed inset-0 z-50 bg-admin-foreground/40 backdrop-blur-sm grid place-items-center p-4"
+                @click="showForm = false"
+            >
+                <form
+                    @submit.prevent="save"
+                    @click.stop
+                    class="bg-admin-card rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden border border-admin-border"
+                >
+                    <div class="flex items-center justify-between px-6 py-4 border-b border-admin-border">
+                        <h2 class="font-bold tracking-tight text-admin-foreground">
+                            {{ editing ? "Editar alerta" : "Nueva alerta" }}
+                        </h2>
+                        <button
+                            type="button"
+                            @click="showForm = false"
+                            class="h-8 w-8 grid place-items-center rounded-lg hover:bg-admin-muted text-admin-muted-foreground transition-colors"
+                        >
+                            <X class="h-4 w-4" />
+                        </button>
+                    </div>
 
-                    <div class="space-y-4">
+                    <div class="p-6 space-y-4">
                         <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Título</label>
-                            <input v-model="form.title" class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Mensaje</label>
-                            <textarea v-model="form.message" rows="3" class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"></textarea>
-                        </div>
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Tipo</label>
-                                <select v-model="form.type" class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary">
-                                    <option value="info">Info</option>
-                                    <option value="warning">Warning</option>
-                                    <option value="error">Error</option>
-                                </select>
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Activo</label>
-                                <label class="flex items-center gap-2 mt-2 cursor-pointer">
-                                    <input type="checkbox" v-model="form.active" class="rounded border-gray-300 text-primary focus:ring-primary/30" />
-                                    <span class="text-sm text-gray-700">{{ form.active ? "Sí" : "No" }}</span>
-                                </label>
+                            <label class="text-xs font-semibold text-admin-muted-foreground uppercase tracking-wider">Tipo</label>
+                            <div class="mt-2 grid grid-cols-3 gap-2">
+                                <button
+                                    v-for="t in (['info', 'warning', 'error'] as NoticeType[])"
+                                    :key="t"
+                                    type="button"
+                                    @click="form.type = t"
+                                    class="flex items-center justify-center gap-2 h-10 rounded-xl text-sm font-semibold border transition-colors"
+                                    :class="
+                                        form.type === t
+                                            ? `${typeMeta(t).bg} ${typeMeta(t).text} border-transparent`
+                                            : 'bg-admin-card border-admin-border text-admin-muted-foreground hover:bg-admin-muted'
+                                    "
+                                >
+                                    <component :is="typeMeta(t).Icon" class="h-4 w-4" />
+                                    {{ typeMeta(t).label }}
+                                </button>
                             </div>
                         </div>
-                        <div class="grid grid-cols-2 gap-4">
-                            <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Inicio</label>
-                                <input type="datetime-local" v-model="form.startDate" class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-1">Fin (opcional)</label>
-                                <input type="datetime-local" v-model="form.endDate" class="w-full rounded-xl border border-gray-200 px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary" />
-                            </div>
+
+                        <label class="block">
+                            <span class="text-xs font-semibold text-admin-muted-foreground uppercase tracking-wider">Título</span>
+                            <input
+                                v-model="form.title"
+                                required
+                                class="mt-1.5 w-full h-10 px-3 rounded-xl bg-admin-muted/60 text-sm text-admin-foreground outline-none focus:ring-2 focus:ring-admin-primary/30 border border-transparent"
+                                placeholder="Título breve"
+                            />
+                        </label>
+
+                        <label class="block">
+                            <span class="text-xs font-semibold text-admin-muted-foreground uppercase tracking-wider">Mensaje</span>
+                            <textarea
+                                v-model="form.message"
+                                required
+                                rows="3"
+                                class="mt-1.5 w-full px-3 py-2 rounded-xl bg-admin-muted/60 text-sm text-admin-foreground outline-none focus:ring-2 focus:ring-admin-primary/30 resize-none border border-transparent"
+                                placeholder="Detalles de la alerta"
+                            ></textarea>
+                        </label>
+
+                        <label class="flex items-center gap-2 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                v-model="form.active"
+                                class="h-4 w-4 rounded border-admin-border text-admin-primary focus:ring-admin-primary/30"
+                            />
+                            <span class="text-sm text-admin-foreground">Activo</span>
+                        </label>
+
+                        <div class="grid grid-cols-2 gap-3">
+                            <label class="block">
+                                <span class="text-xs font-semibold text-admin-muted-foreground uppercase tracking-wider">Inicio</span>
+                                <input
+                                    type="datetime-local"
+                                    v-model="form.startDate"
+                                    required
+                                    class="mt-1.5 w-full h-10 px-3 rounded-xl bg-admin-muted/60 text-sm text-admin-foreground outline-none focus:ring-2 focus:ring-admin-primary/30 border border-transparent"
+                                />
+                            </label>
+                            <label class="block">
+                                <span class="text-xs font-semibold text-admin-muted-foreground uppercase tracking-wider">Fin</span>
+                                <input
+                                    type="datetime-local"
+                                    v-model="form.endDate"
+                                    class="mt-1.5 w-full h-10 px-3 rounded-xl bg-admin-muted/60 text-sm text-admin-foreground outline-none focus:ring-2 focus:ring-admin-primary/30 border border-transparent"
+                                />
+                            </label>
                         </div>
                     </div>
 
-                    <div class="flex items-center gap-3 mt-6">
-                        <button @click="showForm = false" class="flex-1 rounded-xl border border-gray-200 py-3 text-sm font-bold text-gray-600 hover:bg-gray-50 transition-colors">
+                    <div class="px-6 py-4 bg-admin-muted/40 flex items-center justify-end gap-2">
+                        <button
+                            type="button"
+                            @click="showForm = false"
+                            class="h-10 px-4 rounded-xl text-sm font-semibold text-admin-muted-foreground hover:bg-admin-muted transition-colors"
+                        >
                             Cancelar
                         </button>
-                        <button @click="save" :disabled="saving || !form.title" class="flex-1 rounded-xl bg-primary py-3 text-sm font-bold text-white hover:opacity-90 transition-opacity disabled:opacity-50">
-                            {{ saving ? "Guardando..." : "Guardar" }}
+                        <button
+                            type="submit"
+                            :disabled="saving || !form.title || !form.message || !form.startDate"
+                            class="h-10 px-4 rounded-xl bg-admin-primary text-admin-primary-foreground text-sm font-semibold shadow-sm hover:bg-admin-primary-glow transition-colors disabled:opacity-50"
+                        >
+                            {{ saving ? "Guardando..." : (editing ? "Guardar cambios" : "Crear alerta") }}
                         </button>
                     </div>
-                </div>
+                </form>
             </div>
         </Teleport>
     </div>

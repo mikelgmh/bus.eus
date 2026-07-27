@@ -28,6 +28,8 @@ async function resolveDestiny(lineCode: string): Promise<string> {
 class BizkaibusProvider implements TransportProvider {
     id = "bizkaibus";
     name = "Bizkaibus";
+    color = "#33995F";
+    url = "bizkaia.eus";
 
     async syncLines(): Promise<void> {
         await syncAll();

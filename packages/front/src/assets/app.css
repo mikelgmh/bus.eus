@@ -11,12 +11,50 @@
     --color-background-ios: #f2f2f7;
     --color-map-road: #ffffff;
     --color-map-land: #f1f3f4;
+
+    --color-admin-background: var(--admin-background);
+    --color-admin-foreground: var(--admin-foreground);
+    --color-admin-card: var(--admin-card);
+    --color-admin-card-foreground: var(--admin-card-foreground);
+    --color-admin-primary: var(--admin-primary);
+    --color-admin-primary-foreground: var(--admin-primary-foreground);
+    --color-admin-primary-soft: var(--admin-primary-soft);
+    --color-admin-primary-glow: var(--admin-primary-glow);
+    --color-admin-muted: var(--admin-muted);
+    --color-admin-muted-foreground: var(--admin-muted-foreground);
+    --color-admin-border: var(--admin-border);
+    --color-admin-input: var(--admin-input);
+    --color-admin-ring: var(--admin-ring);
+    --color-admin-warning: var(--admin-warning);
+    --color-admin-warning-foreground: var(--admin-warning-foreground);
+    --color-admin-destructive: var(--admin-destructive);
+    --color-admin-destructive-foreground: var(--admin-destructive-foreground);
 }
 
 /* DaisyUI overrides its own primary with purple — force our blue */
 :root {
     --color-primary: #005bb7;
     --color-primary-glow: oklch(0.58 0.18 258);
+
+    --radius: 0.875rem;
+
+    --admin-background: oklch(0.985 0.006 250);
+    --admin-foreground: oklch(0.22 0.05 265);
+    --admin-card: oklch(1 0 0);
+    --admin-card-foreground: oklch(0.22 0.05 265);
+    --admin-primary: oklch(0.38 0.16 262);
+    --admin-primary-foreground: oklch(0.99 0.005 250);
+    --admin-primary-soft: oklch(0.94 0.04 262);
+    --admin-primary-glow: oklch(0.58 0.18 258);
+    --admin-muted: oklch(0.96 0.01 250);
+    --admin-muted-foreground: oklch(0.5 0.03 258);
+    --admin-border: oklch(0.92 0.012 255);
+    --admin-input: oklch(0.92 0.012 255);
+    --admin-ring: oklch(0.5 0.16 262);
+    --admin-warning: oklch(0.82 0.16 85);
+    --admin-warning-foreground: oklch(0.3 0.08 70);
+    --admin-destructive: oklch(0.6 0.22 27);
+    --admin-destructive-foreground: oklch(0.99 0.005 250);
 }
 
 @variant dark (&:where(.dark, .dark *));

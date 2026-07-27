@@ -11,10 +11,12 @@ import { tmpdir } from "os";
 
 const COMPANY = "kbus";
 const FETCH_TIMEOUT = 120_000;
+const NAP_API_BASE = "https://nap.transportes.gob.es/api";
+const NAP_FICHERO_ID_KBUS = 2068;
 
 const SIRI_VEHICLES = "https://ctb-siri.s3.eu-south-2.amazonaws.com/kbus-vehicle-positions.xml";
 const SIRI_ALERTS = "https://ctb-siri.s3.eu-south-2.amazonaws.com/kbus-service-alerts.xml";
-const GTFS_ZIP = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/kbus.zip";
+const GTFS_ZIP_FALLBACK = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/kbus.zip";
 const STOP_TIMES_API = "https://www.kbus.eus/getNodeTime.php?node=";
 const KBUS_PAGE_DATA = "https://www.kbus.eus/page-data/proximo-bus/page-data.json";
 
@@ -34,10 +36,17 @@ let mappingPromise: Promise<void> | null = null;
 // In-memory cache: line code → derived destination name
 const lineDestinyCache = new Map<string, string>();
 
-// Exported for testing — resets the cached stop mapping
+// In-memory GTFS schedule built during syncStops, used as fallback in fetchStopTimes
+let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
+
+// Exported for testing — resets the cached stop mapping and GTFS schedule
 export function __resetStopMappingForTest() {
     stopNameToNodes = null;
     mappingPromise = null;
+}
+
+export function _resetKbusGtfsCache() {
+    gtfsSchedule = null;
 }
 
 function normalizeStopName(name: string): string {
@@ -143,6 +152,28 @@ function hasFreshCacheKbus(): boolean {
     }
 }
 
+async function getNapDownloadUrlKbus(): Promise<string | null> {
+    const apiKey = process.env.NAP_API_KEY;
+    if (!apiKey) {
+        logger.warn("kbus: NAP_API_KEY not set, falling back to S3");
+        return null;
+    }
+    try {
+        const res = await fetch(`${NAP_API_BASE}/Fichero/downloadLink/${NAP_FICHERO_ID_KBUS}`, {
+            headers: { ApiKey: apiKey, accept: "application/json" },
+            signal: AbortSignal.timeout(15000),
+        });
+        if (!res.ok) {
+            logger.warn({ status: res.status }, "kbus: NAP API returned error");
+            return null;
+        }
+        return await res.json() as string;
+    } catch (e) {
+        logger.warn(e, "kbus: failed to get NAP download URL");
+        return null;
+    }
+}
+
 async function downloadAndParseGtfs() {
     const tmpDir = GTFS_TMPDIR_KBUS;
 
@@ -153,7 +184,9 @@ async function downloadAndParseGtfs() {
     if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
     mkdirSync(tmpDir, { recursive: true });
 
-    const res = await fetch(GTFS_ZIP, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+    const napUrl = await getNapDownloadUrlKbus();
+    const url = napUrl ?? GTFS_ZIP_FALLBACK;
+    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const buf = Buffer.from(await res.arrayBuffer());
     const zipPath = join(tmpDir, "kbus.zip");
     writeFileSync(zipPath, buf);
@@ -179,9 +212,48 @@ export function lineDirection(routeIdOrCode: string): string {
     return "ida";
 }
 
+/** Compute upcoming stop times from the GTFS static schedule (fallback) */
+async function computeGtfsTimesKbus(stopCode: string): Promise<ProviderStopTime[]> {
+    if (!gtfsSchedule) return [];
+    const entries = gtfsSchedule.get(stopCode);
+    if (!entries || entries.length === 0) return [];
+    const now = new Date();
+    const currentSecs = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    const byLine = new Map<string, number[]>();
+    for (const e of entries) {
+        if (!byLine.has(e.lineCode)) byLine.set(e.lineCode, []);
+        byLine.get(e.lineCode)!.push(e.arrivalSeconds);
+    }
+    const results: ProviderStopTime[] = [];
+    for (const [lineCode, arrivals] of byLine) {
+        arrivals.sort((a, b) => a - b);
+        const distinct = Array.from(new Set(arrivals));
+        let nextIdx = distinct.findIndex((s) => s >= currentSecs);
+        let nextSecs: number;
+        let secondSecs: number | undefined;
+        if (nextIdx >= 0) {
+            nextSecs = distinct[nextIdx];
+            secondSecs = distinct.length > nextIdx + 1 ? distinct[nextIdx + 1] : undefined;
+        } else {
+            nextSecs = distinct[0] + 86400;
+            secondSecs = distinct.length > 1 ? distinct[1] + 86400 : undefined;
+        }
+        const diffMin = Math.round((nextSecs - currentSecs) / 60);
+        const mins2 = secondSecs !== undefined ? Math.round((secondSecs - currentSecs) / 60) : 0;
+        results.push({
+            line: lineCode,
+            minutes: [Math.max(0, diffMin), Math.max(0, mins2)],
+            destiny: lineCode,
+        });
+    }
+    return results;
+}
+
 class KbusProvider implements TransportProvider {
     id = COMPANY;
     name = "Kbus";
+    color = "#f77f00";
+    url = "kbus.eus";
 
     async syncLines(): Promise<void> {
         try {
@@ -311,6 +383,21 @@ class KbusProvider implements TransportProvider {
                 tripInfo.set(t.trip_id, { lineCode, routeId });
             }
 
+            // Build GTFS schedule cache for fallback in fetchStopTimes
+            const schedule = new Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>>();
+            for (const st of stopTimesData) {
+                const info = tripInfo.get(st.trip_id);
+                if (!info) continue;
+                const nodeId = gtfsToNode.get(st.stop_id);
+                if (!nodeId) continue;
+                const parts = (st.arrival_time || "00:00:00").split(":");
+                let secs = parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2]);
+                if (secs >= 86400) secs -= 86400;
+                if (!schedule.has(nodeId)) schedule.set(nodeId, []);
+                schedule.get(nodeId)!.push({ lineCode: info.lineCode, arrivalSeconds: secs, tripId: st.trip_id });
+            }
+            gtfsSchedule = schedule;
+
             const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number; dir: string }>>();
             for (const st of stopTimesData) {
                 const info = tripInfo.get(st.trip_id);
@@ -436,6 +523,32 @@ class KbusProvider implements TransportProvider {
                         }
                     } catch {}
                 }
+            }
+        }
+
+        // Fallback to GTFS static schedule when live API returned nothing
+        if (results.length === 0) {
+            const gtfsResults = await computeGtfsTimesKbus(stopCode);
+            if (gtfsResults.length > 0) {
+                logger.info({ stopCode, count: gtfsResults.length }, "kbus: using GTFS schedule fallback");
+                for (const item of gtfsResults) {
+                    const cached = lineDestinyCache.get(item.line);
+                    if (cached) {
+                        item.destiny = cached;
+                    } else {
+                        try {
+                            const [row] = await db.select({ description: lines.description })
+                                .from(lines).where(eq(lines.code, item.line)).limit(1);
+                            if (row?.description) {
+                                const parts = row.description.split(/\s*-\s*/).filter(Boolean);
+                                const dest = parts[parts.length - 1]?.trim() || row.description;
+                                lineDestinyCache.set(item.line, dest);
+                                item.destiny = dest;
+                            }
+                        } catch {}
+                    }
+                }
+                return gtfsResults;
             }
         }
         return results;

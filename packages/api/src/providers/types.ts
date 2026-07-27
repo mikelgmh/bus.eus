@@ -57,6 +57,8 @@ export interface ProviderStopTime {
 export interface TransportProvider {
     id: string;
     name: string;
+    color?: string;
+    url?: string;
     syncLines(): Promise<void>;
     syncStops(): Promise<void>;
     syncVehiclePositions(): Promise<void>;

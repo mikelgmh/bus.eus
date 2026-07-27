@@ -331,6 +331,8 @@ export function _resetStopTimesCache() {
 class BilbobusProvider implements TransportProvider {
     id = COMPANY;
     name = "Bilbobus";
+    color = "#e63946";
+    url = "bilbao.eus";
 
     async syncLines(): Promise<void> {
         const csvUrl = "https://www.bilbao.eus/aytoonline/jsp/opendata/bilbobus/od_lineas.jsp";
