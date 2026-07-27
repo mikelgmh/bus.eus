@@ -1,14 +1,14 @@
-import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, recordSync } from "../services/sync";
+import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, recordSync, shouldSyncGtfs } from "../services/sync";
 import { syncAllRoutes } from "../services/wfs-routes";
 import { refreshStopTimes } from "../routes/times";
-import { getTopicsWithSubscribers } from "../routes/ws";
+import { getTopicsWithSubscribers, getActiveConnectionCount } from "../routes/ws";
 import { getAllProviders } from "../providers/registry";
 import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 import { logger } from "../lib/logger";
 
 const VEHICLE_INTERVAL = 30_000;
-const FULL_SYNC_INTERVAL = 3_600_000;
+const FULL_SYNC_INTERVAL = 24 * 60 * 60 * 1000;
 const ALERTS_INTERVAL = 120_000;
 const STOP_TIMES_INTERVAL = 30_000;
 
@@ -44,49 +44,75 @@ export function startCronJobs() {
     logger.info("Starting scheduled jobs");
 
     const runFullSync = async () => {
-        try { await syncAll(); } catch (e) { logger.error(e, "Full sync failed"); }
+        for (const p of getAllProviders()) {
+            try {
+                const needsSync = await shouldSyncGtfs(p.id);
+                if (!needsSync) {
+                    logger.info("%s: GTFS data is fresh, skipping", p.id);
+                    continue;
+                }
+                if (p.id === "bizkaibus") {
+                    await syncAll();
+                } else {
+                    await p.syncLines();
+                    await p.syncStops();
+                }
+                await recordSync(p.id, "gtfs", "success");
+            } catch (e: any) {
+                logger.error(e, "%s: GTFS sync failed", p.id);
+                await recordSync(p.id, "gtfs", "error", e?.message);
+            }
+        }
         fullSyncTimer = setTimeout(runFullSync, FULL_SYNC_INTERVAL);
     };
 
     const runVehicleSync = async () => {
-        try { await syncVehiclePositions(); } catch (e) { logger.error(e, "Vehicle sync failed"); }
-        for (const p of getAllProviders()) {
-            if (p.id === "bizkaibus") continue;
-            try {
-                await p.syncVehiclePositions();
-                await recordSync(p.id, "vehicles", "success");
-            } catch (e: any) {
-                logger.error(e, "%s: vehicle positions sync failed", p.id);
-                await recordSync(p.id, "vehicles", "error", e?.message);
+        if (getActiveConnectionCount() === 0) {
+            logger.info("cron: no active connections, skipping vehicle sync");
+        } else {
+            try { await syncVehiclePositions(); } catch (e) { logger.error(e, "Vehicle sync failed"); }
+            for (const p of getAllProviders()) {
+                if (p.id === "bizkaibus") continue;
+                try {
+                    await p.syncVehiclePositions();
+                    await recordSync(p.id, "vehicles", "success");
+                } catch (e: any) {
+                    logger.error(e, "%s: vehicle positions sync failed", p.id);
+                    await recordSync(p.id, "vehicles", "error", e?.message);
+                }
             }
         }
         vehicleTimer = setTimeout(runVehicleSync, VEHICLE_INTERVAL);
     };
 
     const runAlertsSync = async () => {
-        try {
-            await Promise.all([
-                syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
-                syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
-            ]);
-            for (const p of getAllProviders()) {
-                if (p.id === "bizkaibus") continue;
-                try {
-                    await p.syncAlerts();
-                    await recordSync(p.id, "alerts", "success");
-                } catch (e: any) {
-                    logger.error(e, "%s: alerts sync failed", p.id);
-                    await recordSync(p.id, "alerts", "error", e?.message);
+        if (getActiveConnectionCount() === 0) {
+            logger.info("cron: no active connections, skipping alerts/trips sync");
+        } else {
+            try {
+                await Promise.all([
+                    syncAlerts().catch((e) => logger.error(e, "Alerts sync failed")),
+                    syncTripUpdates().catch((e) => logger.error(e, "Trip updates sync failed")),
+                ]);
+                for (const p of getAllProviders()) {
+                    if (p.id === "bizkaibus") continue;
+                    try {
+                        await p.syncAlerts();
+                        await recordSync(p.id, "alerts", "success");
+                    } catch (e: any) {
+                        logger.error(e, "%s: alerts sync failed", p.id);
+                        await recordSync(p.id, "alerts", "error", e?.message);
+                    }
+                    try {
+                        await p.syncTripUpdates();
+                        await recordSync(p.id, "trips", "success");
+                    } catch (e: any) {
+                        logger.error(e, "%s: trip updates sync failed", p.id);
+                        await recordSync(p.id, "trips", "error", e?.message);
+                    }
                 }
-                try {
-                    await p.syncTripUpdates();
-                    await recordSync(p.id, "trips", "success");
-                } catch (e: any) {
-                    logger.error(e, "%s: trip updates sync failed", p.id);
-                    await recordSync(p.id, "trips", "error", e?.message);
-                }
-            }
-        } catch (e) {}
+            } catch (e) {}
+        }
         alertsTimer = setTimeout(runAlertsSync, ALERTS_INTERVAL);
     };
 

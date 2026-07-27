@@ -1,15 +1,14 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
-import { cron, Patterns } from "@elysia/cron";
 import { apiRoutes } from "./routes";
 import { timesRoutes, getCachedStopTimes } from "./routes/times";
 import { adminRoutes } from "./routes/admin";
-import { activeTopics, getTopicsWithSubscribers } from "./routes/ws";
+import { activeTopics, getTopicsWithSubscribers, incrementConnections, decrementConnections } from "./routes/ws";
 import { startCronJobs } from "./cron";
 import { runMigrations } from "./db/migrate";
 import { downloadAndProcessNetex } from "./services/netex-sync";
 import { syncAllRoutes } from "./services/wfs-routes";
-import { recordSync } from "./services/sync";
+import { recordSync, shouldSyncGtfs, syncAll } from "./services/sync";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
 import { setPublisher } from "./services/broadcast";
@@ -30,27 +29,9 @@ const app = new Elysia()
     .use(timesRoutes)
     .use(adminRoutes)
     .mount(auth.handler)
-    .use(cron({
-        name: "gtfs-static-sync",
-        pattern: Patterns.everyDayAt("04:00"),
-        async run() {
-            logger.info("cron: starting daily GTFS sync");
-            for (const provider of getAllProviders()) {
-                if (provider.id === "euskotren" || provider.id === "bilbobus" || provider.id === "kbus") {
-                    try {
-                        await provider.syncLines();
-                        await provider.syncStops();
-                        await recordSync(provider.id, "gtfs", "success");
-                    } catch (e: any) {
-                        logger.error(e, "%s: daily GTFS sync failed", provider.id);
-                        await recordSync(provider.id, "gtfs", "error", e?.message);
-                    }
-                }
-            }
-        },
-    }))
     .ws("/ws", {
         open(ws) {
+            incrementConnections();
             const id = crypto.randomUUID();
             (ws as any).connId = id;
             (ws as any).topics = new Set<string>();
@@ -94,6 +75,7 @@ const app = new Elysia()
             }
         },
         close(ws) {
+            decrementConnections();
             const topics = (ws as any).topics as Set<string>;
             if (topics) {
                 const id = (ws as any).connId;
@@ -178,19 +160,26 @@ if (!ADMIN_PASSWORD) {
     }, 3000);
 }
 
-// Background sync for providers that aren't run by cron
+// Background sync on startup: only fetch GTFS if data is older than 24h or missing.
 setTimeout(async () => {
     logger.info("Starting background provider syncs...");
     for (const provider of getAllProviders()) {
-        if (provider.id !== "bizkaibus") {
-            try {
+        try {
+            const needsSync = await shouldSyncGtfs(provider.id);
+            if (!needsSync) {
+                logger.info("%s: GTFS data is fresh, skipping startup sync", provider.id);
+                continue;
+            }
+            if (provider.id === "bizkaibus") {
+                await syncAll();
+            } else {
                 await provider.syncLines();
                 await provider.syncStops();
-                await recordSync(provider.id, "gtfs", "success");
-            } catch (e: any) {
-                logger.error(e, "%s background GTFS sync failed", provider.id);
-                await recordSync(provider.id, "gtfs", "error", e?.message);
             }
+            await recordSync(provider.id, "gtfs", "success");
+        } catch (e: any) {
+            logger.error(e, "%s background GTFS sync failed", provider.id);
+            await recordSync(provider.id, "gtfs", "error", e?.message);
         }
     }
     logger.info("Background provider syncs complete");

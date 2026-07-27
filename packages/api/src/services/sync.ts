@@ -10,7 +10,7 @@ import {
     syncHistory,
 } from "../db/schema";
 import { cache } from "./cache";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import * as bizkaibus from "./bizkaibus";
 import { logger } from "../lib/logger";
 import { readFileSync, readdirSync, existsSync } from "fs";
@@ -22,6 +22,33 @@ export async function recordSync(providerId: string, service: string, status: "s
     } catch (e) {
         logger.error(e, "Failed to record sync history");
     }
+}
+
+const GTFS_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export async function getLastSuccessfulSync(providerId: string, service: string): Promise<Date | null> {
+    try {
+        const rows = await db
+            .select({ createdAt: syncHistory.createdAt })
+            .from(syncHistory)
+            .where(and(eq(syncHistory.providerId, providerId), eq(syncHistory.service, service), eq(syncHistory.status, "success")))
+            .orderBy(desc(syncHistory.createdAt))
+            .limit(1);
+        return rows[0]?.createdAt || null;
+    } catch (e) {
+        logger.error(e, "Failed to get last successful sync");
+        return null;
+    }
+}
+
+export function isSyncStale(lastSync: Date | null, maxAgeMs: number): boolean {
+    if (!lastSync) return true;
+    return Date.now() - lastSync.getTime() > maxAgeMs;
+}
+
+export async function shouldSyncGtfs(providerId: string): Promise<boolean> {
+    const lastSync = await getLastSuccessfulSync(providerId, "gtfs");
+    return isSyncStale(lastSync, GTFS_MAX_AGE_MS);
 }
 
 export async function syncAll() {
