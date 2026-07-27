@@ -128,22 +128,39 @@ function readCsv(path: string): Array<Record<string, string>> {
     });
 }
 
-async function downloadAndParseGtfs() {
-    const tmpDir = join(tmpdir(), "kbus-gtfs");
+const GTFS_TMPDIR_KBUS = join(tmpdir(), "kbus-gtfs");
+const LAST_SYNC_FILE_KBUS = join(GTFS_TMPDIR_KBUS, ".lastsync");
+const ONE_DAY_MS = 86_400_000;
 
-    if (existsSync(tmpDir)) {
-        const existing = readCsv(join(tmpDir, "routes.txt"));
-        if (existing.length > 0) return tmpDir;
+function hasFreshCacheKbus(): boolean {
+    try {
+        if (!existsSync(LAST_SYNC_FILE_KBUS)) return false;
+        const ts = parseInt(readFileSync(LAST_SYNC_FILE_KBUS, "utf8").trim(), 10);
+        if (isNaN(ts)) return false;
+        return Date.now() - ts < ONE_DAY_MS;
+    } catch {
+        return false;
     }
+}
+
+async function downloadAndParseGtfs() {
+    const tmpDir = GTFS_TMPDIR_KBUS;
+
+    if (hasFreshCacheKbus() && existsSync(join(tmpDir, "routes.txt"))) {
+        return tmpDir;
+    }
+
+    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
+    mkdirSync(tmpDir, { recursive: true });
 
     const res = await fetch(GTFS_ZIP, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
     const buf = Buffer.from(await res.arrayBuffer());
-    if (!existsSync(tmpDir)) mkdirSync(tmpDir, { recursive: true });
     const zipPath = join(tmpDir, "kbus.zip");
     writeFileSync(zipPath, buf);
 
     const zip = new AdmZip(zipPath);
     zip.extractAllTo(tmpDir, true);
+    writeFileSync(LAST_SYNC_FILE_KBUS, String(Date.now()));
 
     return tmpDir;
 }
@@ -327,7 +344,7 @@ class KbusProvider implements TransportProvider {
             }
             logger.info({ lineStopsInserted }, "kbus: line-stops synced");
 
-            rmSync(dir, { recursive: true, force: true });
+            // Keep GTFS files cached in tmpdir
         } catch (e) {
             logger.error(e, "kbus: stops sync failed");
         }
