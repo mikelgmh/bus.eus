@@ -36,9 +36,28 @@ function parseCsvLine(line: string, delimiter: string): string[] {
     return parts;
 }
 
+const GTFS_TMPDIR_BILBO = join(tmpdir(), "bilbobus-gtfs");
+const LAST_SYNC_FILE_BILBO = join(GTFS_TMPDIR_BILBO, ".lastsync");
+const ONE_DAY_MS = 86_400_000;
+
+function hasFreshCacheBilbo(): boolean {
+    try {
+        if (!existsSync(LAST_SYNC_FILE_BILBO)) return false;
+        const ts = parseInt(readFileSync(LAST_SYNC_FILE_BILBO, "utf8").trim(), 10);
+        if (isNaN(ts)) return false;
+        return Date.now() - ts < ONE_DAY_MS;
+    } catch {
+        return false;
+    }
+}
+
 async function downloadAndParseGtfs() {
     const zipUrl = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/bilbobus.zip";
-    const tmpDir = join(tmpdir(), "bilbobus-gtfs");
+    const tmpDir = GTFS_TMPDIR_BILBO;
+
+    if (hasFreshCacheBilbo() && existsSync(join(tmpDir, "routes.txt"))) {
+        return tmpDir;
+    }
 
     if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
     mkdirSync(tmpDir, { recursive: true });
@@ -50,6 +69,7 @@ async function downloadAndParseGtfs() {
 
     const zip = new AdmZip(zipPath);
     zip.extractAllTo(tmpDir, true);
+    writeFileSync(LAST_SYNC_FILE_BILBO, String(Date.now()));
 
     return tmpDir;
 }
@@ -495,7 +515,7 @@ class BilbobusProvider implements TransportProvider {
             writeFileSync(join(routesDir, "all.json"), JSON.stringify(routeGeoms));
             logger.info({ lines: Object.keys(routeGeoms).length }, "Bilbobus: route geometries saved");
 
-            rmSync(dir, { recursive: true, force: true });
+            // Keep GTFS files cached in tmpdir
         } catch (e) {
             logger.error(e, "bilbobus: stops sync failed");
         }
