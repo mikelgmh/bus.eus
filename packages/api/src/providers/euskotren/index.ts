@@ -40,7 +40,7 @@ function ensureEuskotrenTimetable(): Promise<void> {
                     if (code) routeToLineMap.set(r.route_id, code);
                 }
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 euskotrenTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -383,7 +383,7 @@ class EuskotrenProvider implements TransportProvider {
             // Build full per-stop timetable (GTFS) for the timetable endpoint
             try {
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 euskotrenTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -411,8 +411,13 @@ class EuskotrenProvider implements TransportProvider {
         const byLine = euskotrenTimetable.get(stopCode);
         if (!byLine) return null;
         const byDay = byLine.get(line);
-        if (!byDay) return null;
-        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        if (byDay) return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        const keys = [...byLine.keys()];
+        if (keys.length === 1) {
+            const d = byLine.get(keys[0])!;
+            return { laborables: d.laborables, sabado: d.sabado, domingo: d.domingo };
+        }
+        return null;
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

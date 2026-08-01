@@ -53,6 +53,9 @@ export function startCronJobs() {
                 }
                 if (p.id === "bizkaibus") {
                     await syncAll();
+                    // Bizkaibus is realtime/TQW for stop times, but its GTFS feed
+                    // (ctb-gtfs.s3) is what powers the per-stop timetable — build it.
+                    await p.syncStops();
                 } else {
                     await p.syncLines();
                     await p.syncStops();

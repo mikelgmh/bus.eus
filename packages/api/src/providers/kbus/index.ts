@@ -8,7 +8,7 @@ import { logger } from "../../lib/logger";
 import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
-import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, type Timetable } from "../../services/timetable";
+import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, DAY_TYPES, type DayType, type Timetable } from "../../services/timetable";
 
 const COMPANY = "kbus";
 const FETCH_TIMEOUT = 120_000;
@@ -164,7 +164,7 @@ function ensureKbusTimetable(): Promise<void> {
                 const routeToLine = new Map<string, string>();
                 for (const r of routes) routeToLine.set(r.route_id, mergeLineCode(r.route_short_name || r.route_id));
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 kbusTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -458,7 +458,7 @@ class KbusProvider implements TransportProvider {
             // Build full per-stop timetable (GTFS) for the timetable endpoint
             try {
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 kbusTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -526,9 +526,30 @@ class KbusProvider implements TransportProvider {
         }
         const byLine = kbusTimetable.get(stopCode);
         if (!byLine) return null;
+
+        // The realtime API reports the circular as "CIRCULAR", but the GTFS uses
+        // S-H (horario) and S-AH (antihorario) — merge both directions.
+        if (line === "CIRCULAR") {
+            const merged: Record<DayType, number[]> = { laborables: [], sabado: [], domingo: [] };
+            for (const l of ["S-H", "S-AH"]) {
+                const d = byLine.get(l);
+                if (d) for (const day of DAY_TYPES) merged[day].push(...d[day]);
+            }
+            for (const day of DAY_TYPES) merged[day].sort((a, b) => a - b);
+            return DAY_TYPES.some((d) => merged[d].length > 0) ? merged : null;
+        }
+
         const byDay = byLine.get(line);
-        if (!byDay) return null;
-        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        if (byDay) return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+
+        // Fallback: if this stop has a single GTFS line, the realtime code may
+        // just differ from it — return that one.
+        const keys = [...byLine.keys()];
+        if (keys.length === 1) {
+            const d = byLine.get(keys[0])!;
+            return { laborables: d.laborables, sabado: d.sabado, domingo: d.domingo };
+        }
+        return null;
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

@@ -4,6 +4,69 @@ import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, syncStops }
 import { db } from "../../db";
 import { lines } from "../../db/schema";
 import { eq } from "drizzle-orm";
+import { logger } from "../../lib/logger";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from "fs";
+import { join } from "path";
+import { tmpdir } from "os";
+import AdmZip from "adm-zip";
+import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, DAY_TYPES, type DayType, type Timetable } from "../../services/timetable";
+
+const GTFS_ZIP = "https://ctb-gtfs.s3.eu-south-2.amazonaws.com/bizkaibus.zip";
+const GTFS_TMPDIR = join(tmpdir(), "bizkaibus-gtfs");
+
+let bizkaibusTimetable: Timetable | null = null;
+let bizkaibusTimetablePromise: Promise<void> | null = null;
+
+async function downloadAndParseBizkaibusGtfs(): Promise<string> {
+    const tmpDir = GTFS_TMPDIR;
+    if (existsSync(join(tmpDir, "stops.txt")) && existsSync(join(tmpDir, "calendar.txt"))) return tmpDir;
+    if (existsSync(tmpDir)) rmSync(tmpDir, { recursive: true, force: true });
+    mkdirSync(tmpDir, { recursive: true });
+    const res = await fetch(GTFS_ZIP, { signal: AbortSignal.timeout(180_000) });
+    if (!res.ok) throw new Error(`bizkaibus GTFS HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    const zipPath = join(tmpDir, "bizkaibus.zip");
+    writeFileSync(zipPath, buf);
+    new AdmZip(zipPath).extractAllTo(tmpDir, true);
+    return tmpDir;
+}
+
+/** Builds the full per-stop timetable from the cached/downloaded GTFS. */
+function buildBizkaibusTimetable(dir: string): void {
+    const tripsData = parseTimetableCsv(readFileSync(join(dir, "trips.txt"), "utf8"));
+    const stopTimesData = parseTimetableCsv(readFileSync(join(dir, "stop_times.txt"), "utf8"));
+    const routesData = parseTimetableCsv(readFileSync(join(dir, "routes.txt"), "utf8"));
+    const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+    const calendarDateRows = parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8"));
+    const serviceDayTypes = computeServiceDayTypes(calendarRows, calendarDateRows);
+    const routeToLine = new Map<string, string>();
+    for (const r of routesData) if (r.route_short_name) routeToLine.set(r.route_id, r.route_short_name);
+    bizkaibusTimetable = buildTimetable({
+        trips: tripsData,
+        stopTimes: stopTimesData,
+        serviceDayTypes,
+        resolveStop: (stopId) => stopId, // bizkaibus GTFS stop_id == app stop code
+        resolveLine: (routeId) => routeToLine.get(routeId) || null,
+    });
+}
+
+function ensureBizkaibusTimetable(): Promise<void> {
+    if (bizkaibusTimetable) return Promise.resolve();
+    if (!bizkaibusTimetablePromise) {
+        bizkaibusTimetablePromise = (async () => {
+            try {
+                const dir = await downloadAndParseBizkaibusGtfs();
+                buildBizkaibusTimetable(dir);
+                logger.info({ stops: bizkaibusTimetable?.size }, "bizkaibus: timetable built (lazy)");
+            } catch (e) {
+                logger.warn(e as Error, "bizkaibus: lazy timetable build failed");
+            } finally {
+                bizkaibusTimetablePromise = null;
+            }
+        })();
+    }
+    return bizkaibusTimetablePromise;
+}
 
 // In-memory cache: line code → derived destination name (e.g., "62" → "Santurtzi")
 const lineDestinyCache = new Map<string, string>();
@@ -37,6 +100,13 @@ class BizkaibusProvider implements TransportProvider {
 
     async syncStops(): Promise<void> {
         await syncStops();
+        try {
+            const dir = await downloadAndParseBizkaibusGtfs();
+            buildBizkaibusTimetable(dir);
+            logger.info({ stops: bizkaibusTimetable?.size }, "bizkaibus: timetable built");
+        } catch (e) {
+            logger.warn(e as Error, "bizkaibus: failed to build timetable during sync");
+        }
     }
 
     async syncVehiclePositions(): Promise<void> {
@@ -49,6 +119,24 @@ class BizkaibusProvider implements TransportProvider {
 
     async syncTripUpdates(): Promise<void> {
         await syncTripUpdates();
+    }
+
+    async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        await ensureBizkaibusTimetable();
+        if (!bizkaibusTimetable) {
+            logger.warn("bizkaibus: timetable not available");
+            return null;
+        }
+        const byLine = bizkaibusTimetable.get(stopCode);
+        if (!byLine) return null;
+        const byDay = byLine.get(line);
+        if (byDay) return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        const keys = [...byLine.keys()];
+        if (keys.length === 1) {
+            const d = byLine.get(keys[0])!;
+            return { laborables: d.laborables, sabado: d.sabado, domingo: d.domingo };
+        }
+        return null;
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

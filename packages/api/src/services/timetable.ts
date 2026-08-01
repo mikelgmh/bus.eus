@@ -15,14 +15,33 @@ type CalendarRow = {
     sunday: string;
 };
 
+type CalendarDateRow = {
+    service_id: string;
+    date: string; // YYYYMMDD
+    exception_type: string;
+};
+
+function weekdayOfDate(date: string): number {
+    // date format YYYYMMDD
+    if (!/^\d{8}$/.test(date)) return -1;
+    const y = parseInt(date.slice(0, 4), 10);
+    const m = parseInt(date.slice(4, 6), 10) - 1;
+    const d = parseInt(date.slice(6, 8), 10);
+    const dt = new Date(y, m, d);
+    return dt.getDay(); // 0=Sun … 6=Sat
+}
+
 /**
- * Classifies every GTFS service into day types based on the weekly calendar.
- * A single service can run on several day types. "laborables" means it runs on
- * at least one weekday (Mon–Fri) — some feeds split weekdays into several
- * services (e.g. Mon–Thu + Fri), so requiring all five would leave it empty.
+ * Classifies every GTFS service into day types.
+ *
+ * Weekly calendars are used directly (some feeds split weekdays into several
+ * services, so "laborables" means at least one Mon–Fri day). Exception-based
+ * feeds (Bilbobus/Bizkaibus: calendar.txt all zeros) fall back to the
+ * calendar_dates added dates, classifying by the weekday each date falls on.
  */
 export function computeServiceDayTypes(
     calendarRows: CalendarRow[],
+    calendarDateRows: CalendarDateRow[] = [],
 ): Map<string, Set<DayType>> {
     const map = new Map<string, Set<DayType>>();
     for (const row of calendarRows) {
@@ -36,8 +55,18 @@ export function computeServiceDayTypes(
         if (anyWeekday) days.add("laborables");
         if (row.saturday === "1") days.add("sabado");
         if (row.sunday === "1") days.add("domingo");
-        if (days.size > 0) map.set(row.service_id, days);
+        map.set(row.service_id, days);
     }
+    for (const d of calendarDateRows) {
+        if (String(d.exception_type) !== "1") continue;
+        const dow = weekdayOfDate(d.date);
+        if (dow < 0) continue;
+        const dayType: DayType = dow === 0 ? "domingo" : dow === 6 ? "sabado" : "laborables";
+        let days = map.get(d.service_id);
+        if (!days) { days = new Set(); map.set(d.service_id, days); }
+        days.add(dayType);
+    }
+    for (const [sid, days] of map) if (days.size === 0) map.delete(sid);
     return map;
 }
 
@@ -107,6 +136,9 @@ export function buildTimetable(params: {
         for (const byDay of lineMap.values()) {
             for (const day of DAY_TYPES) {
                 byDay[day].sort((a, b) => a - b);
+                // A stop can be served by several route variants of the same line
+                // at the same minute — show each departure time only once.
+                byDay[day] = byDay[day].filter((v, i, arr) => i === 0 || v !== arr[i - 1]);
             }
         }
     }

@@ -130,10 +130,10 @@ onUnmounted(() => {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Horarios de la línea"
-                    class="relative w-full lg:max-w-lg max-h-[88vh] flex flex-col rounded-t-3xl lg:rounded-3xl bg-white shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.35)]"
+                    class="relative w-full lg:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl lg:rounded-3xl bg-white shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.35)] overscroll-contain"
                 >
                     <!-- Header -->
-                    <div class="rounded-t-3xl px-4 pt-3 pb-4 text-white shrink-0" :style="{ background: `linear-gradient(160deg, ${lineColor} 0%, color-mix(in oklab, ${lineColor} 78%, rgb(11,18,32)) 100%)` }">
+                    <div class="rounded-t-3xl px-4 pt-3 pb-4 text-white" :style="{ background: `linear-gradient(160deg, ${lineColor} 0%, color-mix(in oklab, ${lineColor} 78%, rgb(11,18,32)) 100%)` }">
                         <div class="flex justify-center pb-2 lg:hidden">
                             <span class="h-1.5 w-10 rounded-full bg-white/40"></span>
                         </div>
@@ -153,16 +153,16 @@ onUnmounted(() => {
                         </button>
                     </div>
 
-                    <div v-if="loading" class="flex-1 overflow-y-auto px-4 pb-6 pt-8 text-center text-sm text-slate-400">
+                    <div v-if="loading" class="px-4 pb-6 pt-8 text-center text-sm text-slate-400">
                         Cargando horarios...
                     </div>
-                    <div v-else-if="!supported || !times" class="flex-1 overflow-y-auto px-4 pb-6 pt-8 text-center">
+                    <div v-else-if="!supported || !times" class="px-4 pb-6 pt-8 text-center">
                         <p class="text-sm font-semibold text-slate-700">Horario completo no disponible</p>
                         <p class="mt-1 text-xs text-slate-500 leading-relaxed">Esta compañía no publica un horario completo por parada. Los próximos autobuses están en la tarjeta de la línea.</p>
                     </div>
                     <template v-else>
                         <!-- Day tabs + stats -->
-                        <div class="px-4 pt-3 shrink-0 bg-white">
+                        <div class="px-4 pt-3 bg-white">
                             <div class="bg-slate-100 p-1 rounded-xl flex">
                                 <button
                                     v-for="tab in dayTabs"
@@ -197,7 +197,7 @@ onUnmounted(() => {
                         </div>
 
                         <!-- Time grid -->
-                        <div class="flex-1 overflow-y-auto px-4 pb-6 pt-4">
+                        <div class="px-4 pb-6 pt-4">
                             <div class="space-y-3">
                                 <div v-if="passed.length" class="relative rounded-2xl border border-slate-200/60 p-2.5">
                                     <div class="grid grid-cols-4 sm:grid-cols-5 gap-2">

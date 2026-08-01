@@ -184,7 +184,7 @@ function ensureBilboTimetable(): Promise<void> {
                 const routeToLine = new Map<string, string>();
                 for (const r of routesData) routeToLine.set(r.route_id, r.route_short_name || r.route_id);
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 bilboTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -588,7 +588,7 @@ class BilbobusProvider implements TransportProvider {
             // Build full per-stop timetable (GTFS) for the timetable endpoint
             try {
                 const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
-                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                const serviceDayTypes = computeServiceDayTypes(calendarRows, parseTimetableCsv(readFileSync(join(dir, "calendar_dates.txt"), "utf8")));
                 bilboTimetable = buildTimetable({
                     trips: tripsData,
                     stopTimes: stopTimesData,
@@ -665,8 +665,13 @@ class BilbobusProvider implements TransportProvider {
         const byLine = bilboTimetable.get(stopCode);
         if (!byLine) return null;
         const byDay = byLine.get(line);
-        if (!byDay) return null;
-        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        if (byDay) return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
+        const keys = [...byLine.keys()];
+        if (keys.length === 1) {
+            const d = byLine.get(keys[0])!;
+            return { laborables: d.laborables, sabado: d.sabado, domingo: d.domingo };
+        }
+        return null;
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {
