@@ -70,6 +70,7 @@ const homeMapRef = ref<{ map: MapLibreMap | null } | null>(null);
 const userMarkerPos = ref<{ lat: number; lon: number }>({ lat: 43.26, lon: -2.93 });
 const stopPoints = ref<Array<{ code: string; name: string; lat: number; lon: number; company?: string }>>([]);
 const focusedStop = ref<{ lat: number; lon: number; name: string } | null>(null);
+let nearbySeq = 0;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -90,6 +91,15 @@ function goToStop(code: string) {
 async function updateNearbyStops(reset = true) {
     const map = getMap();
     if (!map) return;
+    const bounds = map.getBounds();
+    const c = bounds.getCenter();
+    const ne = bounds.getNorthEast();
+    // The map may not be fully initialised yet (0-size container / NaN camera);
+    // skip and let the map 'load' / 'moveend' events retry. Don't bump the
+    // sequence here so a later, valid call still wins.
+    if (!isFinite(c.lat) || !isFinite(c.lng) || !isFinite(ne.lat) || !isFinite(ne.lng)) return;
+    const seq = ++nearbySeq;
+    const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
     if (reset) {
         nearbyLinesLoading.value = true;
         nearbyPage.value = 1;
@@ -97,12 +107,9 @@ async function updateNearbyStops(reset = true) {
     } else {
         nearbyLoadingMore.value = true;
     }
-    const bounds = map.getBounds();
-    const c = bounds.getCenter();
-    const ne = bounds.getNorthEast();
-    const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
 
     const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
+    if (seq !== nearbySeq) return; // superseded by a newer update (e.g. geolocation jump)
     if (stops) {
         stopPoints.value = stops.map((s) => ({
             code: s.code,
@@ -116,6 +123,7 @@ async function updateNearbyStops(reset = true) {
     }
 
     const res = await api<{ data: Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>; total: number }>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}&page=${nearbyPage.value}&limit=15`);
+    if (seq !== nearbySeq) return;
     if (!res) { nearbyLinesLoading.value = false; nearbyLoadingMore.value = false; return; }
     const mapped = res.data.map((l) => ({
         ...l,
@@ -166,6 +174,9 @@ loadNearbyLinesPage = updateNearbyStops;
 watch(() => homeMapRef.value?.map, (m) => {
     if (!m) return;
     m.on("moveend", () => updateNearbyStops(true));
+    // Ensure nearby data is fetched once the map is truly ready (style loaded),
+    // in case the initial call above ran before the map had valid bounds.
+    m.once("load", () => updateNearbyStops(true));
     if (userLocation.value) {
         m.jumpTo({ center: [userLocation.value.lon, userLocation.value.lat], zoom: 15 });
         userMarkerPos.value = userLocation.value;

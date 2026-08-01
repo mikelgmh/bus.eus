@@ -91,15 +91,16 @@ type NearbyStop = { code: string; name: string; latitude: number; longitude: num
 
 /**
  * Collapses stops that are the SAME physical stop registered under several
- * codes (some providers store exact duplicates / name-coded duplicates, and
- * the in-memory Bizkaibus data shares numeric codes with kbus at the same
- * pole). Very conservative on purpose: a stop is only merged when it is
- * clearly the same stop as an already-kept one — i.e. close enough (7 m) and
- * sharing the same normalized name or the same (line, direction) service.
- * It never merges:
- *  - ida/vuelta stops of the same line (legitimately different stops),
- *  - stops that only happen to be nearby but have different names, nor
- *  - different services that happen to be nearby.
+ * codes by the SAME provider (some providers store exact duplicates and
+ * name-coded duplicates, and the in-memory Bizkaibus data shares numeric codes
+ * with kbus at the same pole).
+ *
+ * Very conservative on purpose: a stop is only merged when it is clearly the
+ * same stop as an already-kept one — i.e. close enough (7 m) and sharing the
+ * same (line, direction) service, or sharing the same normalized name AND the
+ * same company. Stops from DIFFERENT companies are never merged (the same bus
+ * stop pole is often served by several operators, and each one is a real
+ * stop), and ida/vuelta stops of the same line are always kept apart.
  */
 async function dedupeNearbyStops(nearby: NearbyStop[]): Promise<NearbyStop[]> {
     if (nearby.length < 2) return nearby;
@@ -148,6 +149,8 @@ async function dedupeNearbyStops(nearby: NearbyStop[]): Promise<NearbyStop[]> {
         for (const key of aDirs) if (bDirs.has(key)) return true;
         return false;
     };
+    const sameCompany = (a: NearbyStop, b: NearbyStop): boolean =>
+        (a.company || "").toLowerCase() === (b.company || "").toLowerCase() && !!a.company;
     const sameName = (a: NearbyStop, b: NearbyStop): boolean => {
         const na = normalizeName(a.name);
         return na !== "" && na === normalizeName(b.name);
@@ -155,13 +158,22 @@ async function dedupeNearbyStops(nearby: NearbyStop[]): Promise<NearbyStop[]> {
 
     const deduped: NearbyStop[] = [];
     for (const s of nearby) {
-        let isDup = false;
+        let matched: NearbyStop | null = null;
         for (const k of deduped) {
             if (haversineKm(k.latitude, k.longitude, s.latitude, s.longitude) >= STOP_MERGE_KM) continue;
             if (isIdaVueltaPair(k, s)) continue; // legitimately different ida/vuelta stops
-            if (sameName(k, s) || sharesService(k, s)) { isDup = true; break; }
+            if (sharesService(k, s)) { matched = k; break; }
+            if (sameCompany(k, s) && sameName(k, s)) { matched = k; break; }
         }
-        if (!isDup) deduped.push(s);
+        if (!matched) { deduped.push(s); continue; }
+        // When collapsing, prefer keeping the stop that belongs to a line (the
+        // name-coded duplicate is often the orphan; the numeric one has the lines).
+        const sHasLines = (lineDirInfo.get(s.code)?.size || 0) > 0;
+        const kHasLines = (lineDirInfo.get(matched.code)?.size || 0) > 0;
+        if (sHasLines && !kHasLines) {
+            const idx = deduped.indexOf(matched);
+            if (idx >= 0) deduped[idx] = s;
+        }
     }
     return deduped;
 }
