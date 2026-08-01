@@ -3,7 +3,7 @@ import { XMLParser } from "fast-xml-parser";
 import AdmZip from "adm-zip";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops, vehiclePositions } from "../../db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, inArray, notInArray } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "fs";
 import { join } from "path";
@@ -279,6 +279,14 @@ class KbusProvider implements TransportProvider {
                     set: { description: mergeDescription(r.route_short_name || r.route_id, r.route_long_name || routeCode), operatorCode: COMPANY, company: COMPANY },
                 });
             }
+            // Remove lines that no longer exist in the current GTFS (e.g. renamed routes)
+            const staleLines = await db.select({ code: lines.code }).from(lines)
+                .where(and(eq(lines.company, COMPANY), notInArray(lines.code, [...seen])));
+            if (staleLines.length) {
+                await db.delete(lineStops).where(inArray(lineStops.lineCode, staleLines.map((s) => s.code)));
+                await db.delete(lines).where(and(eq(lines.company, COMPANY), notInArray(lines.code, [...seen])));
+                logger.info({ removed: staleLines.map((s) => s.code) }, "kbus: removed stale lines");
+            }
             logger.info({ count: routes.length }, "kbus: lines synced");
         } catch (e) {
             logger.error(e, "kbus: lines sync failed");
@@ -344,9 +352,11 @@ class KbusProvider implements TransportProvider {
             }
 
             let inserted = 0;
+            const syncedStopCodes = new Set<string>();
             for (const s of stopsData) {
                 const nodeId = gtfsToNode.get(s.stop_id);
                 if (!nodeId) continue;
+                syncedStopCodes.add(nodeId);
                 try {
                     await db.insert(stops).values({
                         code: nodeId,
@@ -430,6 +440,14 @@ class KbusProvider implements TransportProvider {
                 }
             }
             logger.info({ lineStopsInserted }, "kbus: line-stops synced");
+
+            // Remove stops that no longer exist in the current GTFS (orphan/name-coded duplicates)
+            if (syncedStopCodes.size) {
+                const keep = new Set(syncedStopCodes);
+                const refs = await db.select({ code: lineStops.stopCode }).from(lineStops);
+                for (const r of refs) keep.add(r.code);
+                await db.delete(stops).where(and(eq(stops.company, COMPANY), notInArray(stops.code, [...keep])));
+            }
 
             // Keep GTFS files cached in tmpdir
         } catch (e) {

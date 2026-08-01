@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, sql, inArray, and } from "drizzle-orm";
+import { eq, sql, inArray, and, notInArray } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import AdmZip from "adm-zip";
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "fs";
@@ -419,6 +419,15 @@ class BilbobusProvider implements TransportProvider {
             await db.insert(lines).values({ code: l.code, description: l.description, operatorCode: COMPANY, company: COMPANY })
                 .onConflictDoUpdate({ target: lines.code, set: { description: l.description, operatorCode: COMPANY, company: COMPANY } });
         }
+        // Remove lines that no longer exist in the source
+        const synced = allLines.map((l) => l.code);
+        const staleLines = await db.select({ code: lines.code }).from(lines)
+            .where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+        if (staleLines.length) {
+            await db.delete(lineStops).where(inArray(lineStops.lineCode, staleLines.map((s) => s.code)));
+            await db.delete(lines).where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+            logger.info({ removed: staleLines.map((s) => s.code) }, "Bilbobus: removed stale lines");
+        }
         logger.info({ count: allLines.length }, "Bilbobus: lines synced");
     }
 
@@ -430,11 +439,13 @@ class BilbobusProvider implements TransportProvider {
 
             // Build mapping from GTFS stop_id → public stop_code
             const stopIdToCode = new Map<string, string>();
+            const syncedStopCodes = new Set<string>();
             let stopsInserted = 0;
             for (const s of stopsData) {
                 const code = s.stop_code || s.stop_id;
                 if (s.stop_id) stopIdToCode.set(s.stop_id, code);
                 if (!code) continue;
+                syncedStopCodes.add(code);
                 try {
                     await db.insert(stops).values({
                         code,
@@ -522,6 +533,14 @@ class BilbobusProvider implements TransportProvider {
                 }
             }
             logger.info({ lineStopsInserted }, "Bilbobus: line-stops synced");
+
+            // Remove stops that no longer exist in the current GTFS
+            if (syncedStopCodes.size) {
+                const keep = new Set(syncedStopCodes);
+                const refs = await db.select({ code: lineStops.stopCode }).from(lineStops);
+                for (const r of refs) keep.add(r.code);
+                await db.delete(stops).where(and(eq(stops.company, COMPANY), notInArray(stops.code, [...keep])));
+            }
 
             // Build GTFS schedule cache from stop_times for fallback
             gtfsSchedule = buildGtfsScheduleBilbo(dir);

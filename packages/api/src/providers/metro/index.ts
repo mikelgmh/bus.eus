@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, sql } from "drizzle-orm";
+import { eq, sql, and, notInArray, inArray } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -120,20 +120,25 @@ class MetroProvider implements TransportProvider {
     async syncLines(): Promise<void> {
         try {
             await db.insert(operators).values({ code: COMPANY, name: "Metro Bilbao", company: COMPANY }).onConflictDoNothing();
-            // Remove old line-stops and lines
-            await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
-            await db.delete(lines).where(eq(lines.company, COMPANY));
 
             const lineNames: Record<string, string> = {
                 L1: "Línea 1: Etxebarri – Plentzia",
                 L2: "Línea 2: Basauri – Kabiezes",
                 L3: "Línea 3: Matiko – Kukullaga",
             };
+            const synced = Object.keys(lineNames);
             for (const [code, desc] of Object.entries(lineNames)) {
                 await db.insert(lines).values({ code, description: desc, operatorCode: COMPANY, company: COMPANY })
                     .onConflictDoUpdate({ target: lines.code, set: { description: desc, operatorCode: COMPANY, company: COMPANY } });
             }
-            logger.info({ lines: Object.keys(lineNames).length }, "metro: lines synced");
+            // Remove lines that no longer exist (preserving custom overrides of surviving lines)
+            const staleLines = await db.select({ code: lines.code }).from(lines)
+                .where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+            if (staleLines.length) {
+                await db.delete(lineStops).where(inArray(lineStops.lineCode, staleLines.map((s) => s.code)));
+                await db.delete(lines).where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+            }
+            logger.info({ lines: synced.length }, "metro: lines synced");
         } catch (e) {
             logger.error(e, "metro: lines sync failed");
         }
@@ -188,6 +193,13 @@ class MetroProvider implements TransportProvider {
                 }
             }
             logger.info({ lineStopsInserted }, "metro: line-stops synced");
+
+            // Remove stops that no longer exist in the source
+            const syncedStopCodes = [...allStations.keys()];
+            const keep = new Set(syncedStopCodes);
+            const refs = await db.select({ code: lineStops.stopCode }).from(lineStops);
+            for (const r of refs) keep.add(r.code);
+            await db.delete(stops).where(and(eq(stops.company, COMPANY), notInArray(stops.code, [...keep])));
 
             // 5. Generate route geometries from GTFS shapes
             await this.saveRouteGeometries();

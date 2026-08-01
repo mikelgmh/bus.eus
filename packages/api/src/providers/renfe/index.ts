@@ -1,7 +1,7 @@
 import type { TransportProvider, ProviderStopTime } from "../types";
 import { db } from "../../db";
 import { lines, operators, stops, lineStops } from "../../db/schema";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, notInArray, inArray } from "drizzle-orm";
 import { logger } from "../../lib/logger";
 import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -99,8 +99,6 @@ class RenfeProvider implements TransportProvider {
     async syncLines(): Promise<void> {
         try {
             await db.insert(operators).values({ code: COMPANY, name: "Renfe Cercanías", company: COMPANY }).onConflictDoNothing();
-            await db.delete(lineStops).where(sql`line_code IN (SELECT code FROM lines WHERE company = ${COMPANY})`);
-            await db.delete(lines).where(eq(lines.company, COMPANY));
 
             const dir = await downloadGtfs();
             if (!dir) { logger.warn("renfe: no GTFS, cannot sync lines"); return; }
@@ -119,6 +117,7 @@ class RenfeProvider implements TransportProvider {
                 }
             }
 
+            const synced = [...bilboLines.keys()];
             for (const [code, desc] of bilboLines) {
                 await db.insert(lines).values({
                     code,
@@ -130,7 +129,16 @@ class RenfeProvider implements TransportProvider {
                     set: { description: desc || code, operatorCode: COMPANY, company: COMPANY },
                 });
             }
-            logger.info({ lines: bilboLines.size, codes: [...bilboLines.keys()] }, "renfe: lines synced");
+            // Remove lines that no longer exist (preserving custom overrides of surviving lines)
+            if (synced.length) {
+                const staleLines = await db.select({ code: lines.code }).from(lines)
+                    .where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+                if (staleLines.length) {
+                    await db.delete(lineStops).where(inArray(lineStops.lineCode, staleLines.map((s) => s.code)));
+                    await db.delete(lines).where(and(eq(lines.company, COMPANY), notInArray(lines.code, synced)));
+                }
+            }
+            logger.info({ lines: bilboLines.size, codes: synced }, "renfe: lines synced");
             rmSync(dir, { recursive: true, force: true });
         } catch (e) {
             logger.error(e, "renfe: lines sync failed");
@@ -309,6 +317,15 @@ class RenfeProvider implements TransportProvider {
             }
 
             logger.info({ inserted, totalBilbo: bilboStopIds.size }, "renfe: stops synced");
+
+            // Remove stops that no longer exist in the source
+            const syncedCodes = [...bilboStopIds].map((c) => cleanCode(c));
+            if (syncedCodes.length) {
+                const keep = new Set(syncedCodes);
+                const refs = await db.select({ code: lineStops.stopCode }).from(lineStops);
+                for (const r of refs) keep.add(r.code);
+                await db.delete(stops).where(and(eq(stops.company, COMPANY), notInArray(stops.code, [...keep])));
+            }
 
             if (dir) rmSync(dir, { recursive: true, force: true });
         } catch (e) {
