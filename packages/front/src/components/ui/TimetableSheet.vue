@@ -155,8 +155,8 @@ onUnmounted(() => {
                         <div class="flex items-start gap-3">
                             <div class="shrink-0 px-2.5 py-1.5 rounded-xl bg-white/20 backdrop-blur font-black text-base">{{ displayCode }}</div>
                             <div class="min-w-0 flex-1">
-                                <p class="text-sm font-bold leading-tight truncate">{{ lineName || displayCode }}</p>
-                                <p class="mt-0.5 text-[11px] font-medium text-white/75 truncate">{{ company || "—" }} · Parada {{ stopName }}</p>
+                                <p class="text-sm font-bold leading-tight truncate">{{ stopName }}</p>
+                                <p class="mt-0.5 text-[11px] font-medium text-white/75 truncate">{{ company || "—" }}</p>
                             </div>
                             <button aria-label="Cerrar horarios" class="shrink-0 h-8 w-8 grid place-items-center rounded-full bg-white/15 hover:bg-white/25 transition-colors cursor-pointer" @click="emit('close')">
                                 <X class="h-4 w-4" />
