@@ -3,7 +3,7 @@ import { api } from "../api";
 import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
 import { Map as MapView, MapMarker, MarkerContent, MapArc, type MapArcDatum } from "../../components/ui/map";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { Footprints, Navigation, Clock, Flame } from "lucide-vue-next";
+import { Footprints, Navigation, Clock, Flame, User } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
@@ -228,12 +228,15 @@ const nearbyCards = computed(() => {
                         <MapArc
                             v-if="arcData.length"
                             :data="arcData"
-                            :paint="{ 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.9 }"
+                            :paint="{ 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.9, 'line-dasharray': [5, 4] }"
                         />
                         <MapMarker v-if="userLocation" :longitude="userLocation.lon" :latitude="userLocation.lat">
                             <MarkerContent>
-                                <div class="relative flex items-center justify-center size-5">
-                                    <div class="relative size-2.5 bg-primary border-2 border-white rounded-full shadow-md"></div>
+                                <div class="relative flex items-center justify-center size-8">
+                                    <div class="absolute inset-0 rounded-full bg-primary/30 animate-ping"></div>
+                                    <div class="relative size-5 bg-primary border-2 border-white rounded-full shadow-md grid place-items-center">
+                                        <User class="size-3 text-white" />
+                                    </div>
                                 </div>
                             </MarkerContent>
                         </MapMarker>

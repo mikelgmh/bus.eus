@@ -149,7 +149,7 @@ onMounted(() => {
     container: containerRef.value,
     style: initialStyle,
     renderWorldCopies: false,
-    attributionControl: { compact: true },
+    attributionControl: false,
     ...collectMapOptions(),
   });
 

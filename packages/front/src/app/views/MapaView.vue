@@ -293,10 +293,7 @@ onUnmounted(() => {
 
             <!-- Floating actions -->
             <div class="absolute top-14 right-4 flex flex-col gap-2">
-                <button class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform" aria-label="Capas">
-                    <span class="material-symbols-outlined text-[22px]">layers</span>
-                </button>
-                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform" aria-label="Mi ubicación">
+                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform cursor-pointer" aria-label="Mi ubicación">
                     <span class="material-symbols-outlined text-[22px]">my_location</span>
                 </button>
             </div>
