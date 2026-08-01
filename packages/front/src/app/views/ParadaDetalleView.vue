@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { api } from "../api";
 import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
-import { Map as MapView, MapMarker, MarkerContent } from "../../components/ui/map";
+import { Map as MapView, MapMarker, MarkerContent, MapArc, type MapArcDatum } from "../../components/ui/map";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import { Footprints, Navigation, Clock, Flame } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
-import { useRoute, useRouter } from "vue-router";
-import { ref, onMounted, onUnmounted, computed } from "vue";
+import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -19,6 +20,60 @@ let unsubTimes: (() => void) | null = null;
 const isFav = ref(false);
 const favLines = ref<string[]>([]);
 const stopCoords = ref<{ lat: number; lon: number } | null>(null);
+
+const stopMapRef = ref<{ map: MapLibreMap | null } | null>(null);
+const userLocation = ref<{ lat: number; lon: number } | null>(null);
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+const distanceKm = computed<number | null>(() => {
+    if (!userLocation.value || !stopCoords.value) return null;
+    return haversineKm(userLocation.value.lat, userLocation.value.lon, stopCoords.value.lat, stopCoords.value.lon);
+});
+const distanceText = computed<string | null>(() => {
+    if (distanceKm.value == null) return null;
+    return distanceKm.value < 0.1 ? distanceKm.value.toFixed(2) : distanceKm.value.toFixed(1);
+});
+const walkMinutes = computed<number | null>(() =>
+    distanceKm.value == null ? null : Math.max(1, Math.round((distanceKm.value / 5) * 60)),
+);
+const walkCalories = computed<number | null>(() =>
+    distanceKm.value == null ? null : Math.max(1, Math.round(distanceKm.value * 60)),
+);
+
+const arcData = computed<MapArcDatum[]>(() => {
+    if (!userLocation.value || !stopCoords.value) return [];
+    return [{
+        id: "user-to-stop",
+        from: [userLocation.value.lon, userLocation.value.lat],
+        to: [stopCoords.value.lon, stopCoords.value.lat],
+    }];
+});
+
+function fitMapToUserAndStop() {
+    const m = stopMapRef.value?.map;
+    if (!m || !stopCoords.value || !userLocation.value) return;
+    const a = userLocation.value;
+    const b = stopCoords.value;
+    m.fitBounds(
+        [
+            [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)],
+            [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
+        ],
+        { padding: 44, maxZoom: 16, duration: 500 },
+    );
+}
+
+watch(
+    [() => stopMapRef.value?.map, stopCoords, userLocation],
+    () => nextTick(() => fitMapToUserAndStop()),
+);
 
 function goBack() {
     const line = route.query.line as string | undefined;
@@ -68,6 +123,15 @@ onMounted(async () => {
     }
     fetchTimes();
     addVisibilityHandler();
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+            (pos) => {
+                userLocation.value = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+            },
+            () => {},
+            { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 },
+        );
+    }
 });
 
 onUnmounted(() => {
@@ -154,12 +218,25 @@ const nearbyCards = computed(() => {
             <div class="px-4 py-2">
                 <div class="relative w-full aspect-[2/1] max-h-[350px] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100">
                     <MapView
+                        ref="stopMapRef"
                         v-if="stopCoords"
                         theme="light"
                         class="absolute inset-0"
                         :center="[stopCoords.lon, stopCoords.lat]"
                         :zoom="16"
                     >
+                        <MapArc
+                            v-if="arcData.length"
+                            :data="arcData"
+                            :paint="{ 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.9 }"
+                        />
+                        <MapMarker v-if="userLocation" :longitude="userLocation.lon" :latitude="userLocation.lat">
+                            <MarkerContent>
+                                <div class="relative flex items-center justify-center size-5">
+                                    <div class="relative size-2.5 bg-primary border-2 border-white rounded-full shadow-md"></div>
+                                </div>
+                            </MarkerContent>
+                        </MapMarker>
                         <MapMarker :longitude="stopCoords.lon" :latitude="stopCoords.lat">
                             <MarkerContent>
                                 <div class="relative flex items-center justify-center size-8">
@@ -169,6 +246,33 @@ const nearbyCards = computed(() => {
                             </MarkerContent>
                         </MapMarker>
                     </MapView>
+
+                    <div
+                        v-if="distanceKm != null"
+                        class="absolute top-2 left-2 z-10 rounded-lg border border-slate-200 bg-white/95 p-2.5 shadow-lg backdrop-blur-md"
+                    >
+                        <div class="mb-1.5 flex items-center gap-1.5">
+                            <Footprints class="size-3.5 text-primary" />
+                            <span class="text-xs font-semibold text-slate-700">A pie hasta la parada</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2.5 text-center">
+                            <div>
+                                <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Navigation class="size-3" /></div>
+                                <div class="text-sm font-bold text-slate-900">{{ distanceText }}</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">km</div>
+                            </div>
+                            <div>
+                                <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Clock class="size-3" /></div>
+                                <div class="text-sm font-bold text-slate-900">{{ walkMinutes }}</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">min</div>
+                            </div>
+                            <div>
+                                <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Flame class="size-3" /></div>
+                                <div class="text-sm font-bold text-slate-900">{{ walkCalories }}</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">cal</div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
