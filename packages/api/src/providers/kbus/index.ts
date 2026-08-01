@@ -45,6 +45,7 @@ let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; 
 
 // Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
 let kbusTimetable: Timetable | null = null;
+let kbusTimetablePromise: Promise<void> | null = null;
 
 // Exported for testing — resets the cached stop mapping and GTFS schedule
 export function __resetStopMappingForTest() {
@@ -102,6 +103,84 @@ async function ensureStopMapping(): Promise<Map<string, Set<string>>> {
     mappingPromise = loadMapping();
     await mappingPromise;
     return stopNameToNodes ?? new Map();
+}
+
+/** Maps GTFS stop_ids to kbus numeric node IDs (closest node by coordinates). */
+function buildGtfsToNode(
+    stopsData: Array<Record<string, string>>,
+    nameToNodes: Map<string, Set<string>>,
+    nodeCoords: Map<string, { lat: number; lon: number }>,
+): Map<string, string> {
+    const gtfsToNode = new Map<string, string>();
+    let fallbackId = 9000;
+    for (const s of stopsData) {
+        const origName = normalizeStopName(s.stop_name || "");
+        const simpleName = origName.replace(/\([^)]*\)/g, "").trim();
+
+        let nodeSet = nameToNodes.get(origName);
+        if (!nodeSet || nodeSet.size === 0) nodeSet = nameToNodes.get(simpleName);
+        if (!nodeSet || nodeSet.size === 0) {
+            for (const [mapName, nodes] of nameToNodes) {
+                if (mapName.includes(simpleName) || simpleName.includes(mapName)) { nodeSet = nodes; break; }
+            }
+        }
+
+        if (nodeSet && nodeSet.size > 0) {
+            // Pick the node whose coordinates are closest to the GTFS stop.
+            const sLat = parseFloat(s.stop_lat || "");
+            const sLon = parseFloat(s.stop_lon || "");
+            let bestNode: string | null = null;
+            let bestDist = Infinity;
+            for (const n of nodeSet) {
+                const c = nodeCoords.get(n);
+                if (c && isFinite(sLat) && isFinite(sLon)) {
+                    const d = (c.lat - sLat) ** 2 + (c.lon - sLon) ** 2;
+                    if (d < bestDist) { bestDist = d; bestNode = n; }
+                } else if (!bestNode) {
+                    bestNode = n; // no coordinates available → first node as fallback
+                }
+            }
+            gtfsToNode.set(s.stop_id, bestNode!);
+        } else {
+            gtfsToNode.set(s.stop_id, String(fallbackId++));
+        }
+    }
+    return gtfsToNode;
+}
+
+/** Builds the full per-stop timetable from the cached/downloaded GTFS, on demand. */
+function ensureKbusTimetable(): Promise<void> {
+    if (kbusTimetable) return Promise.resolve();
+    if (!kbusTimetablePromise) {
+        kbusTimetablePromise = (async () => {
+            try {
+                const nameToNodes = await ensureStopMapping();
+                const dir = await downloadAndParseGtfs();
+                const stopsData = readCsv(join(dir, "stops.txt"));
+                const gtfsToNode = buildGtfsToNode(stopsData, nameToNodes, nodeCoords);
+                const tripsData = readCsv(join(dir, "trips.txt"));
+                const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+                const routes = readCsv(join(dir, "routes.txt"));
+                const routeToLine = new Map<string, string>();
+                for (const r of routes) routeToLine.set(r.route_id, mergeLineCode(r.route_short_name || r.route_id));
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                kbusTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => gtfsToNode.get(stopId) || null,
+                    resolveLine: (routeId) => routeToLine.get(routeId) || null,
+                });
+                logger.info({ stops: kbusTimetable.size }, "kbus: timetable built (lazy)");
+            } catch (e) {
+                logger.warn(e as Error, "kbus: lazy timetable build failed");
+            } finally {
+                kbusTimetablePromise = null;
+            }
+        })();
+    }
+    return kbusTimetablePromise;
 }
 
 async function fetchXml(url: string): Promise<string | null> {
@@ -317,52 +396,7 @@ class KbusProvider implements TransportProvider {
             const stopsData = readCsv(join(dir, "stops.txt"));
 
             // Build mapping from GTFS stop_id (text name) → node ID
-            const gtfsToNode = new Map<string, string>();
-            let fallbackId = 9000;
-            for (const s of stopsData) {
-                const origName = normalizeStopName(s.stop_name || "");
-                const simpleName = origName.replace(/\([^)]*\)/g, "").trim();
-
-                // Try exact name match first (e.g., "zuazo (sentido horario)" → 6031)
-                let nodeSet = nameToNodes.get(origName);
-                // Then try with base name to find all direction variants
-                if (!nodeSet || nodeSet.size === 0) {
-                    nodeSet = nameToNodes.get(simpleName);
-                }
-                // Finally, try to find any mapping entry that contains this name
-                if (!nodeSet || nodeSet.size === 0) {
-                    for (const [mapName, nodes] of nameToNodes) {
-                        if (mapName.includes(simpleName) || simpleName.includes(mapName)) {
-                            nodeSet = nodes;
-                            break;
-                        }
-                    }
-                }
-
-                if (nodeSet && nodeSet.size > 0) {
-                    // Pick the node whose coordinates are closest to the GTFS stop.
-                    // Stops that share a name but are different physical nodes (e.g.
-                    // "Zuazo" horario vs antihorario) get the correct node this way.
-                    const sLat = parseFloat(s.stop_lat || "");
-                    const sLon = parseFloat(s.stop_lon || "");
-                    let bestNode: string | null = null;
-                    let bestDist = Infinity;
-                    for (const n of nodeSet) {
-                        const c = nodeCoords.get(n);
-                        if (c && isFinite(sLat) && isFinite(sLon)) {
-                            const d = (c.lat - sLat) ** 2 + (c.lon - sLon) ** 2;
-                            if (d < bestDist) { bestDist = d; bestNode = n; }
-                        } else if (!bestNode) {
-                            bestNode = n; // no coordinates available → first node as fallback
-                        }
-                    }
-                    gtfsToNode.set(s.stop_id, bestNode!);
-                } else {
-                    const fallback = String(fallbackId++);
-                    logger.warn("kbus: no node for stop %s, using fallback %s", s.stop_id, fallback);
-                    gtfsToNode.set(s.stop_id, fallback);
-                }
-            }
+            const gtfsToNode = buildGtfsToNode(stopsData, nameToNodes, nodeCoords);
 
             let inserted = 0;
             const syncedStopCodes = new Set<string>();
@@ -485,8 +519,9 @@ class KbusProvider implements TransportProvider {
     }
 
     async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        await ensureKbusTimetable();
         if (!kbusTimetable) {
-            logger.warn("kbus: timetable not built yet, run syncStops");
+            logger.warn("kbus: timetable not available");
             return null;
         }
         const byLine = kbusTimetable.get(stopCode);

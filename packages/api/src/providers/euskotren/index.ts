@@ -21,6 +21,43 @@ let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; 
 
 // Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
 let euskotrenTimetable: Timetable | null = null;
+let euskotrenTimetablePromise: Promise<void> | null = null;
+
+/** Builds the full per-stop timetable from the cached/downloaded GTFS, on demand. */
+function ensureEuskotrenTimetable(): Promise<void> {
+    if (euskotrenTimetable) return Promise.resolve();
+    if (!euskotrenTimetablePromise) {
+        euskotrenTimetablePromise = (async () => {
+            try {
+                const dir = await downloadGtfs();
+                if (!dir) return;
+                const tripsData = readCsv(join(dir, "trips.txt"));
+                const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+                const routesData = readCsv(join(dir, "routes.txt"));
+                const routeToLineMap = new Map<string, string>();
+                for (const r of routesData) {
+                    const code = routeToLine(r.route_id, r.route_short_name || "");
+                    if (code) routeToLineMap.set(r.route_id, code);
+                }
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                euskotrenTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => stopIdToCode(stopId) || null,
+                    resolveLine: (routeId) => routeToLineMap.get(routeId) || null,
+                });
+                logger.info({ stops: euskotrenTimetable.size }, "euskotren: timetable built (lazy)");
+            } catch (e) {
+                logger.warn(e as Error, "euskotren: lazy timetable build failed");
+            } finally {
+                euskotrenTimetablePromise = null;
+            }
+        })();
+    }
+    return euskotrenTimetablePromise;
+}
 
 async function getNapDownloadUrl(): Promise<string | null> {
     const apiKey = process.env.NAP_API_KEY;
@@ -366,8 +403,9 @@ class EuskotrenProvider implements TransportProvider {
     }
 
     async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        await ensureEuskotrenTimetable();
         if (!euskotrenTimetable) {
-            logger.warn("euskotren: timetable not built yet, run syncStops");
+            logger.warn("euskotren: timetable not available");
             return null;
         }
         const byLine = euskotrenTimetable.get(stopCode);

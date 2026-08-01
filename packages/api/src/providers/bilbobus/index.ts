@@ -166,6 +166,42 @@ let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; 
 
 // Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
 let bilboTimetable: Timetable | null = null;
+let bilboTimetablePromise: Promise<void> | null = null;
+
+/** Builds the full per-stop timetable from the cached/downloaded GTFS, on demand. */
+function ensureBilboTimetable(): Promise<void> {
+    if (bilboTimetable) return Promise.resolve();
+    if (!bilboTimetablePromise) {
+        bilboTimetablePromise = (async () => {
+            try {
+                const dir = await downloadAndParseGtfs();
+                const stopsData = readCsv(join(dir, "stops.txt"));
+                const routesData = readCsv(join(dir, "routes.txt"));
+                const tripsData = readCsv(join(dir, "trips.txt"));
+                const stopTimesData = readCsv(join(dir, "stop_times.txt"));
+                const stopIdToCode = new Map<string, string>();
+                for (const s of stopsData) if (s.stop_id) stopIdToCode.set(s.stop_id, s.stop_code || s.stop_id);
+                const routeToLine = new Map<string, string>();
+                for (const r of routesData) routeToLine.set(r.route_id, r.route_short_name || r.route_id);
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                bilboTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => stopIdToCode.get(stopId) || null,
+                    resolveLine: (routeId) => routeToLine.get(routeId) || null,
+                });
+                logger.info({ stops: bilboTimetable.size }, "Bilbobus: timetable built (lazy)");
+            } catch (e) {
+                logger.warn(e as Error, "Bilbobus: lazy timetable build failed");
+            } finally {
+                bilboTimetablePromise = null;
+            }
+        })();
+    }
+    return bilboTimetablePromise;
+}
 let gtfsTrips: Map<string, { routeId: string; direction: string }> | null = null;
 let gtfsRoutes: Map<string, string> | null = null;
 // Description cache for line codes (avoids repeated DB queries)
@@ -621,8 +657,9 @@ class BilbobusProvider implements TransportProvider {
     }
 
     async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        await ensureBilboTimetable();
         if (!bilboTimetable) {
-            logger.warn("Bilbobus: timetable not built yet, run syncStops");
+            logger.warn("Bilbobus: timetable not available");
             return null;
         }
         const byLine = bilboTimetable.get(stopCode);

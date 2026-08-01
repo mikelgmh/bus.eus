@@ -17,7 +17,9 @@ type CalendarRow = {
 
 /**
  * Classifies every GTFS service into day types based on the weekly calendar.
- * A single service can run on several day types (e.g. Mon–Fri + Saturday).
+ * A single service can run on several day types. "laborables" means it runs on
+ * at least one weekday (Mon–Fri) — some feeds split weekdays into several
+ * services (e.g. Mon–Thu + Fri), so requiring all five would leave it empty.
  */
 export function computeServiceDayTypes(
     calendarRows: CalendarRow[],
@@ -25,13 +27,13 @@ export function computeServiceDayTypes(
     const map = new Map<string, Set<DayType>>();
     for (const row of calendarRows) {
         const days = new Set<DayType>();
-        const weekday =
-            row.monday === "1" &&
-            row.tuesday === "1" &&
-            row.wednesday === "1" &&
-            row.thursday === "1" &&
+        const anyWeekday =
+            row.monday === "1" ||
+            row.tuesday === "1" ||
+            row.wednesday === "1" ||
+            row.thursday === "1" ||
             row.friday === "1";
-        if (weekday) days.add("laborables");
+        if (anyWeekday) days.add("laborables");
         if (row.saturday === "1") days.add("sabado");
         if (row.sunday === "1") days.add("domingo");
         if (days.size > 0) map.set(row.service_id, days);
