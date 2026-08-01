@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { X, CalendarDays, Clock, ChevronRight } from "lucide-vue-next";
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
+import { X, CalendarDays, Clock, ChevronRight, ChevronDown } from "lucide-vue-next";
 import { API_URL } from "../../lib/api-url";
 import { getLineColor } from "../../lib/line-colors";
 
@@ -28,6 +28,13 @@ const dayTabs: Array<{ key: DayType; label: string }> = [
 const activeDay = ref<DayType>("laborables");
 const loading = ref(false);
 const supported = ref(true);
+const gridRef = ref<HTMLElement | null>(null);
+const canScrollMore = ref(false);
+
+function updateScrollHint() {
+    const el = gridRef.value;
+    canScrollMore.value = !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 8;
+}
 const times = ref<Record<DayType, number[]> | null>(null);
 const nowSecs = ref(0);
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -90,6 +97,8 @@ async function load() {
         times.value = null;
     } finally {
         loading.value = false;
+        await nextTick();
+        updateScrollHint();
     }
 }
 
@@ -102,10 +111,16 @@ watch(
             load();
             timer = setInterval(updateNow, 30000);
         } else {
+            canScrollMore.value = false;
             if (timer) { clearInterval(timer); timer = null; }
         }
     },
 );
+
+watch([activeDay, times], () => {
+    if (gridRef.value) gridRef.value.scrollTop = 0;
+    nextTick(() => updateScrollHint());
+});
 
 onMounted(() => {
     if (props.open) {
@@ -197,7 +212,7 @@ onUnmounted(() => {
                         </div>
 
                         <!-- Time grid -->
-                        <div class="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-4">
+                        <div ref="gridRef" class="flex-1 overflow-y-auto overscroll-contain px-4 pb-6 pt-4" @scroll="updateScrollHint">
                             <div class="space-y-3">
                                 <div v-if="passed.length" class="relative rounded-2xl border border-slate-200/60 p-2.5">
                                     <div class="grid grid-cols-4 sm:grid-cols-5 gap-2">
@@ -232,6 +247,16 @@ onUnmounted(() => {
                             <p class="mt-5 text-center text-[10px] text-slate-400">Horarios programados (GTFS) · pueden variar según tráfico</p>
                         </div>
                     </template>
+
+                    <!-- Scroll hint: bounces until the user reaches the bottom -->
+                    <div
+                        v-if="canScrollMore"
+                        class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10"
+                    >
+                        <div class="h-7 w-7 grid place-items-center rounded-full bg-slate-900/70 text-white shadow-md animate-bounce">
+                            <ChevronDown class="h-4 w-4" />
+                        </div>
+                    </div>
                 </div>
             </div>
         </Transition>
