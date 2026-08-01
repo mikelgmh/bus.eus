@@ -11,7 +11,7 @@ import {
     lineStops,
     notices,
 } from "../db/schema";
-import { eq, and, or, lte, gte, isNull, sql } from "drizzle-orm";
+import { eq, and, or, lte, gte, isNull, sql, inArray } from "drizzle-orm";
 import { cache } from "../services/cache";
 import { readFileSync, existsSync, readdirSync } from "fs";
 import { join } from "path";
@@ -87,6 +87,85 @@ function companyFilterStops(company: string | undefined) {
     return company ? eq(stops.company, company) : undefined;
 }
 
+type NearbyStop = { code: string; name: string; latitude: number; longitude: number; distance: number; company?: string; lines?: string[] };
+
+/**
+ * Collapses stops that are the SAME physical stop registered under several
+ * codes (some providers store exact duplicates / name-coded duplicates, and
+ * the in-memory Bizkaibus data shares numeric codes with kbus at the same
+ * pole). Very conservative on purpose: a stop is only merged when it is
+ * clearly the same stop as an already-kept one — i.e. close enough (7 m) and
+ * sharing the same normalized name or the same (line, direction) service.
+ * It never merges:
+ *  - ida/vuelta stops of the same line (legitimately different stops),
+ *  - stops that only happen to be nearby but have different names, nor
+ *  - different services that happen to be nearby.
+ */
+async function dedupeNearbyStops(nearby: NearbyStop[]): Promise<NearbyStop[]> {
+    if (nearby.length < 2) return nearby;
+    // stop code -> set of "line:direction" pairs (in-memory bizkaibus + DB line_stops)
+    const lineDirInfo = new Map<string, Set<string>>();
+    for (const s of nearby) {
+        const set = new Set<string>();
+        for (const line of s.lines || stopLines.get(s.code) || []) {
+            for (const dir of lineStopDirs.get(line)?.get(s.code) || []) {
+                set.add(`${line}:${dir.toLowerCase()}`);
+            }
+        }
+        lineDirInfo.set(s.code, set);
+    }
+    const rows = await db.select({
+        stopCode: lineStops.stopCode,
+        lineCode: lineStops.lineCode,
+        direction: lineStops.direction,
+    }).from(lineStops).where(inArray(lineStops.stopCode, nearby.map((s) => s.code)));
+    for (const r of rows) {
+        const set = lineDirInfo.get(r.stopCode) || new Set();
+        set.add(`${r.lineCode}:${(r.direction || "").toLowerCase()}`);
+        lineDirInfo.set(r.stopCode, set);
+    }
+
+    const STOP_MERGE_KM = 0.007; // 7 m
+    const normalizeName = (n: string): string =>
+        (n || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+
+    const isIdaVueltaPair = (a: NearbyStop, b: NearbyStop): boolean => {
+        const aDirs = lineDirInfo.get(a.code);
+        const bDirs = lineDirInfo.get(b.code);
+        if (!aDirs || !bDirs || aDirs.size === 0 || bDirs.size === 0) return false;
+        for (const key of aDirs) {
+            const sep = key.lastIndexOf(":");
+            const line = key.slice(0, sep);
+            const dir = key.slice(sep + 1);
+            if (bDirs.has(`${line}:${dir === "ida" ? "vuelta" : "ida"}`)) return true;
+        }
+        return false;
+    };
+    const sharesService = (a: NearbyStop, b: NearbyStop): boolean => {
+        const aDirs = lineDirInfo.get(a.code);
+        const bDirs = lineDirInfo.get(b.code);
+        if (!aDirs || !bDirs) return false;
+        for (const key of aDirs) if (bDirs.has(key)) return true;
+        return false;
+    };
+    const sameName = (a: NearbyStop, b: NearbyStop): boolean => {
+        const na = normalizeName(a.name);
+        return na !== "" && na === normalizeName(b.name);
+    };
+
+    const deduped: NearbyStop[] = [];
+    for (const s of nearby) {
+        let isDup = false;
+        for (const k of deduped) {
+            if (haversineKm(k.latitude, k.longitude, s.latitude, s.longitude) >= STOP_MERGE_KM) continue;
+            if (isIdaVueltaPair(k, s)) continue; // legitimately different ida/vuelta stops
+            if (sameName(k, s) || sharesService(k, s)) { isDup = true; break; }
+        }
+        if (!isDup) deduped.push(s);
+    }
+    return deduped;
+}
+
 function withCompany<T>(base: T, filter: ReturnType<typeof companyFilter>): T | any[] {
     return filter ? and(base as any, filter) : base;
 }
@@ -98,7 +177,7 @@ export const apiRoutes = new Elysia()
         const radius = parseFloat(query.radius as string) || 1;
         if (isNaN(lat) || isNaN(lon)) return [];
         const seen = new Set<string>();
-        const nearby: Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }> = [];
+        const nearby: NearbyStop[] = [];
         // Nearby stops from in-memory Bizkaibus data
         for (const s of stopsCoordinates) {
             if (seen.has(s.code)) continue;
@@ -113,23 +192,30 @@ export const apiRoutes = new Elysia()
         const dbStops = await db.select({
             code: stops.code,
             name: stops.name,
+            customName: stops.customName,
             latitude: stops.latitude,
             longitude: stops.longitude,
+            customLatitude: stops.customLatitude,
+            customLongitude: stops.customLongitude,
             company: stops.company,
-        }).from(stops).where(sql`company != 'bizkaibus' AND latitude IS NOT NULL AND longitude IS NOT NULL`);
+        }).from(stops).where(sql`company != 'bizkaibus' AND ((latitude IS NOT NULL AND longitude IS NOT NULL) OR (custom_latitude IS NOT NULL AND custom_longitude IS NOT NULL))`);
         for (const s of dbStops) {
             const parsed = parseInt(s.code, 10);
             const code = !isNaN(parsed) ? String(parsed) : s.code;
             if (seen.has(code)) continue;
             seen.add(code);
-            const slat = parseFloat(s.latitude!);
-            const slon = parseFloat(s.longitude!);
+            const slat = parseFloat(s.customLatitude ?? s.latitude!);
+            const slon = parseFloat(s.customLongitude ?? s.longitude!);
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
-            if (d <= radius) nearby.push({ code, name: s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d, company: s.company });
+            if (d <= radius) nearby.push({ code, name: s.customName || s.name || "Parada " + code, lines: [], latitude: slat, longitude: slon, distance: d, company: s.company });
         }
         nearby.sort((a, b) => a.distance - b.distance);
-        return nearby.slice(0, 200);
+        // Stop the API from truncating: with map clustering the front needs every
+        // stop in the visible area, not just the first N.
+        const limit = Math.min(Math.max(parseInt(query.limit as string) || 5000, 1), 5000);
+        const deduped = await dedupeNearbyStops(nearby);
+        return deduped.slice(0, limit);
     })
     .get("/api/lines-nearby", async ({ query }) => {
         const lat = parseFloat(query.lat as string);
@@ -170,8 +256,11 @@ export const apiRoutes = new Elysia()
         const dbLineStops = await db.select({
             stopCode: stops.code,
             stopName: stops.name,
+            customStopName: stops.customName,
             stopLat: stops.latitude,
             stopLon: stops.longitude,
+            customStopLat: stops.customLatitude,
+            customStopLon: stops.customLongitude,
             company: lines.company,
             lineCode: lineStops.lineCode,
             direction: lineStops.direction,
@@ -179,15 +268,15 @@ export const apiRoutes = new Elysia()
         .from(lineStops)
         .innerJoin(lines, eq(lines.code, lineStops.lineCode))
         .leftJoin(stops, sql`${stops.code} = ${lineStops.stopCode} AND ${stops.company} = ${lines.company}`)
-        .where(sql`lines.company != 'bizkaibus' AND stops.latitude IS NOT NULL AND stops.longitude IS NOT NULL`);
+        .where(sql`lines.company != 'bizkaibus' AND ((stops.latitude IS NOT NULL AND stops.longitude IS NOT NULL) OR (stops.custom_latitude IS NOT NULL AND stops.custom_longitude IS NOT NULL))`);
         const dbLineInfo = new Map<string, string>();
         const dbLines = await db.select({ code: lines.code, description: lines.description, company: lines.company }).from(lines).where(sql`company != 'bizkaibus'`);
         for (const l of dbLines) dbLineInfo.set(`${l.code}:${l.company}`, l.description || l.code);
         for (const s of dbLineStops) {
             const parsed = parseInt(s.stopCode, 10);
             const code = !isNaN(parsed) ? String(parsed) : s.stopCode;
-            const slat = parseFloat(s.stopLat!);
-            const slon = parseFloat(s.stopLon!);
+            const slat = parseFloat(s.customStopLat ?? s.stopLat!);
+            const slon = parseFloat(s.customStopLon ?? s.stopLon!);
             if (isNaN(slat) || isNaN(slon)) continue;
             const d = haversineKm(lat, lon, slat, slon);
             if (d > radius) continue;
@@ -202,7 +291,7 @@ export const apiRoutes = new Elysia()
                     ? parts[parts.length - 1] || ""
                     : parts[0] || "";
                 destination = destination.replace(/^Línea\s+\d+:\s*/i, "").trim();
-                entryMap.set(key, { direction, destination, stop: { code, name: s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon, company: s.company } });
+                entryMap.set(key, { direction, destination, stop: { code, name: s.customStopName || s.stopName || "Parada " + code, distance: d, latitude: slat, longitude: slon, company: s.company } });
             }
         }
         // If a line has only one direction found, expand search for the other direction
@@ -329,7 +418,12 @@ export const apiRoutes = new Elysia()
         const cond = f ? and(eq(stops.code, code), f) : eq(stops.code, code);
         const [stop] = await db.select().from(stops).where(cond).limit(1);
         if (!stop) return new Response("Not found", { status: 404 });
-        return stop;
+        return {
+            ...stop,
+            name: stop.customName || stop.name,
+            latitude: stop.customLatitude !== null && stop.customLatitude !== undefined ? stop.customLatitude : stop.latitude,
+            longitude: stop.customLongitude !== null && stop.customLongitude !== undefined ? stop.customLongitude : stop.longitude,
+        };
     })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
@@ -388,8 +482,11 @@ export const apiRoutes = new Elysia()
             .select({
                 code: stops.code,
                 name: stops.name,
+                customName: stops.customName,
                 latitude: stops.latitude,
                 longitude: stops.longitude,
+                customLatitude: stops.customLatitude,
+                customLongitude: stops.customLongitude,
                 orderIndex: lineStops.orderIndex,
                 direction: lineStops.direction,
             })
@@ -405,9 +502,13 @@ export const apiRoutes = new Elysia()
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return true;
-            }).map((r) => ({
-                code: r.code, name: r.name, coordinates: r.latitude && r.longitude ? { latitude: Number(r.latitude), longitude: Number(r.longitude) } : undefined,
-            }));
+            }).map((r) => {
+                const lat = r.customLatitude ?? r.latitude;
+                const lon = r.customLongitude ?? r.longitude;
+                return {
+                    code: r.code, name: r.customName || r.name, coordinates: lat && lon ? { latitude: Number(lat), longitude: Number(lon) } : undefined,
+                };
+            });
         }
         const paradasIda = dedupeStops(stopRows.filter((r) => r.direction === "ida"));
         const paradasVuelta = dedupeStops(stopRows.filter((r) => r.direction !== "ida"));

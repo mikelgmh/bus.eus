@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { api } from "../api";
 import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { Map as MapView, MapMarker, MarkerContent } from "../../components/ui/map";
 import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { useRoute, useRouter } from "vue-router";
-import { ref, onMounted, onUnmounted, nextTick, computed } from "vue";
+import { ref, onMounted, onUnmounted, computed } from "vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -20,7 +19,6 @@ let unsubTimes: (() => void) | null = null;
 const isFav = ref(false);
 const favLines = ref<string[]>([]);
 const stopCoords = ref<{ lat: number; lon: number } | null>(null);
-let stopMap: L.Map | null = null;
 
 function goBack() {
     const line = route.query.line as string | undefined;
@@ -47,17 +45,6 @@ async function toggleFav() {
     isFav.value = await toggleFavoriteStop({ code, name: stopName.value, lines });
 }
 
-function initStopMap(lat: number, lon: number) {
-    if (stopMap) stopMap.remove();
-    stopMap = L.map("stop-map", { center: [lat, lon], zoom: 16, zoomControl: false, attributionControl: false });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(stopMap);
-    const stopIcon = L.divIcon({
-        html: '<div class="relative flex items-center justify-center size-8"><div class="absolute inset-0 rounded-full bg-orange-500/30 animate-ping"></div><div class="relative size-4 bg-orange-500 border-2 border-white rounded-full shadow-md"></div></div>',
-        className: "", iconSize: [32, 32], iconAnchor: [16, 16],
-    });
-    L.marker([lat, lon], { icon: stopIcon }).addTo(stopMap);
-}
-
 onMounted(async () => {
     const stop = await api<{ name: string; latitude?: string; longitude?: string; company?: string }>(`/api/stops/${code}`);
     if (stop) {
@@ -65,13 +52,11 @@ onMounted(async () => {
         stopCompany.value = stop.company || "";
         if (stop.latitude && stop.longitude) {
             stopCoords.value = { lat: parseFloat(stop.latitude), lon: parseFloat(stop.longitude) };
-            nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
         }
     }
     const coords = await api<{ latitude: string; longitude: string }>(`/api/stops/${code}/coordinates`);
     if (coords && !stopCoords.value) {
         stopCoords.value = { lat: parseFloat(coords.latitude), lon: parseFloat(coords.longitude) };
-        nextTick(() => initStopMap(stopCoords.value!.lat, stopCoords.value!.lon));
     }
     isFav.value = await isFavoriteStop(code);
     const lineQuery = route.query.line as string | undefined;
@@ -87,7 +72,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
     removeVisibilityHandler();
-    if (stopMap) { stopMap.remove(); stopMap = null; }
     if (unsubTimes) unsubTimes();
 });
 
@@ -168,7 +152,24 @@ const nearbyCards = computed(() => {
 
         <div class="flex-1 overflow-y-auto hide-scrollbar pb-32 md:pb-4">
             <div class="px-4 py-2">
-                <div id="stop-map" class="relative w-full aspect-[2/1] max-h-[350px] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100"></div>
+                <div class="relative w-full aspect-[2/1] max-h-[350px] rounded-2xl overflow-hidden ring-1 ring-slate-200 bg-slate-100">
+                    <MapView
+                        v-if="stopCoords"
+                        theme="light"
+                        class="absolute inset-0"
+                        :center="[stopCoords.lon, stopCoords.lat]"
+                        :zoom="16"
+                    >
+                        <MapMarker :longitude="stopCoords.lon" :latitude="stopCoords.lat">
+                            <MarkerContent>
+                                <div class="relative flex items-center justify-center size-8">
+                                    <div class="absolute inset-0 rounded-full bg-orange-500/30 animate-ping"></div>
+                                    <div class="relative size-4 bg-orange-500 border-2 border-white rounded-full shadow-md"></div>
+                                </div>
+                            </MarkerContent>
+                        </MapMarker>
+                    </MapView>
+                </div>
             </div>
 
             <div class="px-5 pt-6 pb-2 flex justify-between items-end">

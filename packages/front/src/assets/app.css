@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 @plugin "daisyui";
 
@@ -11,6 +12,26 @@
     --color-background-ios: #f2f2f7;
     --color-map-road: #ffffff;
     --color-map-land: #f1f3f4;
+
+    /* shadcn-style tokens used by mapcn-vue map components */
+    --color-background: #ffffff;
+    --color-foreground: #0f172a;
+    --color-card: #ffffff;
+    --color-card-foreground: #0f172a;
+    --color-popover: #ffffff;
+    --color-popover-foreground: #0f172a;
+    --color-primary-foreground: #ffffff;
+    --color-secondary: #f1f5f9;
+    --color-secondary-foreground: #0f172a;
+    --color-muted: #f1f5f9;
+    --color-muted-foreground: #64748b;
+    --color-accent: #eef2f7;
+    --color-accent-foreground: #0f172a;
+    --color-destructive: #dc2626;
+    --color-destructive-foreground: #ffffff;
+    --color-border: #e2e8f0;
+    --color-input: #e2e8f0;
+    --color-ring: #005bb7;
 
     --color-admin-background: var(--admin-background);
     --color-admin-foreground: var(--admin-foreground);
@@ -120,4 +141,16 @@
         linear-gradient(#e5e7eb 1px, transparent 1px),
         linear-gradient(90deg, #e5e7eb 1px, transparent 1px);
     background-size: 50px 50px;
+}
+
+/* Reset MapLibre's default popup chrome so mapcn-vue popups render cleanly */
+.maplibregl-popup-content {
+    border-radius: 0 !important;
+    background: transparent !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+}
+
+.maplibregl-popup-tip {
+    display: none !important;
 }

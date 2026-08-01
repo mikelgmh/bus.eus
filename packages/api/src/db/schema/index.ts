@@ -73,9 +73,12 @@ export const stopFares = pgTable("stop_fares", {
 export const stops = pgTable("stops", {
     code: varchar("code", { length: 20 }).primaryKey(),
     name: text("name").notNull(),
+    customName: text("custom_name"),
     municipality: varchar("municipality", { length: 255 }),
     longitude: decimal("longitude", { precision: 10, scale: 7 }),
     latitude: decimal("latitude", { precision: 10, scale: 7 }),
+    customLongitude: decimal("custom_longitude", { precision: 10, scale: 7 }),
+    customLatitude: decimal("custom_latitude", { precision: 10, scale: 7 }),
     company: varchar("company", { length: 20 }).notNull().default("bizkaibus"),
     updatedAt: timestamp("updated_at").defaultNow(),
 });

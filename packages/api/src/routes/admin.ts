@@ -481,12 +481,33 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             id: s.code,
             code: s.code,
             name: s.name,
+            customName: s.customName,
+            latitude: s.latitude !== null ? Number(s.latitude) : null,
+            longitude: s.longitude !== null ? Number(s.longitude) : null,
+            customLatitude: s.customLatitude !== null ? Number(s.customLatitude) : null,
+            customLongitude: s.customLongitude !== null ? Number(s.customLongitude) : null,
             company: s.company,
             zone: "A",
             lines: linesByStop.get(s.code) ?? [],
         }));
 
         return { data, total, page, totalPages: Math.ceil(total / limit) };
+    })
+    .put("/stops/:code", async ({ params: { code }, body }) => {
+        const { customName, customLatitude, customLongitude } = body as any;
+        const [stop] = await db.select().from(stops).where(eq(stops.code, code)).limit(1);
+        if (!stop) return { error: "Parada no encontrada" };
+        const lat = customLatitude === null || customLatitude === undefined || customLatitude === "" ? null : Number(customLatitude);
+        const lon = customLongitude === null || customLongitude === undefined || customLongitude === "" ? null : Number(customLongitude);
+        if (lat !== null && (isNaN(lat) || lat < -90 || lat > 90)) return { error: "Latitud no válida" };
+        if (lon !== null && (isNaN(lon) || lon < -180 || lon > 180)) return { error: "Longitud no válida" };
+        await db.update(stops).set({
+            customName: customName && customName.trim() ? customName.trim() : null,
+            customLatitude: lat,
+            customLongitude: lon,
+            updatedAt: new Date(),
+        }).where(eq(stops.code, code));
+        return { success: true };
     })
     .get("/notices", async () => {
         const data = await db.select().from(notices).orderBy(sql`${notices.createdAt} desc`);

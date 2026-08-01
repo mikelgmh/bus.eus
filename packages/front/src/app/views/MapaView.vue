@@ -1,13 +1,11 @@
 <script setup lang="ts">
-import { api, type VehiclePos, type Line } from "../api";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { api, type Line } from "../api";
+import { Map as MapView, MapMarker, MarkerContent, MarkerTooltip, MapPopup, StopClusterLayer } from "../../components/ui/map";
+import type { Map as MapLibreMap } from "maplibre-gl";
 import { useWebSocket } from "../../composables/useWebSocket";
-import { getLineColor } from "../../lib/line-colors";
 import { API_URL } from "../../lib/api-url";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 
-const vehicles = ref<VehiclePos[]>([]);
 const linesMap = ref<Record<string, string>>({});
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
 const nearbyLinesLoading = ref(true);
@@ -65,13 +63,13 @@ const filteredLines = computed(() => {
     });
 });
 
-let map: L.Map | null = null;
-let userMarker: L.Marker | null = null;
-let stopMarkers: L.Marker[] = [];
-let vehicleMarkers: L.Marker[] = [];
-let focusTooltip: L.Tooltip | null = null;
-let mapInitialized = false;
-let initialLinesLoaded = false;
+const router = useRouter();
+
+// --- Map (mapcn-vue) ---
+const homeMapRef = ref<{ map: MapLibreMap | null } | null>(null);
+const userMarkerPos = ref<{ lat: number; lon: number }>({ lat: 43.26, lon: -2.93 });
+const stopPoints = ref<Array<{ code: string; name: string; lat: number; lon: number; company?: string }>>([]);
+const focusedStop = ref<{ lat: number; lon: number; name: string } | null>(null);
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -81,143 +79,110 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-function initMap(center: [number, number]) {
-    if (map) map.remove();
-    map = L.map("home-map", { center, zoom: 15, zoomControl: false, attributionControl: false, zoomSnap: 0.5 });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
+function getMap(): MapLibreMap | null {
+    return homeMapRef.value?.map ?? null;
+}
 
-    const userIcon = L.divIcon({
-        html: '<div class="relative flex items-center justify-center size-6"><div class="absolute inset-0 rounded-full bg-primary/30 animate-ping"></div><div class="relative size-3.5 bg-primary border-2 border-white rounded-full shadow-md"></div></div>',
-        className: "", iconSize: [24, 24], iconAnchor: [12, 12],
-    });
-    userMarker = L.marker(center, { icon: userIcon, zIndexOffset: 1000 }).addTo(map).bindTooltip("Tu ubicación", { className: "user-location-tooltip" });
+function goToStop(code: string) {
+    router.push("/paradas/" + code);
+}
 
-    const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E", euskotren: "#1DB446" };
+async function updateNearbyStops(reset = true) {
+    const map = getMap();
+    if (!map) return;
+    if (reset) {
+        nearbyLinesLoading.value = true;
+        nearbyPage.value = 1;
+        timesFetchedSet.clear();
+    } else {
+        nearbyLoadingMore.value = true;
+    }
+    const bounds = map.getBounds();
+    const c = bounds.getCenter();
+    const ne = bounds.getNorthEast();
+    const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
 
-    function stopIcon(company?: string) {
-        const color = companyColors[company || ""] || "#6B7280";
-        const isMetro = company === "metro";
-        const inner = isMetro
-            ? `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><circle cx="12" cy="12" r="6.5" stroke-width="2.2"/><circle cx="12" cy="12" r="9.5" stroke-width="2.8"/></svg>`
-            : `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1"/><circle cx="17" cy="19" r="1"/></svg>`;
-        return L.divIcon({
-            html: `<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;background:white;border:2px solid ${color};border-radius:${isMetro ? '50%' : '4px'};box-shadow:0 1px 4px rgba(0,0,0,0.2)">${inner}</div>`,
-            className: "", iconSize: [22, 22], iconAnchor: [11, 11],
-        });
+    const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
+    if (stops) {
+        stopPoints.value = stops.map((s) => ({
+            code: s.code,
+            name: s.name,
+            lat: s.latitude,
+            lon: s.longitude,
+            company: s.company,
+        }));
+    } else {
+        stopPoints.value = [];
     }
 
-    async function updateNearbyStops(reset = true) {
-        if (!map) return;
-        if (reset) {
-            nearbyLinesLoading.value = true;
-            nearbyPage.value = 1;
-            timesFetchedSet.clear();
-        } else {
-            nearbyLoadingMore.value = true;
-        }
-        const bounds = map.getBounds();
-        const c = bounds.getCenter();
-        const ne = bounds.getNorthEast();
-        const radius = Math.max(0.5, haversineKm(c.lat, c.lng, ne.lat, ne.lng));
+    const res = await api<{ data: Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>; total: number }>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}&page=${nearbyPage.value}&limit=15`);
+    if (!res) { nearbyLinesLoading.value = false; nearbyLoadingMore.value = false; return; }
+    const mapped = res.data.map((l) => ({
+        ...l,
+        entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
+    }));
+    if (reset) {
+        nearbyLines.value = mapped;
+    } else {
+        nearbyLines.value = [...nearbyLines.value, ...mapped];
+    }
+    nearbyTotal.value = res.total;
 
-        const stops = await api<Array<{ code: string; name: string; latitude: number; longitude: number; distance: number; company?: string }>>(`/api/stops-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}`);
-        stopMarkers.forEach((m) => { map?.removeLayer(m); });
-        stopMarkers = [];
-        if (stops) {
-            for (const s of stops.slice(0, 80)) {
-                const m = L.marker([s.latitude, s.longitude], { icon: stopIcon((s as any).company) }).addTo(map!);
-                m.bindTooltip(s.name, { direction: "top", className: "stop-tooltip" });
-                m.on("click", () => router.push("/paradas/" + s.code));
-                stopMarkers.push(m);
-            }
-        }
-
-        const res = await api<{ data: Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>; total: number }>(`/api/lines-nearby?lat=${c.lat}&lon=${c.lng}&radius=${radius}&page=${nearbyPage.value}&limit=15`);
-        if (!res) { nearbyLinesLoading.value = false; nearbyLoadingMore.value = false; return; }
-        const mapped = res.data.map((l) => ({
-            ...l,
-            entries: l.entries.map((e) => ({ ...e, times: null, timesLoading: true })),
-        }));
-        if (reset) {
-            nearbyLines.value = mapped;
-        } else {
-            nearbyLines.value = [...nearbyLines.value, ...mapped];
-        }
-        nearbyTotal.value = res.total;
-
-        for (const nl of mapped) {
-            for (const entry of nl.entries) {
-                if (timesFetchedSet.has(entry.stop.code)) continue;
-                timesFetchedSet.add(entry.stop.code);
-                const _code = entry.stop.code;
-                const _line = nl.line;
-                const unsub = fetchTimesWithFallback(_code, (data: any) => {
-                    const allTimes = data as Array<{ minutes: number[]; destiny: string; line: string }>;
-                    const arr = nearbyLines.value;
-                    let changed = false;
-                    for (const nl2 of arr) {
-                        for (const e of nl2.entries) {
-                            if (e.stop.code === _code) {
-                                const lineTimes = allTimes.filter((t) => {
-                                    if (t.line !== nl2.line && t.line !== nl2.displayCode) return false;
-                                    if (e.stop.company === "metro" && e.destination && t.destiny && t.destiny !== e.destination) return false;
-                                    return true;
-                                });
-                                e.times = lineTimes.length > 0 ? lineTimes : allTimes;
-                                e.timesLoading = false;
-                                changed = true;
-                            }
+    for (const nl of mapped) {
+        for (const entry of nl.entries) {
+            if (timesFetchedSet.has(entry.stop.code)) continue;
+            timesFetchedSet.add(entry.stop.code);
+            const _code = entry.stop.code;
+            const _line = nl.line;
+            const unsub = fetchTimesWithFallback(_code, (data: any) => {
+                const allTimes = data as Array<{ minutes: number[]; destiny: string; line: string }>;
+                const arr = nearbyLines.value;
+                let changed = false;
+                for (const nl2 of arr) {
+                    for (const e of nl2.entries) {
+                        if (e.stop.code === _code) {
+                            const lineTimes = allTimes.filter((t) => {
+                                if (t.line !== nl2.line && t.line !== nl2.displayCode) return false;
+                                if (e.stop.company === "metro" && e.destination && t.destiny && t.destiny !== e.destination) return false;
+                                return true;
+                            });
+                            e.times = lineTimes.length > 0 ? lineTimes : allTimes;
+                            e.timesLoading = false;
+                            changed = true;
                         }
                     }
-                    if (changed) nearbyLines.value = arr.slice();
-                }, 5000, entry.stop.company);
-                cleanupFns.push(unsub);
-            }
-        }
-        nearbyLinesLoading.value = false;
-        nearbyLoadingMore.value = false;
-        if (reset) initialLinesLoaded = true;
-    }
-
-    loadNearbyLinesPage = updateNearbyStops;
-    updateNearbyStops(true);
-    map.on("moveend", () => updateNearbyStops(true));
-
-    api<VehiclePos[]>("/api/vehicles").then((v) => {
-        if (v) {
-            vehicles.value = v.slice(0, 30);
-            for (const veh of v.slice(0, 30)) {
-                const lat = parseFloat(veh.latitude);
-                const lon = parseFloat(veh.longitude);
-                if (lat && lon) {
-                    const color = getLineColor(veh.lineCode);
-                    const customIcon = L.divIcon({
-                        html: `<div style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;background:${color};border-radius:4px;border:2px solid white;box-shadow:0 2px 6px rgba(0,0,0,0.3)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="white" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="14" rx="2" ry="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="3" x2="9" y2="17"/><line x1="15" y1="3" x2="15" y2="17"/><circle cx="7" cy="19" r="1" fill="white" stroke="none"/><circle cx="17" cy="19" r="1" fill="white" stroke="none"/></svg></div>`,
-                        className: "", iconSize: [24, 24], iconAnchor: [12, 12],
-                    });
-                    const m = L.marker([lat, lon], { icon: customIcon }).addTo(map!);
-                    m.bindTooltip(`Bus ${veh.vehicleRef} · ${veh.lineCode || ""}`, { className: "bus-tooltip" });
-                    m.on("click", () => { router.push("/lineas/" + veh.lineCode); });
-                    vehicleMarkers.push(m);
                 }
-            }
+                if (changed) nearbyLines.value = arr.slice();
+            }, 5000, entry.stop.company);
+            cleanupFns.push(unsub);
         }
-    });
+    }
+    nearbyLinesLoading.value = false;
+    nearbyLoadingMore.value = false;
+}
+
+loadNearbyLinesPage = updateNearbyStops;
+
+watch(() => homeMapRef.value?.map, (m) => {
+    if (!m) return;
+    m.on("moveend", () => updateNearbyStops(true));
+    if (userLocation.value) {
+        m.jumpTo({ center: [userLocation.value.lon, userLocation.value.lat], zoom: 15 });
+        userMarkerPos.value = userLocation.value;
+    }
+    updateNearbyStops(true);
 
     api<Line[]>("/api/lines").then((l) => {
         if (l) for (const line of l) linesMap.value[line.code] = line.description;
     });
-}
+});
 
-const router = useRouter();
 function focusStop(lat: number, lon: number, name: string) {
-    if (!map) return;
-    const latlng = L.latLng(lat, lon);
-    if (focusTooltip) map.removeLayer(focusTooltip);
-    focusTooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -10), className: "stop-focus-tooltip" })
-        .setLatLng(latlng)
-        .setContent(name)
-        .addTo(map);
+    focusedStop.value = { lat, lon, name };
+    const m = getMap();
+    if (m) {
+        m.jumpTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 16) });
+    }
 }
 
 function requestLocation() {
@@ -236,13 +201,11 @@ function requestLocation() {
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
             locationPermission.value = 'granted';
-            if (map) {
-                map.setView([latitude, longitude], 15, { animate: false });
-                userMarker?.setLatLng([latitude, longitude]);
-                // Re-fetch nearby lines for the new location
-                if (initialLinesLoaded) {
-                    map.fire('moveend');
-                }
+            userMarkerPos.value = { lat: latitude, lon: longitude };
+            const m = getMap();
+            if (m) {
+                m.jumpTo({ center: [longitude, latitude], zoom: 15 });
+                // 'moveend' (disparado por jumpTo) re-consulta las líneas cercanas
             }
         },
         (err) => {
@@ -267,10 +230,7 @@ function requestLocation() {
 }
 
 onMounted(() => {
-    console.log("[geo] onMounted, initMap with default location immediately");
-    initMap([43.26, -2.93]);
-    mapInitialized = true;
-
+    console.log("[geo] onMounted, map initializes with default location");
     if (!navigator.geolocation) {
         console.log("[geo] geolocation NOT available");
         locationPermission.value = 'denied';
@@ -289,7 +249,35 @@ onUnmounted(() => {
     <main class="relative h-dvh overflow-y-auto no-scrollbar bg-slate-50 text-slate-900">
         <!-- Fixed map background -->
         <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
-            <div id="home-map" class="w-full h-full"></div>
+            <MapView
+                ref="homeMapRef"
+                theme="light"
+                class="w-full h-full"
+                :center="[-2.93, 43.26]"
+                :zoom="15"
+            >
+                <MapMarker :longitude="userMarkerPos.lon" :latitude="userMarkerPos.lat">
+                    <MarkerContent>
+                        <div class="relative flex items-center justify-center size-6">
+                            <div class="absolute inset-0 rounded-full bg-primary/30 animate-ping"></div>
+                            <div class="relative size-3.5 bg-primary border-2 border-white rounded-full shadow-md"></div>
+                        </div>
+                    </MarkerContent>
+                    <MarkerTooltip>Tu ubicación</MarkerTooltip>
+                </MapMarker>
+
+                <StopClusterLayer :stops="stopPoints" @stop-click="goToStop" />
+
+                <MapPopup
+                    v-if="focusedStop"
+                    :longitude="focusedStop.lon"
+                    :latitude="focusedStop.lat"
+                    :close-button="true"
+                    @close="focusedStop = null"
+                >
+                    <p class="text-sm font-semibold">{{ focusedStop.name }}</p>
+                </MapPopup>
+            </MapView>
             <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-black/10"></div>
 
             <!-- Floating actions -->
@@ -409,9 +397,3 @@ onUnmounted(() => {
         </div>
     </main>
 </template>
-
-<style scoped>
-:deep(.stop-tooltip) { font-size: 11px; font-weight: 600; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
-:deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
-:deep(.stop-focus-tooltip) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
-</style>

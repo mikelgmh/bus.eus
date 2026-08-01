@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { api, type LineDetail, type VehiclePos, type Alert, type RouteData, type Stop } from "../api";
-import L from "leaflet";
-import "leaflet/dist/leaflet.css";
+import { Map as MapView, MapMarker, MarkerContent, MarkerTooltip, MapRoute, MapPopup } from "../../components/ui/map";
+import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
@@ -74,8 +74,10 @@ async function toggleLineFav() {
     isLineFav.value = await toggleFavoriteLine({ code, name: line.value?.name });
 }
 
-let map: L.Map | null = null;
 let refreshInterval: ReturnType<typeof setInterval> | null = null;
+
+const lineMapRef = ref<{ map: MapLibreMap | null } | null>(null);
+const focusedStop = ref<{ code: string; name: string; lat: number; lon: number } | null>(null);
 
 function normalizeCode(c: string): string {
     return String(parseInt(c, 10));
@@ -334,65 +336,63 @@ function minETAForStop(stop: Stop, vehicleList: VehiclePos[]): { eta: number | n
     return best;
 }
 
-function initMap() {
-    const allStops = stops.value.filter((s) => s.coordinates?.latitude && s.coordinates?.longitude);
-    const allCoords: [number, number][] = allStops.map((s) => [s.coordinates.latitude, s.coordinates.longitude]);
-
-    const activeRoute = activeDirection.value === "ida" ? routeData.value?.routeIda : routeData.value?.routeVuelta;
-    const routeCoords = (activeRoute?.coordinates ?? []).slice(0, 2000) as [number, number][];
-    const otherRoute = activeDirection.value === "ida" ? routeData.value?.routeVuelta : routeData.value?.routeIda;
-    const otherCoords = (otherRoute?.coordinates ?? []).slice(0, 2000) as [number, number][];
-    const center: [number, number] = allCoords.length ? allCoords[Math.floor(allCoords.length / 2)] : [43.26, -2.93];
-
-    if (!document.getElementById("line-map")) return;
-    if (map) map.remove();
-
-    map = L.map("line-map", { center, zoom: 12, zoomControl: false, attributionControl: false });
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(map);
-
-    const color = activeColor.value;
-
-    if (routeCoords.length > 1) {
-        L.polyline(routeCoords, { color, weight: 4, opacity: 0.8 }).addTo(map);
-    }
-    if (otherCoords.length > 1) {
-        L.polyline(otherCoords, { color, weight: 3, opacity: 0.3, dashArray: "6, 8" }).addTo(map);
-    }
-
-    for (const s of allStops) {
-        L.circleMarker([s.coordinates.latitude, s.coordinates.longitude], {
-            radius: 4, fillColor: color, color: "#ffffff", weight: 2, fillOpacity: 0.7,
-        }).addTo(map).bindTooltip(s.name, { direction: "top", className: "stop-tooltip" })
-        .on("click", () => scrollToStop(s.code));
-    }
-
-    const activeVeh = vehiclesOnActiveRoute.value;
-    if (activeVeh.length) {
-        const leafletIcon = L.divIcon({
-            html: `<div style="background:${color};width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid white;box-shadow:0 2px 8px rgba(0,0,0,0.3)"><span class="material-symbols-outlined" style="color:white;font-size:16px">directions_bus</span></div>`,
-            className: "", iconSize: [28, 28], iconAnchor: [14, 14],
-        });
-        for (const v of activeVeh) {
-            const lat = parseFloat(v.latitude);
-            const lon = parseFloat(v.longitude);
-            if (lat && lon) {
-                L.marker([lat, lon], { icon: leafletIcon }).addTo(map).bindTooltip("Bus " + v.vehicleRef, { className: "bus-tooltip" });
-            }
-        }
-    }
-
-    const allPts = [...allCoords, ...routeCoords, ...otherCoords];
-    if (allPts.length > 1) {
-        const sheetH = Math.round(window.innerHeight * 0.65);
-        map.fitBounds(allPts, {
-            paddingTopLeft: L.point(30, 30),
-            paddingBottomRight: L.point(30, sheetH + 30),
-            maxZoom: 14,
-        });
-    }
+function toLngLat(coords: [number, number][]): [number, number][] {
+    return coords.map(([lat, lon]) => [lon, lat]);
 }
 
-let tooltip: L.Tooltip | null = null;
+const mapStops = computed(() =>
+    stops.value
+        .filter((s) => s.coordinates?.latitude && s.coordinates?.longitude)
+        .map((s) => ({ code: s.code, name: s.name, lat: s.coordinates.latitude, lon: s.coordinates.longitude }))
+);
+
+const activeRouteCoords = computed(() => {
+    const r = activeDirection.value === "ida" ? routeData.value?.routeIda : routeData.value?.routeVuelta;
+    return toLngLat((r?.coordinates ?? []).slice(0, 2000) as [number, number][]);
+});
+
+const otherRouteCoords = computed(() => {
+    const r = activeDirection.value === "ida" ? routeData.value?.routeVuelta : routeData.value?.routeIda;
+    return toLngLat((r?.coordinates ?? []).slice(0, 2000) as [number, number][]);
+});
+
+const mapVehicles = computed(() =>
+    vehiclesOnActiveRoute.value
+        .map((v) => ({ vehicleRef: v.vehicleRef, lat: parseFloat(v.latitude), lon: parseFloat(v.longitude) }))
+        .filter((v) => v.lat && v.lon)
+);
+
+const allMapPoints = computed<[number, number][]>(() => [
+    ...mapStops.value.map((s) => [s.lon, s.lat] as [number, number]),
+    ...activeRouteCoords.value,
+    ...otherRouteCoords.value,
+]);
+
+function fitMap() {
+    const m = lineMapRef.value?.map;
+    if (!m || allMapPoints.value.length < 2) return;
+    const mapH = m.getContainer()?.clientHeight || window.innerHeight * 0.55;
+    const sheetTop = window.innerHeight * 0.45;
+    const bottomPad = Math.max(0, Math.round(mapH - sheetTop));
+    const lngs = allMapPoints.value.map((p) => p[0]);
+    const lats = allMapPoints.value.map((p) => p[1]);
+    const bounds: [[number, number], [number, number]] = [
+        [Math.min(...lngs), Math.min(...lats)],
+        [Math.max(...lngs), Math.max(...lats)],
+    ];
+    m.fitBounds(bounds, {
+        padding: { top: 30, bottom: bottomPad, left: 30, right: 30 },
+        maxZoom: 14,
+        duration: 0,
+    });
+}
+
+watch(
+    [() => lineMapRef.value?.map, allMapPoints],
+    ([m, pts]) => {
+        if (m && pts.length >= 2) nextTick(() => fitMap());
+    },
+);
 
 function goToStop(code: string) {
     router.push({ path: `/paradas/${code}`, query: { line: route.params.code as string } });
@@ -414,29 +414,29 @@ function scrollToStop(code: string) {
 
 function focusMapOnStop(code: string) {
     const stop = stops.value.find((s) => s.code === code);
-    if (!stop?.coordinates || !map) return;
-    const latlng = L.latLng(stop.coordinates.latitude, stop.coordinates.longitude);
-    map.setView(latlng, Math.max(map.getZoom(), 15), { animate: false });
-    if (tooltip) map.removeLayer(tooltip);
-    tooltip = L.tooltip({ permanent: true, direction: "top", offset: L.point(0, -8), className: "stop-tooltip-click" })
-        .setLatLng(latlng)
-        .setContent(stop.name)
-        .addTo(map);
-    setTimeout(() => { if (tooltip) { map.removeLayer(tooltip); tooltip = null; } }, 3000);
+    const m = lineMapRef.value?.map;
+    if (!stop?.coordinates || !m) return;
+    const lat = stop.coordinates.latitude;
+    const lon = stop.coordinates.longitude;
+    m.jumpTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 15) });
+    focusedStop.value = { code, name: stop.name, lat, lon };
+    setTimeout(() => {
+        if (focusedStop.value?.code === code) focusedStop.value = null;
+    }, 3000);
     const sheetEl = document.querySelector('[data-stop-list]');
     if (sheetEl) {
         const sheetTop = sheetEl.getBoundingClientRect().top;
         const headerH = document.querySelector('header')?.getBoundingClientRect().height ?? 56;
         const visibleCenterY = headerH + (sheetTop - headerH) / 2;
-        const point = map.latLngToContainerPoint(latlng);
+        const point = m.project([lon, lat]);
         const offset = point.y - (visibleCenterY - headerH);
-        if (Math.abs(offset) > 2) map.panBy([0, offset], { animate: true, duration: 0.35 });
+        if (Math.abs(offset) > 2) m.panBy([0, offset], { duration: 350 });
     }
 }
 
 function switchDirection(dir: "ida" | "vuelta") {
     activeDirection.value = dir;
-    nextTick(() => { initMap(); setTimeout(measureStopDots, 100); });
+    nextTick(() => { setTimeout(measureStopDots, 100); });
 }
 
 function stopClickHandler(e: MouseEvent) {
@@ -486,7 +486,6 @@ onMounted(async () => {
     loading.value = false;
 
     nextTick(() => {
-        initMap();
         setTimeout(measureStopDots, 100);
         setTimeout(checkNameOverflow, 200);
         if (window.location.hash?.startsWith('#stop-')) {
@@ -503,10 +502,6 @@ watch(line, () => nextTick(() => setTimeout(checkNameOverflow, 50)));
 
 onUnmounted(() => {
     removeVisibilityHandler();
-    if (map) {
-        map.remove();
-        map = null;
-    }
     if (refreshInterval) clearInterval(refreshInterval);
     if (unsubTimes) unsubTimes();
 });
@@ -516,7 +511,53 @@ onUnmounted(() => {
     <div class="relative h-dvh overflow-y-auto no-scrollbar bg-white pb-24">
         <!-- Fixed map background -->
         <div class="fixed top-0 inset-x-0 z-0" style="height:55vh">
-            <div id="line-map" class="w-full h-full"></div>
+            <MapView
+                ref="lineMapRef"
+                theme="light"
+                class="w-full h-full"
+                :center="[-2.93, 43.26]"
+                :zoom="12"
+            >
+                <MapRoute v-if="activeRouteCoords.length > 1" :coordinates="activeRouteCoords" :color="activeColor" :width="4" :opacity="0.8" />
+                <MapRoute v-if="otherRouteCoords.length > 1" :coordinates="otherRouteCoords" :color="activeColor" :width="3" :opacity="0.3" :dash-array="[6, 8]" />
+
+                <MapMarker
+                    v-for="s in mapStops"
+                    :key="s.code"
+                    :longitude="s.lon"
+                    :latitude="s.lat"
+                    @click="scrollToStop(s.code)"
+                >
+                    <MarkerContent>
+                        <div class="w-2 h-2 rounded-full border-2 border-white shadow-sm" :style="{ background: activeColor }"></div>
+                    </MarkerContent>
+                    <MarkerTooltip>{{ s.name }}</MarkerTooltip>
+                </MapMarker>
+
+                <MapMarker
+                    v-for="v in mapVehicles"
+                    :key="v.vehicleRef"
+                    :longitude="v.lon"
+                    :latitude="v.lat"
+                >
+                    <MarkerContent>
+                        <div class="flex items-center justify-center w-7 h-7 rounded-full border-2 border-white shadow-[0_2px_8px_rgba(0,0,0,0.3)]" :style="{ background: activeColor }">
+                            <span class="material-symbols-outlined text-white text-[16px]" style="font-variation-settings:'FILL' 1">directions_bus</span>
+                        </div>
+                    </MarkerContent>
+                    <MarkerTooltip>Bus {{ v.vehicleRef }}</MarkerTooltip>
+                </MapMarker>
+
+                <MapPopup
+                    v-if="focusedStop"
+                    :longitude="focusedStop.lon"
+                    :latitude="focusedStop.lat"
+                    :close-button="true"
+                    @close="focusedStop = null"
+                >
+                    <p class="text-sm font-semibold">{{ focusedStop.name }}</p>
+                </MapPopup>
+            </MapView>
             <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-white/90 z-10"></div>
         </div>
 
@@ -810,11 +851,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-#line-map { width: 100%; height: 100%; }
-:deep(.stop-tooltip) { font-size: 10px; font-weight: 600; padding: 2px 6px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 1px 4px rgba(0,0,0,0.15); }
-:deep(.bus-tooltip) { font-size: 11px; font-weight: 700; padding: 3px 8px; border: none; border-radius: 8px; background: rgba(255,255,255,0.95); box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
-:deep(.stop-tooltip-click) { font-size: 12px; font-weight: 700; padding: 4px 10px; border: none; border-radius: 8px; background: rgba(0,0,0,0.8); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); white-space: nowrap; }
-
 .marquee {
     width: max-content;
     animation: marquee-scroll 8s linear infinite;

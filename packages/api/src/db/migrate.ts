@@ -97,6 +97,9 @@ export async function runMigrations() {
     // Ensure custom columns exist (schema changes that may not be in migration files)
     await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_code varchar(20)`);
     await db.execute(sql`ALTER TABLE lines ADD COLUMN IF NOT EXISTS custom_description text`);
+    await db.execute(sql`ALTER TABLE stops ADD COLUMN IF NOT EXISTS custom_name text`);
+    await db.execute(sql`ALTER TABLE stops ADD COLUMN IF NOT EXISTS custom_longitude numeric(10,7)`);
+    await db.execute(sql`ALTER TABLE stops ADD COLUMN IF NOT EXISTS custom_latitude numeric(10,7)`);
 
     // Manual notices table (not in git-tracked migrations because drizzle/ is gitignored)
     await db.execute(sql`
