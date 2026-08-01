@@ -248,15 +248,17 @@ onUnmounted(() => {
                         </div>
                     </template>
 
-                    <!-- Scroll hint: bounces until the user reaches the bottom -->
-                    <div
-                        v-if="canScrollMore"
-                        class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10"
-                    >
-                        <div class="h-7 w-7 grid place-items-center rounded-full bg-slate-900/70 text-white shadow-md animate-bounce">
-                            <ChevronDown class="h-4 w-4" />
+                    <!-- Scroll hint: floats up/down and fades until reaching the bottom -->
+                    <Transition name="fade">
+                        <div
+                            v-if="canScrollMore"
+                            class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10"
+                        >
+                            <div class="float-down h-7 w-7 grid place-items-center rounded-full bg-slate-900/70 text-white shadow-md">
+                                <ChevronDown class="h-4 w-4" />
+                            </div>
                         </div>
-                    </div>
+                    </Transition>
                 </div>
             </div>
         </Transition>
@@ -279,5 +281,24 @@ onUnmounted(() => {
 .timetable-enter-from > div,
 .timetable-leave-to > div {
     transform: translateY(100%);
+}
+
+/* Scroll hint: gentle up/down float */
+.float-down {
+    animation: float-down 1.2s ease-in-out infinite;
+}
+@keyframes float-down {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(6px); }
+}
+
+/* Scroll hint fade in/out */
+.fade-enter-active,
+.fade-leave-active {
+    transition: opacity 0.3s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+    opacity: 0;
 }
 </style>
