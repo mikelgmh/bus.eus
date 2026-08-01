@@ -82,6 +82,32 @@ const installSteps = [
                 </section>
 
                 <section>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Atribución del mapa</h2>
+                    <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
+                        <a href="https://www.openstreetmap.org/copyright" target="_blank" class="flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <span class="material-symbols-outlined text-primary text-[22px]">public</span>
+                                <div>
+                                    <p class="font-bold text-sm text-slate-900">OpenStreetMap</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">&copy; OpenStreetMap contributors · licencia ODbL</p>
+                                </div>
+                            </div>
+                            <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
+                        </a>
+                        <a href="https://carto.com/attributions" target="_blank" class="flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors">
+                            <div class="flex items-center gap-3">
+                                <span class="material-symbols-outlined text-primary text-[22px]">map</span>
+                                <div>
+                                    <p class="font-bold text-sm text-slate-900">CARTO</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">Basemaps &copy; CARTO &copy; OpenStreetMap contributors</p>
+                                </div>
+                            </div>
+                            <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
+                        </a>
+                    </div>
+                </section>
+
+                <section>
                     <h2 class="text-[18px] font-black text-slate-900 mb-3">App</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
                         <button v-if="!isPwaInstalled" @click="handleInstall" class="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors text-left cursor-pointer">
