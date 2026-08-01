@@ -126,14 +126,17 @@ onUnmounted(() => {
         <Transition name="timetable">
             <div v-if="open" class="fixed inset-0 z-50 flex items-end justify-center lg:items-center">
                 <button aria-label="Cerrar" class="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" @click="emit('close')" />
+                <!-- Invisible scroll container: the visible card scrolls as a whole,
+                     like the scrollable area of the home map sheet -->
+                <div class="relative w-full lg:max-w-lg max-h-[88vh] overflow-y-auto overscroll-contain touch-pan-y">
                 <div
                     role="dialog"
                     aria-modal="true"
                     aria-label="Horarios de la línea"
-                    class="relative w-full lg:max-w-lg max-h-[88vh] overflow-y-auto rounded-t-3xl lg:rounded-3xl bg-white shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.35)] overscroll-contain"
+                    class="rounded-t-3xl lg:rounded-3xl bg-white shadow-[0_-12px_40px_-12px_rgba(15,23,42,0.35)] overflow-hidden"
                 >
                     <!-- Header -->
-                    <div class="rounded-t-3xl px-4 pt-3 pb-4 text-white" :style="{ background: `linear-gradient(160deg, ${lineColor} 0%, color-mix(in oklab, ${lineColor} 78%, rgb(11,18,32)) 100%)` }">
+                    <div class="px-4 pt-3 pb-4 text-white" :style="{ background: `linear-gradient(160deg, ${lineColor} 0%, color-mix(in oklab, ${lineColor} 78%, rgb(11,18,32)) 100%)` }">
                         <div class="flex justify-center pb-2 lg:hidden">
                             <span class="h-1.5 w-10 rounded-full bg-white/40"></span>
                         </div>
@@ -232,6 +235,7 @@ onUnmounted(() => {
                             <p class="mt-5 text-center text-[10px] text-slate-400">Horarios programados (GTFS) · pueden variar según tráfico</p>
                         </div>
                     </template>
+                    </div>
                 </div>
             </div>
         </Transition>
