@@ -8,6 +8,7 @@ import { logger } from "../../lib/logger";
 import { readFileSync, writeFileSync, existsSync, rmSync, mkdirSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
+import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, type Timetable } from "../../services/timetable";
 
 const COMPANY = "kbus";
 const FETCH_TIMEOUT = 120_000;
@@ -42,6 +43,9 @@ const lineDestinyCache = new Map<string, string>();
 // In-memory GTFS schedule built during syncStops, used as fallback in fetchStopTimes
 let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
 
+// Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
+let kbusTimetable: Timetable | null = null;
+
 // Exported for testing — resets the cached stop mapping and GTFS schedule
 export function __resetStopMappingForTest() {
     stopNameToNodes = null;
@@ -51,6 +55,7 @@ export function __resetStopMappingForTest() {
 
 export function _resetKbusGtfsCache() {
     gtfsSchedule = null;
+    kbusTimetable = null;
 }
 
 function normalizeStopName(name: string): string {
@@ -416,6 +421,22 @@ class KbusProvider implements TransportProvider {
             }
             gtfsSchedule = schedule;
 
+            // Build full per-stop timetable (GTFS) for the timetable endpoint
+            try {
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                kbusTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => gtfsToNode.get(stopId) || null,
+                    resolveLine: (routeId) => routeToLine.get(routeId) || null,
+                });
+                logger.info({ stops: kbusTimetable.size }, "kbus: timetable built");
+            } catch (e) {
+                logger.warn(e as Error, "kbus: failed to build timetable");
+            }
+
             const lineStopOrder = new Map<string, Array<{ stopCode: string; order: number; dir: string }>>();
             for (const st of stopTimesData) {
                 const info = tripInfo.get(st.trip_id);
@@ -461,6 +482,18 @@ class KbusProvider implements TransportProvider {
         } catch (e) {
             logger.error(e, "kbus: stops sync failed");
         }
+    }
+
+    async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        if (!kbusTimetable) {
+            logger.warn("kbus: timetable not built yet, run syncStops");
+            return null;
+        }
+        const byLine = kbusTimetable.get(stopCode);
+        if (!byLine) return null;
+        const byDay = byLine.get(line);
+        if (!byDay) return null;
+        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

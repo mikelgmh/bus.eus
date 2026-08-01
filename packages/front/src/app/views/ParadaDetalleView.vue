@@ -7,6 +7,7 @@ import { Footprints, Navigation, Clock, Flame, User } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
+import TimetableSheet from "../../components/ui/TimetableSheet.vue";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
 const route = useRoute();
@@ -23,6 +24,14 @@ const stopCoords = ref<{ lat: number; lon: number } | null>(null);
 
 const stopMapRef = ref<{ map: MapLibreMap | null } | null>(null);
 const userLocation = ref<{ lat: number; lon: number } | null>(null);
+
+const timetableOpen = ref(false);
+const timetableInfo = ref<{ line: string; displayCode: string; lineName: string; stopCode: string; stopName: string; company?: string; destination: string } | null>(null);
+
+function openTimetable(payload: { line: string; displayCode: string; lineName: string; stopCode: string; stopName: string; company?: string; destination: string }) {
+    timetableInfo.value = payload;
+    timetableOpen.value = true;
+}
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -316,7 +325,9 @@ const nearbyCards = computed(() => {
                         :display-code="card.displayCode"
                         :line-name="card.lineName"
                         :entries="card.entries"
+                        show-schedule-footer
                         @focus-stop="() => {}"
+                        @show-timetable="openTimetable"
                     />
                 </div>
             </Skeleton>
@@ -324,4 +335,17 @@ const nearbyCards = computed(() => {
 
         <div class="fixed bottom-2 left-1/2 -translate-x-1/2 w-32 h-1.5 bg-slate-200 rounded-full z-40"></div>
     </div>
+
+    <TimetableSheet
+        v-if="timetableInfo"
+        :open="timetableOpen"
+        :stop-code="timetableInfo.stopCode"
+        :stop-name="timetableInfo.stopName"
+        :line="timetableInfo.line"
+        :display-code="timetableInfo.displayCode"
+        :line-name="timetableInfo.lineName"
+        :company="timetableInfo.company"
+        :destination="timetableInfo.destination"
+        @close="timetableOpen = false"
+    />
 </template>

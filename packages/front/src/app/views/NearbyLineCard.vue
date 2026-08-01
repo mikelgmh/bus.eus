@@ -3,6 +3,7 @@ import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 import { getLineColor } from "../../lib/line-colors";
 import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
+import { ChevronRight } from "lucide-vue-next";
 
 export type NearbyLineEntry = {
     direction: string;
@@ -18,12 +19,14 @@ const props = withDefaults(defineProps<{
     lineName: string;
     entries: NearbyLineEntry[];
     showStopInfo?: boolean;
-}>(), { showStopInfo: true });
+    showScheduleFooter?: boolean;
+}>(), { showStopInfo: true, showScheduleFooter: false });
 
 const router = useRouter();
 
 const emit = defineEmits<{
     focusStop: [lat: number, lon: number, name: string];
+    showTimetable: [payload: { line: string; displayCode: string; lineName: string; stopCode: string; stopName: string; company?: string; destination: string }];
 }>();
 
 const page = ref(0);
@@ -68,6 +71,20 @@ function onUp() {
 function onClick(code: string) {
     if (wasDragged.value) return;
     router.push("/paradas/" + code);
+}
+
+function emitTimetable() {
+    const entry = props.entries[page.value];
+    if (!entry) return;
+    emit("showTimetable", {
+        line: props.line,
+        displayCode: props.displayCode,
+        lineName: props.lineName,
+        stopCode: entry.stop.code,
+        stopName: entry.stop.name,
+        company: entry.stop.company,
+        destination: entry.destination,
+    });
 }
 
 const translate = computed(() => {
@@ -160,5 +177,16 @@ function fmtMin(minutes: number): string {
         <div v-if="entries.length > 1" class="absolute bottom-1.5 left-0 right-0 flex justify-center gap-1.5 pointer-events-none">
             <span v-for="(_, i) in entries" :key="i" class="h-1.5 w-1.5 rounded-full transition-colors" :class="i === page ? 'bg-white' : 'bg-white/40'" />
         </div>
+
+        <!-- All times footer -->
+        <button
+            v-if="showScheduleFooter"
+            type="button"
+            class="w-full flex items-center justify-between gap-2 px-4 py-2 bg-black/15 text-white/90 hover:bg-black/20 active:bg-black/25 transition-colors cursor-pointer"
+            @click.stop="emitTimetable"
+        >
+            <span class="text-[11px] font-bold uppercase tracking-wide">Ver todos los horarios</span>
+            <ChevronRight class="h-4 w-4" />
+        </button>
     </article>
 </template>

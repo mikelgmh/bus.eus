@@ -7,6 +7,7 @@ import { readFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 import AdmZip from "adm-zip";
+import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, type Timetable } from "../../services/timetable";
 
 const COMPANY = "euskotren";
 const GTFS_RT_TRIP_UPDATES = "https://gtfs.euskotren.eus/Euskotren_tripupdate.pb";
@@ -17,6 +18,9 @@ const NAP_FICHERO_ID = 1263; // Euskotren GTFS-ZIP ficheroId
 
 // In-memory GTFS schedule built during syncStops, used as fallback in fetchStopTimes
 let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
+
+// Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
+let euskotrenTimetable: Timetable | null = null;
 
 async function getNapDownloadUrl(): Promise<string | null> {
     const apiKey = process.env.NAP_API_KEY;
@@ -339,10 +343,38 @@ class EuskotrenProvider implements TransportProvider {
             // Build in-memory schedule from stop_times for fetchStopTimes fallback
             gtfsSchedule = buildGtfsSchedule(dir);
 
+            // Build full per-stop timetable (GTFS) for the timetable endpoint
+            try {
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                euskotrenTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => stopIdToCode(stopId) || null,
+                    resolveLine: (routeId) => routeToLineMap.get(routeId) || null,
+                });
+                logger.info({ stops: euskotrenTimetable.size }, "euskotren: timetable built");
+            } catch (e) {
+                logger.warn(e as Error, "euskotren: failed to build timetable");
+            }
+
             // Keep GTFS files cached in tmpdir for next startup / fetchStopTimes
         } catch (e) {
             logger.error(e, "euskotren: stops sync failed");
         }
+    }
+
+    async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        if (!euskotrenTimetable) {
+            logger.warn("euskotren: timetable not built yet, run syncStops");
+            return null;
+        }
+        const byLine = euskotrenTimetable.get(stopCode);
+        if (!byLine) return null;
+        const byDay = byLine.get(line);
+        if (!byDay) return null;
+        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

@@ -7,6 +7,7 @@ import AdmZip from "adm-zip";
 import { readFileSync, mkdirSync, writeFileSync, existsSync, rmSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
+import { buildTimetable, computeServiceDayTypes, parseTimetableCsv, type Timetable } from "../../services/timetable";
 
 const COMPANY = "bilbobus";
 const FETCH_TIMEOUT = 120_000;
@@ -162,6 +163,9 @@ let lastCsvFetchTime = 0;
 const CSV_CACHE_TTL = 60_000;
 // GTFS schedule fallback: stopCode → scheduled arrivals (computed from stop_times.txt during sync)
 let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; tripId: string }>> | null = null;
+
+// Full per-stop, per-line, per-day-type timetable (GTFS), used by the timetable endpoint
+let bilboTimetable: Timetable | null = null;
 let gtfsTrips: Map<string, { routeId: string; direction: string }> | null = null;
 let gtfsRoutes: Map<string, string> | null = null;
 // Description cache for line codes (avoids repeated DB queries)
@@ -545,6 +549,22 @@ class BilbobusProvider implements TransportProvider {
             // Build GTFS schedule cache from stop_times for fallback
             gtfsSchedule = buildGtfsScheduleBilbo(dir);
 
+            // Build full per-stop timetable (GTFS) for the timetable endpoint
+            try {
+                const calendarRows = parseTimetableCsv(readFileSync(join(dir, "calendar.txt"), "utf8"));
+                const serviceDayTypes = computeServiceDayTypes(calendarRows);
+                bilboTimetable = buildTimetable({
+                    trips: tripsData,
+                    stopTimes: stopTimesData,
+                    serviceDayTypes,
+                    resolveStop: (stopId) => stopIdToCode.get(stopId) || null,
+                    resolveLine: (routeId) => routeToLine.get(routeId) || null,
+                });
+                logger.info({ stops: bilboTimetable.size }, "Bilbobus: timetable built");
+            } catch (e) {
+                logger.warn(e as Error, "Bilbobus: failed to build timetable");
+            }
+
             // Build route geometries from shapes
             const shapesData = readCsv(join(dir, "shapes.txt"));
             const shapePoints = new Map<string, Array<{ lat: number; lon: number; seq: number }>>();
@@ -598,6 +618,18 @@ class BilbobusProvider implements TransportProvider {
 
     async syncTripUpdates(): Promise<void> {
         // TODO
+    }
+
+    async getTimetable(stopCode: string, line: string): Promise<Record<"laborables" | "sabado" | "domingo", number[]> | null> {
+        if (!bilboTimetable) {
+            logger.warn("Bilbobus: timetable not built yet, run syncStops");
+            return null;
+        }
+        const byLine = bilboTimetable.get(stopCode);
+        if (!byLine) return null;
+        const byDay = byLine.get(line);
+        if (!byDay) return null;
+        return { laborables: byDay.laborables, sabado: byDay.sabado, domingo: byDay.domingo };
     }
 
     async fetchStopTimes(stopCode: string): Promise<ProviderStopTime[]> {

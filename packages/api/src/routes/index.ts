@@ -437,6 +437,20 @@ export const apiRoutes = new Elysia()
             longitude: stop.customLongitude !== null && stop.customLongitude !== undefined ? stop.customLongitude : stop.longitude,
         };
     })
+    .get("/api/stops/:code/timetable", async ({ params: { code }, query: { line } }) => {
+        if (!line) return { supported: false, error: "Se requiere la línea" };
+        const [stop] = await db.select({ company: stops.company }).from(stops).where(eq(stops.code, code)).limit(1);
+        if (!stop) return { supported: false, error: "Parada no encontrada" };
+        const provider = getProvider(stop.company);
+        const getTt = (provider as any)?.getTimetable;
+        if (typeof getTt !== "function") return { supported: false };
+        const tt = await getTt.call(provider, code, line);
+        return {
+            supported: true,
+            now: Date.now(),
+            data: tt ? { laborables: tt.laborables, sabado: tt.sabado, domingo: tt.domingo } : null,
+        };
+    })
     .get("/api/stops/:code/coordinates", async ({ params: { code } }) => {
         const found = stopsCoordinates.find((s) => s.code === code);
         if (!found) return new Response("Not found", { status: 404 });
