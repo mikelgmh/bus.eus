@@ -31,6 +31,9 @@ const parser = new XMLParser({
 
 // Mapping from stop name → all kbus numeric node IDs (a stop can have different IDs per direction)
 let stopNameToNodes: Map<string, Set<string>> | null = null;
+// Node ID → coordinates (from the kbus website), used to disambiguate stops that
+// share a name but are different physical nodes (e.g. "Zuazo" horario vs antihorario)
+let nodeCoords: Map<string, { lat: number; lon: number }> = new Map();
 let mappingPromise: Promise<void> | null = null;
 
 // In-memory cache: line code → derived destination name
@@ -42,6 +45,7 @@ let gtfsSchedule: Map<string, Array<{ lineCode: string; arrivalSeconds: number; 
 // Exported for testing — resets the cached stop mapping and GTFS schedule
 export function __resetStopMappingForTest() {
     stopNameToNodes = null;
+    nodeCoords = new Map();
     mappingPromise = null;
 }
 
@@ -70,6 +74,9 @@ async function loadMapping(): Promise<void> {
                     const label = p.label as string;
                     if (!stopNameToNodes.has(name)) stopNameToNodes.set(name, new Set());
                     stopNameToNodes.get(name)!.add(label);
+                    const lat = parseFloat(p.coord?.lat);
+                    const lon = parseFloat(p.coord?.lon);
+                    if (isFinite(lat) && isFinite(lon)) nodeCoords.set(label, { lat, lon });
                     const simple = name.replace(/\([^)]*\)/g, "").trim();
                     if (simple !== name) {
                         if (!stopNameToNodes.has(simple)) stopNameToNodes.set(simple, new Set());
@@ -328,19 +335,20 @@ class KbusProvider implements TransportProvider {
                 }
 
                 if (nodeSet && nodeSet.size > 0) {
-                    // Try to find the BEST match: prefer "sentido horario" for direction-specific stops,
-                    // "sentido antihorario" for others, and first one as fallback
-                    const hasDirection = origName.includes("sentido");
-                    const isAnti = origName.includes("antihorario");
+                    // Pick the node whose coordinates are closest to the GTFS stop.
+                    // Stops that share a name but are different physical nodes (e.g.
+                    // "Zuazo" horario vs antihorario) get the correct node this way.
+                    const sLat = parseFloat(s.stop_lat || "");
+                    const sLon = parseFloat(s.stop_lon || "");
                     let bestNode: string | null = null;
+                    let bestDist = Infinity;
                     for (const n of nodeSet) {
-                        if (!bestNode) bestNode = n;
-                        // Check the original mapping name for this node to find the best direction match
-                        for (const [mn, mNodes] of nameToNodes) {
-                            if (mNodes.has(n)) {
-                                if (hasDirection && isAnti && mn.includes("antihorario")) bestNode = n;
-                                else if (hasDirection && !isAnti && mn.includes("horario") && !mn.includes("antihorario")) bestNode = n;
-                            }
+                        const c = nodeCoords.get(n);
+                        if (c && isFinite(sLat) && isFinite(sLon)) {
+                            const d = (c.lat - sLat) ** 2 + (c.lon - sLon) ** 2;
+                            if (d < bestDist) { bestDist = d; bestNode = n; }
+                        } else if (!bestNode) {
+                            bestNode = n; // no coordinates available → first node as fallback
                         }
                     }
                     gtfsToNode.set(s.stop_id, bestNode!);
