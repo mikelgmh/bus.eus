@@ -1,0 +1,138 @@
+{
+    "lines": [
+        {
+            "code": "galdabusa:L1",
+            "description": "Aperribai - Muguru (circular)",
+            "paradasIda": [
+                "galdabusa:unamuno",
+                "galdabusa:aperribai",
+                "galdabusa:la-troka",
+                "galdabusa:olabarri",
+                "galdabusa:bengoetxe",
+                "galdabusa:sixta",
+                "galdabusa:urreta",
+                "galdabusa:muguru",
+                "galdabusa:udaletxea",
+                "galdabusa:anbul",
+                "galdabusa:zabalgane",
+                "galdabusa:elexalde"
+            ],
+            "paradasVuelta": [
+                "galdabusa:elexalde",
+                "galdabusa:zabalgane",
+                "galdabusa:anbul",
+                "galdabusa:udaletxea",
+                "galdabusa:muguru",
+                "galdabusa:urreta",
+                "galdabusa:sixta",
+                "galdabusa:bengoetxe",
+                "galdabusa:olabarri",
+                "galdabusa:la-troka",
+                "galdabusa:aperribai",
+                "galdabusa:unamuno"
+            ]
+        },
+        {
+            "code": "galdabusa:L2",
+            "description": "Zuhatzu - Elexalde",
+            "paradasIda": [
+                "galdabusa:zuhatzu",
+                "galdabusa:sixta",
+                "galdabusa:urreta",
+                "galdabusa:udaletxea",
+                "galdabusa:anbul",
+                "galdabusa:zabalgane",
+                "galdabusa:elexalde"
+            ],
+            "paradasVuelta": [
+                "galdabusa:elexalde",
+                "galdabusa:zabalgane",
+                "galdabusa:anbul",
+                "galdabusa:udaletxea",
+                "galdabusa:urreta",
+                "galdabusa:sixta",
+                "galdabusa:zuhatzu"
+            ]
+        }
+    ],
+    "stops": [
+        {
+            "code": "galdabusa:unamuno",
+            "name": "Unamuno",
+            "latitude": "43.2417253",
+            "longitude": "-2.8742731"
+        },
+        {
+            "code": "galdabusa:aperribai",
+            "name": "Aperribai",
+            "latitude": "43.2414410",
+            "longitude": "-2.8736666"
+        },
+        {
+            "code": "galdabusa:la-troka",
+            "name": "La Troka",
+            "latitude": "43.2369272",
+            "longitude": "-2.8607182"
+        },
+        {
+            "code": "galdabusa:olabarri",
+            "name": "Olabarrieta",
+            "latitude": "43.2361068",
+            "longitude": "-2.8671777"
+        },
+        {
+            "code": "galdabusa:bengoetxe",
+            "name": "Bengoetxe",
+            "latitude": "43.2333773",
+            "longitude": "-2.8594126"
+        },
+        {
+            "code": "galdabusa:sixta",
+            "name": "Sixta Barrenetxea",
+            "latitude": "43.2335837",
+            "longitude": "-2.8539474"
+        },
+        {
+            "code": "galdabusa:urreta",
+            "name": "Urreta",
+            "latitude": "43.2334632",
+            "longitude": "-2.8496647"
+        },
+        {
+            "code": "galdabusa:zuhatzu",
+            "name": "Zuhatzu",
+            "latitude": "43.2289195",
+            "longitude": "-2.8531408"
+        },
+        {
+            "code": "galdabusa:muguru",
+            "name": "Muguru",
+            "latitude": "43.2318661",
+            "longitude": "-2.8421010"
+        },
+        {
+            "code": "galdabusa:udaletxea",
+            "name": "Udaletxea / Ayuntamiento",
+            "latitude": "43.2306435",
+            "longitude": "-2.8421070"
+        },
+        {
+            "code": "galdabusa:anbul",
+            "name": "Anbulatorioa / Ambulatorio",
+            "latitude": "43.2341858",
+            "longitude": "-2.8446637"
+        },
+        {
+            "code": "galdabusa:zabalgane",
+            "name": "Zabalgane (Telefónica)",
+            "latitude": "43.2302237",
+            "longitude": "-2.8387241"
+        },
+        {
+            "code": "galdabusa:elexalde",
+            "name": "Elexalde",
+            "latitude": "43.2333420",
+            "longitude": "-2.8338450"
+        }
+    ]
+}

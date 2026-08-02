@@ -26,8 +26,9 @@ describe("API routes", () => {
     it("GET /api/lines-nearby returns array with entries for valid coords", async () => {
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=1"));
         expect(res.status).toBe(200);
-        const data = await res.json() as any[];
-        expect(Array.isArray(data)).toBe(true);
+        const body = await res.json() as { data: any[]; total: number };
+        expect(Array.isArray(body.data)).toBe(true);
+        const data = body.data;
         if (data.length > 0) {
             const line = data[0];
             expect(line).toHaveProperty("line");
@@ -51,21 +52,22 @@ describe("API routes", () => {
     it("GET /api/lines-nearby returns [] for invalid coords", async () => {
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=abc&lon=def"));
         expect(res.status).toBe(200);
-        const data = await res.json();
-        expect(data).toEqual([]);
+        const body = await res.json() as { data: any[]; total: number };
+        expect(body.data).toEqual([]);
     });
 
     it("GET /api/lines-nearby returns [] for remote coords with tiny radius", async () => {
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=0&lon=0&radius=0.01"));
         expect(res.status).toBe(200);
-        const data = await res.json();
-        expect(data).toEqual([]);
+        const body = await res.json() as { data: any[]; total: number };
+        expect(body.data).toEqual([]);
     });
 
     it("GET /api/lines-nearby returns lines sorted by closest stop distance", async () => {
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=0.5"));
         expect(res.status).toBe(200);
-        const data = await res.json() as any[];
+        const body = await res.json() as { data: any[] };
+        const data = body.data;
         expect(Array.isArray(data)).toBe(true);
         for (let i = 1; i < data.length; i++) {
             const prevMin = Math.min(...data[i - 1].entries.map((e: any) => e.stop.distance));
@@ -76,8 +78,8 @@ describe("API routes", () => {
 
     it("GET /api/lines-nearby entries have IDA or VUELTA direction", async () => {
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.328&lon=-3.033&radius=0.5"));
-        const data = await res.json() as any[];
-        for (const line of data) {
+        const body = await res.json() as { data: any[] };
+        for (const line of body.data) {
             for (const entry of line.entries) {
                 expect(["IDA", "VUELTA"]).toContain(entry.direction);
             }

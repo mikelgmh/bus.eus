@@ -19,7 +19,7 @@ const emit = defineEmits<{
     stopClick: [code: string];
 }>();
 
-const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E", euskotren: "#1DB446" };
+const companyColors: Record<string, string> = { bizkaibus: "#33995F", kbus: "#DC2626", bilbobus: "#2563EB", metro: "#FF2900", renfe: "#D7001E", euskotren: "#1DB446", erandiobusa: "#AC3D3E", etxebarribus: "#48E480", lejoanbusa: "#249E6D", sopelbus: "#E0B600", galdabusa: "#1D3557" };
 function stopColor(company?: string): string { return companyColors[company || ""] || "#6B7280"; }
 
 const { map, isLoaded } = useMap();

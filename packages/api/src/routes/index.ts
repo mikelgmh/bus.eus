@@ -44,6 +44,21 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+/**
+ * Parses a `lines-nearby` entryMap key of the form `{lineCode}:{company}:{direction}`.
+ * Line codes may themselves contain colons (e.g. "sopelbus:L2"), so only the last
+ * two segments are taken as company and direction.
+ */
+function parseEntryKey(key: string): { lineCode: string; company: string; direction: string } {
+    const dirSep = key.lastIndexOf(":");
+    const compSep = key.lastIndexOf(":", dirSep - 1);
+    return {
+        lineCode: key.slice(0, compSep),
+        company: key.slice(compSep + 1, dirSep),
+        direction: key.slice(dirSep + 1),
+    };
+}
+
 const stopNames = new Map<string, string>();
 const stopLines = new Map<string, string[]>();
 const lineNames = new Map<string, string>();
@@ -310,10 +325,7 @@ export const apiRoutes = new Elysia()
         const expandedRadius = radius * 2;
         const lineDirs = new Map<string, Set<string>>();
         for (const key of entryMap.keys()) {
-            const parts = key.split(":");
-            const lc = parts[0];
-            const company = parts[1];
-            const dir = parts[2];
+            const { lineCode: lc, direction: dir } = parseEntryKey(key);
             if (!lineDirs.has(lc)) lineDirs.set(lc, new Set());
             lineDirs.get(lc)!.add(dir);
         }
@@ -350,9 +362,7 @@ export const apiRoutes = new Elysia()
 
         const grouped = new Map<string, { line: string; displayCode: string; lineName: string; displayName: string; entries: { direction: string; destination: string; stop: { code: string; name: string; distance: number; latitude: number; longitude: number; company?: string } }[] }>();
         for (const [key, entry] of entryMap) {
-            const parts = key.split(":");
-            const lineCode = parts[0];
-            const company = parts[1];
+            const { lineCode, company } = parseEntryKey(key);
             const override = customOverrides.get(lineCode);
             const ln = lineNames.get(lineCode) || dbLineInfo.get(`${lineCode}:${company}`) || lineCode;
             const groupKey = `${lineCode}:${company}`;
@@ -597,6 +607,22 @@ export const apiRoutes = new Elysia()
                 routeIda: data.routeIda || null,
                 routeVuelta: data.routeVuelta || null,
             };
+        }
+        // Try provider route geometries generated from GTFS shapes (routes-{provider}/all.json)
+        const routesDir = join(process.cwd(), "src", "data");
+        if (existsSync(routesDir)) {
+            const routeFiles = readdirSync(routesDir).filter((f) => f.startsWith("routes-") && f !== "routes" && f !== "routes-bilbobus" && f !== "routes-metro");
+            for (const f of routeFiles) {
+                const allRoutesPath = join(routesDir, f, "all.json");
+                if (!existsSync(allRoutesPath)) continue;
+                const allRoutes = JSON.parse(readFileSync(allRoutesPath, "utf-8"));
+                const line = allRoutes[code];
+                if (line) return {
+                    code, name: code,
+                    routeIda: line.routeIda ? { coordinates: line.routeIda, routeName: code + " Ida", type: "Principal" } : null,
+                    routeVuelta: line.routeVuelta ? { coordinates: line.routeVuelta, routeName: code + " Vuelta", type: "Principal" } : null,
+                };
+            }
         }
         // Try Bilbobus route geometries from shapes
         const bbRoutesPath = join(process.cwd(), "src", "data", "routes-bilbobus", "all.json");

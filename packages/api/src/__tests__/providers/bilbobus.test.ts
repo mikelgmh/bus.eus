@@ -61,7 +61,8 @@ describe("Bilbobus data availability", () => {
         const app = new Elysia().use(apiRoutes);
         const res = await app.handle(new Request("http://test/api/lines-nearby?lat=43.26&lon=-2.93&radius=1"));
         expect(res.status).toBe(200);
-        const data = await res.json() as any[];
+        const body = await res.json() as { data: any[] };
+        const data = body.data;
         expect(Array.isArray(data)).toBe(true);
         const bilbobusLines = data.filter((l: any) =>
             l.entries.some((e: any) => e.stop?.company === "bilbobus")
