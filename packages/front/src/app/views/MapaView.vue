@@ -72,6 +72,7 @@ const userMarkerPos = ref<{ lat: number; lon: number }>({ lat: 43.26, lon: -2.93
 const stopPoints = ref<Array<{ code: string; name: string; lat: number; lon: number; company?: string }>>([]);
 const focusedStop = ref<{ lat: number; lon: number; name: string } | null>(null);
 let nearbySeq = 0;
+let skipNextMoveend = false;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -179,7 +180,13 @@ loadNearbyLinesPage = updateNearbyStops;
 
 watch(() => homeMapRef.value?.map, (m) => {
     if (!m) return;
-    m.on("moveend", () => updateNearbyStops(true));
+    m.on("moveend", () => {
+        if (skipNextMoveend) {
+            skipNextMoveend = false;
+            return;
+        }
+        updateNearbyStops(true);
+    });
     // Ensure nearby data is fetched once the map is truly ready (style loaded),
     // in case the initial call above ran before the map had valid bounds.
     m.once("load", () => updateNearbyStops(true));
@@ -198,6 +205,7 @@ function focusStop(lat: number, lon: number, name: string) {
     focusedStop.value = { lat, lon, name };
     const m = getMap();
     if (m) {
+        skipNextMoveend = true;
         m.jumpTo({ center: [lon, lat], zoom: Math.max(m.getZoom(), 16) });
     }
 }
