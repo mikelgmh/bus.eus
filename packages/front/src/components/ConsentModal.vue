@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
 import Modal from "./ui/modals/Modal.vue";
+import { trackEvent } from "../lib/umami";
 
 const CONSENT_KEY = "bus.eus-consent";
 const isOpen = ref(false);
@@ -13,6 +14,7 @@ onMounted(() => {
         hasAccepted.value = true;
     } else {
         isOpen.value = true;
+        trackEvent("consent_shown");
     }
     loading.value = false;
 });
@@ -21,6 +23,7 @@ function accept() {
     localStorage.setItem(CONSENT_KEY, "accepted");
     hasAccepted.value = true;
     isOpen.value = false;
+    trackEvent("consent_accepted");
 }
 </script>
 

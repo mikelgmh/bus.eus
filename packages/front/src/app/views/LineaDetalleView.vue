@@ -5,6 +5,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
+import { trackEvent } from "../../lib/umami";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
@@ -72,6 +73,7 @@ const isLineFav = ref(false);
 
 async function toggleLineFav() {
     isLineFav.value = await toggleFavoriteLine({ code, name: line.value?.name });
+    trackEvent(isLineFav.value ? "line_favorited" : "line_unfavorited", { line: code });
 }
 
 let refreshInterval: ReturnType<typeof setInterval> | null = null;
@@ -140,6 +142,7 @@ const otherTimes = computed(() => stopTimes.value.filter((t) => t.line !== code)
 
 function shareUrl(path: string) {
     const url = window.location.origin + path;
+    trackEvent("line_shared", { line: code });
     if (navigator.share) {
         navigator.share({ url });
     } else {
@@ -155,6 +158,7 @@ function toggleStopTimes(code: string) {
         removeVisibilityHandler();
         return;
     }
+    trackEvent("stop_times_expanded", { line: route.params.code as string, stop: code });
     expandedStopCode.value = code;
     fetchStopTimes(code);
     addVisibilityHandler();
@@ -395,10 +399,12 @@ watch(
 );
 
 function goToStop(code: string) {
+    trackEvent("ver_mas_clicked", { line: route.params.code as string, stop: code });
     router.push({ path: `/paradas/${code}`, query: { line: route.params.code as string } });
 }
 
 function goToLine(lineCode: string) {
+    trackEvent("other_connection_clicked", { from: code, to: lineCode });
     router.push({ path: `/lineas/${lineCode}` });
 }
 
@@ -435,6 +441,7 @@ function focusMapOnStop(code: string) {
 }
 
 function switchDirection(dir: "ida" | "vuelta") {
+    if (activeDirection.value !== dir) trackEvent("direction_switched", { line: code, to: dir });
     activeDirection.value = dir;
     nextTick(() => { setTimeout(measureStopDots, 100); });
 }
@@ -484,6 +491,7 @@ onMounted(async () => {
     if (r) routeData.value = r;
     isLineFav.value = await isFavoriteLine(code);
     loading.value = false;
+    trackEvent("line_detail_viewed", { line: code, company: line.value?.company || "unknown", stops: (line.value?.paradasIda?.length ?? 0) + (line.value?.paradasVuelta?.length ?? 0) });
 
     nextTick(() => {
         setTimeout(measureStopDots, 100);
@@ -499,6 +507,9 @@ onMounted(async () => {
 
 watch(stops, () => nextTick(() => setTimeout(measureStopDots, 50)));
 watch(line, () => nextTick(() => setTimeout(checkNameOverflow, 50)));
+watch(showAlertModal, (val) => {
+    if (val) trackEvent("alerts_viewed", { line: code, count: alerts.value.length });
+});
 
 onUnmounted(() => {
     removeVisibilityHandler();

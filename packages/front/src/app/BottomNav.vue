@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
+import { trackEvent } from "../lib/umami";
 
 const route = useRoute();
 const activePage = computed(() => {
@@ -11,6 +12,10 @@ const activePage = computed(() => {
     if (name === "ajustes") return "ajustes";
     return "";
 });
+
+watch(activePage, (page) => {
+    if (page) trackEvent("nav_tab", { page });
+}, { immediate: true });
 
 const items = [
     { to: "/", label: "Mapa", icon: "map", page: "mapa" as const },

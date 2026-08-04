@@ -2,6 +2,7 @@
 import { api, type Line, type Alert } from "../api";
 import { getAllFavoriteLines } from "../favorites";
 import { getLineColor } from "../../lib/line-colors";
+import { trackEvent } from "../../lib/umami";
 import { useWebSocket } from "../../composables/useWebSocket";
 import Skeleton from "boneyard-js/vue";
 
@@ -52,11 +53,16 @@ function saveLineasState() {
 
 function goToLine(code: string) {
     saveLineasState();
+    trackEvent("line_selected", { line: code, company: lines.value.find((l) => l.code === code)?.company || "unknown" });
     router.push({ path: `/lineas/${code}` });
 }
 
 onBeforeUnmount(() => {
     saveLineasState();
+});
+
+watch(activeCompany, (val) => {
+    if (val) trackEvent("line_company_filtered", { company: val });
 });
 
 async function loadLines() {
@@ -76,6 +82,7 @@ onMounted(async () => {
     if (data) lines.value = data;
     if (alerts) alertLines.value = new Set(alerts.flatMap((a) => a.affectedLines));
     linesLoading.value = false;
+    trackEvent("line_directory_viewed", { lines: data?.length ?? 0, companies: new Set(data?.map((l) => l.company)).size });
 
     const savedFilter = sessionStorage.getItem("lineas-filter");
     if (savedFilter) {

@@ -5,6 +5,7 @@ import { Map as MapView, MapMarker, MarkerContent, MapArc, type MapArcDatum } fr
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { Footprints, Navigation, Clock, Flame, User } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
+import { trackEvent } from "../../lib/umami";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import TimetableSheet from "../../components/ui/TimetableSheet.vue";
@@ -95,6 +96,7 @@ function goBack() {
 
 function shareUrl(path: string) {
     const url = window.location.origin + path;
+    trackEvent("stop_shared", { stop: code });
     if (navigator.share) {
         navigator.share({ url });
     } else {
@@ -107,6 +109,7 @@ async function toggleFav() {
     const timesLines = stopTimes.value.map((t) => t.line).filter(Boolean);
     const lines = [...new Set([...(apiLines || []), ...timesLines])];
     isFav.value = await toggleFavoriteStop({ code, name: stopName.value, lines });
+    trackEvent(isFav.value ? "stop_favorited" : "stop_unfavorited", { stop: code });
 }
 
 onMounted(async () => {
@@ -130,6 +133,7 @@ onMounted(async () => {
             stopCompany.value = "bizkaibus";
         }
     }
+    trackEvent("stop_detail_viewed", { stop: code, company: stopCompany.value || "unknown", fromLine: lineQuery || null });
     fetchTimes();
     addVisibilityHandler();
     if (typeof navigator !== "undefined" && navigator.geolocation) {

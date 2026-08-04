@@ -4,6 +4,7 @@ import { Map as MapView, MapMarker, MarkerContent, MarkerTooltip, MapPopup, Stop
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { API_URL } from "../../lib/api-url";
+import { trackEvent } from "../../lib/umami";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 
 const linesMap = ref<Record<string, string>>({});
@@ -85,6 +86,7 @@ function getMap(): MapLibreMap | null {
 }
 
 function goToStop(code: string) {
+    trackEvent("map_stop_clicked", { stop: code });
     router.push("/paradas/" + code);
 }
 
@@ -167,6 +169,10 @@ async function updateNearbyStops(reset = true) {
     }
     nearbyLinesLoading.value = false;
     nearbyLoadingMore.value = false;
+    if (reset && mapped.length > 0) {
+        const distinctLines = [...new Set(mapped.map((l) => l.line))];
+        trackEvent("nearby_lines_viewed", { count: distinctLines.length, total: res.total });
+    }
 }
 
 loadNearbyLinesPage = updateNearbyStops;
@@ -212,6 +218,7 @@ function requestLocation() {
             const { latitude, longitude } = pos.coords;
             userLocation.value = { lat: latitude, lon: longitude };
             locationPermission.value = 'granted';
+            trackEvent("location_granted");
             userMarkerPos.value = { lat: latitude, lon: longitude };
             const m = getMap();
             if (m) {
@@ -225,14 +232,17 @@ function requestLocation() {
                 console.log("[geo] PERMISSION_DENIED");
                 locationPermission.value = 'denied';
                 locationError.value = "Has denegado el acceso a la ubicación. Actívalo en los ajustes del navegador.";
+                trackEvent("location_denied");
             } else if (err.code === 2) {
                 console.log("[geo] POSITION_UNAVAILABLE");
                 locationPermission.value = 'error';
                 locationError.value = "Tu dispositivo no ha podido determinar tu ubicación. Prueba desde otro dispositivo o activa el GPS/WiFi.";
+                trackEvent("location_unavailable");
             } else {
                 console.log("[geo] TIMEOUT or other error");
                 locationPermission.value = 'error';
                 locationError.value = "No se pudo obtener la ubicación. Inténtalo de nuevo.";
+                trackEvent("location_error");
             }
         },
         { enableHighAccuracy: false, timeout: 15000 },

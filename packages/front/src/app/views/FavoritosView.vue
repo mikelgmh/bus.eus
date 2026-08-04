@@ -2,6 +2,7 @@
 import { getAllFavoriteStops, removeFavoriteStop, getAllFavoriteLines, removeFavoriteLine, type FavoriteStop, type FavoriteLine } from "../favorites";
 import { api, type Line } from "../api";
 import { useWebSocket } from "../../composables/useWebSocket";
+import { trackEvent } from "../../lib/umami";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { getLineColor } from "../../lib/line-colors";
 import Modal from "../../components/ui/modals/Modal.vue";
@@ -63,11 +64,13 @@ function removeStop(code: string) {
     favoriteStops.value = favoriteStops.value.filter((s) => s.code !== code);
     stopTimesMap.value.delete(code);
     stopTimesMap.value = new Map(stopTimesMap.value);
+    trackEvent("favorite_stop_removed", { stop: code });
 }
 
 function removeLine(code: string) {
     removeFavoriteLine(code);
     favoriteLines.value = favoriteLines.value.filter((l) => l.code !== code);
+    trackEvent("favorite_line_removed", { line: code });
 }
 
 function requestRemove(type: "stop" | "line", code: string, name: string) {
@@ -190,6 +193,14 @@ onMounted(loadFavorites);
 
 onUnmounted(() => {
     for (const fn of cleanupFns) fn();
+});
+
+watch(activeTab, (val) => {
+    trackEvent("favorites_tab_switched", { tab: val });
+});
+
+watch(activeCompany, (val) => {
+    if (val) trackEvent("favorites_company_filtered", { company: val });
 });
 </script>
 

@@ -2,6 +2,7 @@
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 import { getLineColor } from "../../lib/line-colors";
+import { trackEvent } from "../../lib/umami";
 import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
 import { ChevronRight } from "lucide-vue-next";
 
@@ -61,7 +62,10 @@ function onUp() {
     else if (dragX.value > threshold && page.value === 1) next = 0;
     if (next !== page.value) {
         const entry = props.entries[next];
-        if (entry) emit("focusStop", entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+        if (entry) {
+            emit("focusStop", entry.stop.latitude, entry.stop.longitude, entry.stop.name);
+            trackEvent("swipe_card_direction", { line: props.line, from: next === 1 ? "ida" : "vuelta", destination: entry.destination });
+        }
     }
     page.value = next;
     dragX.value = 0;
@@ -70,12 +74,14 @@ function onUp() {
 
 function onClick(code: string) {
     if (wasDragged.value) return;
+    trackEvent("card_click_stop", { line: props.line, stop: code });
     router.push("/paradas/" + code);
 }
 
 function emitTimetable() {
     const entry = props.entries[page.value];
     if (!entry) return;
+    trackEvent("open_timetable", { line: props.line, stop: entry.stop.code });
     emit("showTimetable", {
         line: props.line,
         displayCode: props.displayCode,

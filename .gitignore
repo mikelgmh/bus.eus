@@ -7,3 +7,6 @@ drizzle
 packages/front/src/bones/*.bones.json
 packages/front/src/bones/*.ts
 !packages/front/src/bones/registry.ts
+.DS_Store
+infra/otp/data/
+.vscode/
