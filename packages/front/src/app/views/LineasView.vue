@@ -53,6 +53,8 @@ function saveLineasState() {
 
 function goToLine(code: string) {
     saveLineasState();
+    const q = search.value.trim();
+    if (q) trackEvent("line_search_result_clicked", { query: q, line: code, results: filteredLines.value.length });
     trackEvent("line_selected", { line: code, company: lines.value.find((l) => l.code === code)?.company || "unknown" });
     router.push({ path: `/lineas/${code}` });
 }
@@ -63,6 +65,15 @@ onBeforeUnmount(() => {
 
 watch(activeCompany, (val) => {
     if (val) trackEvent("line_company_filtered", { company: val });
+});
+
+let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+watch(search, (val) => {
+    if (searchDebounce) clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+        const q = val.trim();
+        if (q) trackEvent("line_search", { query: q, results: filteredLines.value.length });
+    }, 800);
 });
 
 async function loadLines() {

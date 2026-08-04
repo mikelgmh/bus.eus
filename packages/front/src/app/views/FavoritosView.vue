@@ -202,6 +202,18 @@ watch(activeTab, (val) => {
 watch(activeCompany, (val) => {
     if (val) trackEvent("favorites_company_filtered", { company: val });
 });
+
+let searchDebounce: ReturnType<typeof setTimeout> | null = null;
+watch(search, (val) => {
+    if (searchDebounce) clearTimeout(searchDebounce);
+    searchDebounce = setTimeout(() => {
+        const q = val.trim();
+        if (q) {
+            const results = activeTab.value === "stops" ? filteredStops.value.length : filteredLines.value.length;
+            trackEvent("favorites_search", { query: q, tab: activeTab.value, results });
+        }
+    }, 800);
+});
 </script>
 
 <template>
