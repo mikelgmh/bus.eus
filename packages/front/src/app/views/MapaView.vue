@@ -73,6 +73,7 @@ const stopPoints = ref<Array<{ code: string; name: string; lat: number; lon: num
 const focusedStop = ref<{ lat: number; lon: number; name: string } | null>(null);
 let nearbySeq = 0;
 let skipNextMoveend = false;
+let nearbyLinesTracked = false;
 
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
     const R = 6371;
@@ -170,7 +171,8 @@ async function updateNearbyStops(reset = true) {
     }
     nearbyLinesLoading.value = false;
     nearbyLoadingMore.value = false;
-    if (reset && mapped.length > 0) {
+    if (reset && !nearbyLinesTracked && mapped.length > 0) {
+        nearbyLinesTracked = true;
         const distinctLines = [...new Set(mapped.map((l) => l.line))];
         trackEvent("nearby_lines_viewed", { count: distinctLines.length, total: res.total });
     }
