@@ -4,6 +4,7 @@ describe("useWebSocket", () => {
     let originalWebSocket: typeof WebSocket;
     let originalFetch: typeof fetch;
     let wsInstances: Array<any>;
+    let lastWs: { disconnect: () => void } | null = null;
 
     class FakeWebSocket {
         static OPEN = 1;
@@ -19,7 +20,6 @@ describe("useWebSocket", () => {
             this.url = url;
             this.sent = [];
             wsInstances.push(this);
-            setTimeout(() => this.onopen?.(), 0);
         }
         send(data: string) { this.sent.push(data); }
         close() { this.readyState = FakeWebSocket.CLOSED; this.onclose?.(); }
@@ -35,11 +35,16 @@ describe("useWebSocket", () => {
     afterEach(() => {
         globalThis.WebSocket = originalWebSocket;
         globalThis.fetch = originalFetch;
+        // The module keeps a singleton socket that survives between tests
+        // (module caching), so close it to force a fresh connection next time.
+        lastWs?.disconnect();
+        lastWs = null;
     });
 
     async function freshModule() {
         const { useWebSocket } = await import("../../composables/useWebSocket");
         const ws = useWebSocket();
+        lastWs = ws;
         return ws;
     }
 

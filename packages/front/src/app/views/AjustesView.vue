@@ -2,16 +2,38 @@
 import { onMounted, ref } from "vue";
 import { useI18n } from "vue-i18n";
 import { usePwaInstall } from "../../composables/usePwaInstall";
+import { AVAILABLE_LANGUAGES } from "../../constants/languages";
+import { changeLanguage } from "../../utils/language-manager";
+import { listArrivalAlerts, cancelArrivalAlert, type ArrivalAlert } from "../../lib/push";
 import Modal from "../../components/ui/modals/Modal.vue";
 
 const CONSENT_KEY = "bus.eus-consent";
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { showInstructions, isInstalled, install, canInstall } = usePwaInstall();
 
 const isPwaInstalled = ref(true);
 
+const activeLocale = ref(locale.value as string);
+
+function setLocale(code: string) {
+    changeLanguage(code);
+    activeLocale.value = code;
+}
+
+const arrivalAlerts = ref<ArrivalAlert[]>([]);
+
+async function loadArrivalAlerts() {
+    arrivalAlerts.value = await listArrivalAlerts().catch(() => []);
+}
+
+async function cancelAlert(id: number) {
+    await cancelArrivalAlert(id);
+    arrivalAlerts.value = arrivalAlerts.value.filter((a) => a.id !== id);
+}
+
 onMounted(() => {
     isPwaInstalled.value = isInstalled();
+    loadArrivalAlerts();
 });
 
 function resetConsent() {
@@ -48,22 +70,47 @@ const installSteps = [
         <header class="sticky top-0 z-30 bg-gradient-to-br from-slate-700 to-slate-500 text-white rounded-b-3xl shadow-lg shadow-slate-700/30">
             <div class="px-5 pt-8 pb-5">
                 <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
-                    Configuración
+                    {{ t('settings.kicker') }}
                 </p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight">Ajustes</h1>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">{{ t('settings.title') }}</h1>
             </div>
         </header>
 
         <div class="px-4 mt-4 flex flex-col gap-4">
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Información legal</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.language') }}</h2>
+                    <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
+                        <div class="p-4">
+                            <div class="flex items-center gap-3 mb-3">
+                                <span class="material-symbols-outlined text-primary text-[22px]">translate</span>
+                                <div>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.language') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.languageDescription') }}</p>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button
+                                    v-for="lang in AVAILABLE_LANGUAGES"
+                                    :key="lang.code"
+                                    @click="setLocale(lang.code)"
+                                    :class="['flex-1 rounded-xl py-2.5 text-sm font-bold transition-all cursor-pointer', activeLocale === lang.code ? 'bg-primary text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200']"
+                                >
+                                    {{ lang.nativeName }}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.legal') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
                         <a href="/privacidad" target="_blank" class="flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors border-b border-slate-100">
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">shield</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Política de privacidad</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Cómo tratamos tus datos</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.privacyPolicy') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.privacyPolicyDesc') }}</p>
                                 </div>
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
@@ -72,8 +119,8 @@ const installSteps = [
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">description</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Términos de uso</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Condiciones del servicio</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.termsOfUse') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.termsOfUseDesc') }}</p>
                                 </div>
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
@@ -82,14 +129,14 @@ const installSteps = [
                 </section>
 
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Atribución del mapa</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.mapAttribution') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
                         <a href="https://www.openstreetmap.org/copyright" target="_blank" class="flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors border-b border-slate-100">
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">public</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">OpenStreetMap</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">&copy; OpenStreetMap contributors · licencia ODbL</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.osm') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.osmDesc') }}</p>
                                 </div>
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
@@ -98,8 +145,8 @@ const installSteps = [
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">map</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">CARTO</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Basemaps &copy; CARTO &copy; OpenStreetMap contributors</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.carto') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.cartoDesc') }}</p>
                                 </div>
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">open_in_new</span>
@@ -108,14 +155,14 @@ const installSteps = [
                 </section>
 
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">App</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.app') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
                         <button v-if="!isPwaInstalled" @click="handleInstall" class="w-full flex items-center justify-between px-5 py-4 hover:bg-slate-50 active:bg-slate-100 transition-colors text-left cursor-pointer">
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">download</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Instalar app</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Añade bus.eus a la pantalla de inicio</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.installApp') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.installAppDesc') }}</p>
                                 </div>
                             </div>
                             <span class="material-symbols-outlined text-slate-400 text-[20px]">chevron_right</span>
@@ -124,14 +171,43 @@ const installSteps = [
                 </section>
 
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Privacidad</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.pushNotifications') }}</h2>
+                    <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-100">
+                            <div class="flex items-center gap-3">
+                                <span class="material-symbols-outlined text-primary text-[22px]">notifications_active</span>
+                                <div>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.pushNotifications') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.pushNotificationsDesc') }}</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div v-if="arrivalAlerts.length" class="divide-y divide-slate-100">
+                            <div v-for="a in arrivalAlerts" :key="a.id" class="flex items-center justify-between px-5 py-3">
+                                <div class="min-w-0">
+                                    <p class="font-bold text-sm text-slate-900 truncate">{{ t('push.remindLabel') }} · {{ a.line }}</p>
+                                    <p class="text-xs text-slate-500 truncate">{{ a.stopCode }}<span v-if="a.destination"> · {{ a.destination }}</span> · {{ a.minutes }} min</p>
+                                </div>
+                                <button @click="cancelAlert(a.id)" class="shrink-0 ml-2 px-3 py-1.5 rounded-lg bg-red-50 text-red-600 text-xs font-bold active:scale-95 transition-transform cursor-pointer">
+                                    {{ t('push.cancelAlert') }}
+                                </button>
+                            </div>
+                        </div>
+                        <div v-else class="px-5 py-4">
+                            <p class="text-xs text-slate-400">{{ t('push.manageInSettings') }}</p>
+                        </div>
+                    </div>
+                </section>
+
+                <section>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.privacy') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 overflow-hidden">
                         <div class="px-5 py-4 border-b border-slate-100">
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">analytics</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Analítica con Umami</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Datos anónimos y agregados, sin cookies</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.umamiAnalytics') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.umamiAnalyticsDesc') }}</p>
                                 </div>
                             </div>
                         </div>
@@ -139,8 +215,8 @@ const installSteps = [
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-primary text-[22px]">location_on</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Ubicación</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Se envía al servidor para paradas cercanas, se descarta al instante</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.location') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.locationDesc') }}</p>
                                 </div>
                             </div>
                         </div>
@@ -148,8 +224,8 @@ const installSteps = [
                             <div class="flex items-center gap-3">
                                 <span class="material-symbols-outlined text-red-500 text-[22px]">refresh</span>
                                 <div>
-                                    <p class="font-bold text-sm text-slate-900">Restablecer consentimiento</p>
-                                    <p class="text-xs text-slate-500 mt-0.5">Volver a mostrar el aviso de privacidad</p>
+                                    <p class="font-bold text-sm text-slate-900">{{ t('settings.resetConsent') }}</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('settings.resetConsentDesc') }}</p>
                                 </div>
                             </div>
                         </button>
@@ -157,10 +233,10 @@ const installSteps = [
                 </section>
 
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Desarrollador</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.developer') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 px-5 py-3 space-y-1">
-                        <p class="font-bold text-sm text-slate-900">Mikel Granero</p>
-                        <p class="text-xs text-slate-500">Desarrollador</p>
+                        <p class="font-bold text-sm text-slate-900">{{ t('settings.developerName') }}</p>
+                        <p class="text-xs text-slate-500">{{ t('settings.developerRole') }}</p>
                         <a href="https://mikelgranero.com" target="_blank" class="text-xs text-primary hover:underline inline-flex items-center gap-1 mt-1">
                             <span>mikelgranero.com</span>
                             <span class="material-symbols-outlined text-[14px]">open_in_new</span>
@@ -169,11 +245,11 @@ const installSteps = [
                 </section>
 
                 <section>
-                    <h2 class="text-[18px] font-black text-slate-900 mb-3">Acerca de</h2>
+                    <h2 class="text-[18px] font-black text-slate-900 mb-3">{{ t('settings.about') }}</h2>
                     <div class="bg-white rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 px-5 py-4 space-y-1">
                         <p class="font-bold text-sm text-slate-900">Bus.eus</p>
-                        <p class="text-xs text-slate-500">Agregador de transporte público de Bizkaia</p>
-                        <p class="text-xs text-slate-400 mt-2">&copy; 2026 Mikel Granero</p>
+                        <p class="text-xs text-slate-500">{{ t('settings.aboutDesc') }}</p>
+                        <p class="text-xs text-slate-400 mt-2">{{ t('settings.copyright') }}</p>
                     </div>
                 </section>
             </div>

@@ -4,8 +4,10 @@ import { getAllFavoriteLines } from "../favorites";
 import { getLineColor } from "../../lib/line-colors";
 import { trackEvent } from "../../lib/umami";
 import { useWebSocket } from "../../composables/useWebSocket";
+import { useI18n } from "vue-i18n";
 import Skeleton from "boneyard-js/vue";
 
+const { t } = useI18n();
 const search = ref("");
 const activeCompany = ref<string | null>(null);
 const alertLines = ref<Set<string>>(new Set());
@@ -38,7 +40,7 @@ const filteredLines = computed(() => {
 const groupedLines = computed(() => {
     const map = new Map<string, Line[]>();
     for (const l of filteredLines.value) {
-        const company = l.company || "Otras";
+        const company = l.company || t('lines.other');
         if (!map.has(company)) map.set(company, []);
         map.get(company)!.push(l);
     }
@@ -122,23 +124,23 @@ onMounted(async () => {
         <header class="sticky top-0 z-30 bg-gradient-to-br from-primary to-primary-glow text-white rounded-b-3xl shadow-lg shadow-primary/20">
             <div class="px-5 pt-8 pb-5">
                 <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
-                    Transporte
+                    {{ t('app.transport') }}
                 </p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight">Líneas de autobús</h1>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">{{ t('lines.title') }}</h1>
 
                 <!-- Search -->
                 <div class="mt-4 relative">
                     <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-primary/60">search</span>
                     <input
                         v-model="search"
-                        placeholder="Buscar línea, destino o compañía"
+                        :placeholder="t('lines.searchPlaceholder')"
                         class="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/95 text-slate-900 placeholder:text-slate-500 text-sm font-medium shadow-sm outline-none focus:ring-2 focus:ring-white/60"
                     />
                     <button
                         v-if="search"
                         @click="search = ''"
                         class="absolute right-3 top-1/2 -translate-y-1/2 h-7 w-7 grid place-items-center rounded-full bg-slate-200 text-slate-500 hover:bg-slate-300"
-                        aria-label="Limpiar búsqueda"
+                        :aria-label="t('lines.clearSearch')"
                     >
                         <span class="material-symbols-outlined text-[16px]">close</span>
                     </button>
@@ -150,7 +152,7 @@ onMounted(async () => {
                         :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', !activeCompany ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
                         @click="activeCompany = null"
                     >
-                        Todas
+                        {{ t('common.all') }}
                     </button>
                     <template v-if="linesLoading">
                         <div v-for="i in 4" :key="i" class="shrink-0 h-8 w-20 rounded-full bg-white/30 animate-pulse" />
@@ -171,7 +173,7 @@ onMounted(async () => {
 
         <!-- List -->
         <section class="px-4 mt-4">
-            <div v-if="linesLoading" class="space-y-2" aria-busy="true" aria-label="Cargando líneas">
+            <div v-if="linesLoading" class="space-y-2" aria-busy="true" :aria-label="t('lines.loadingLines')">
                 <div v-for="j in 3" :key="j" class="space-y-2">
                     <div class="-mx-4 px-4 py-2 bg-slate-50/85 backdrop-blur-md animate-pulse">
                         <div class="flex items-center gap-2">
@@ -191,10 +193,10 @@ onMounted(async () => {
                 </div>
             </div>
             <div v-else-if="lines.length === 0" class="text-center py-16 text-slate-500 text-sm">
-                No hay líneas disponibles.
+                {{ t('lines.noLines') }}
             </div>
             <div v-else-if="groupedLines.length === 0" class="text-center py-16 text-slate-500 text-sm">
-                No hay líneas que coincidan con tu búsqueda.
+                {{ t('lines.noMatches') }}
             </div>
 
             <div v-for="[company, groupLines] in groupedLines" :key="company" class="mb-4">
@@ -228,7 +230,7 @@ onMounted(async () => {
                                     {{ line.customDescription || line.description }}
                                 </p>
                                 <p v-if="alertLines.has(line.code)" class="mt-0.5 text-xs text-amber-700/80 truncate">
-                                    Con incidencia
+                                    {{ t('lines.withIncident') }}
                                 </p>
                                 <p v-else class="mt-0.5 text-xs text-slate-500 truncate">
                                     {{ line.company }}

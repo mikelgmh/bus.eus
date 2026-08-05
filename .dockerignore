@@ -1,10 +1,15 @@
 node_modules
+**/node_modules
 .git
 .env
 .env.*
 *.local
 dist
+**/dist
 .next
 .cache
 bun.lock
 drizzle
+**/drizzle
+**/__tests__
+

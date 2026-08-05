@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { useRouter } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { authClient } from "../../../lib/auth-client";
 
+const { t } = useI18n();
 const email = ref("");
 const password = ref("");
 const error = ref("");
@@ -19,7 +21,7 @@ async function login() {
     loading.value = false;
 
     if (authError) {
-        error.value = authError.message || "Error al iniciar sesión";
+        error.value = authError.message || t("admin.login.invalid");
         return;
     }
     router.push("/admin");
@@ -31,12 +33,12 @@ async function login() {
         <div class="w-full max-w-sm bg-admin-card rounded-2xl shadow-lg p-8 border border-admin-border/70">
             <div class="text-center mb-8">
                 <h1 class="text-2xl font-black text-admin-foreground">bus.eus</h1>
-                <p class="text-sm text-admin-muted-foreground mt-1">Panel de administración</p>
+                <p class="text-sm text-admin-muted-foreground mt-1">{{ t('admin.login.panel') }}</p>
             </div>
 
             <form @submit.prevent="login" class="flex flex-col gap-4">
                 <div>
-                    <label class="block text-sm font-semibold text-admin-foreground mb-1">Email</label>
+                    <label class="block text-sm font-semibold text-admin-foreground mb-1">{{ t('admin.login.email') }}</label>
                     <input
                         v-model="email"
                         type="email"
@@ -46,7 +48,7 @@ async function login() {
                     />
                 </div>
                 <div>
-                    <label class="block text-sm font-semibold text-admin-foreground mb-1">Contraseña</label>
+                    <label class="block text-sm font-semibold text-admin-foreground mb-1">{{ t('admin.login.password') }}</label>
                     <input
                         v-model="password"
                         type="password"
@@ -63,11 +65,11 @@ async function login() {
                     :disabled="loading"
                     class="w-full py-2.5 bg-admin-primary text-admin-primary-foreground font-bold rounded-xl hover:bg-admin-primary-glow active:scale-95 transition-all disabled:opacity-50"
                 >
-                    {{ loading ? "Entrando..." : "Iniciar sesión" }}
+                    {{ loading ? t('admin.login.entering') : t('admin.login.submit') }}
                 </button>
             </form>
 
-            <p class="text-xs text-admin-muted-foreground text-center mt-6">Solo personal autorizado</p>
+            <p class="text-xs text-admin-muted-foreground text-center mt-6">{{ t('admin.login.authorizedOnly') }}</p>
         </div>
     </div>
 </template>

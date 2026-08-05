@@ -1,0 +1,34 @@
+{
+  "osm": [
+    {
+      "source": "file:///var/opentripplanner/osm.pbf",
+      "timeZone": "Europe/Madrid"
+    }
+  ],
+  "transitFeeds": [
+    {
+      "type": "gtfs",
+      "feedId": "bizkaibus",
+      "source": "file:///var/opentripplanner/feeds/bizkaibus-gtfs.zip"
+    },
+    {
+      "type": "gtfs",
+      "feedId": "bilbobus",
+      "source": "file:///var/opentripplanner/feeds/bilbobus-gtfs.zip"
+    },
+    {
+      "type": "gtfs",
+      "feedId": "metro",
+      "source": "file:///var/opentripplanner/feeds/metro-gtfs.zip"
+    },
+    {
+      "type": "gtfs",
+      "feedId": "kbus",
+      "source": "file:///var/opentripplanner/feeds/kbus-gtfs.zip"
+    }
+  ],
+  "transitModelTimeZone": "Europe/Madrid",
+  "transitServiceStart": "-P3M",
+  "transitServiceEnd": "P18M",
+  "dataImportReport": true
+}

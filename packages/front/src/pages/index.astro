@@ -1,8 +1,10 @@
 ---
 import Layout from "../layouts/Layout.astro";
 import AppShell from "../components/AppShell.vue";
+// @ts-ignore
+const locale = Astro.locals.locale as string | undefined;
 ---
 
-<Layout>
+<Layout locale={locale}>
     <AppShell client:only="vue" />
 </Layout>

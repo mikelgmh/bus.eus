@@ -6,11 +6,13 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { Footprints, Navigation, Clock, Flame, User } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { trackEvent } from "../../lib/umami";
+import { useI18n } from "vue-i18n";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import TimetableSheet from "../../components/ui/TimetableSheet.vue";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const code = route.params.code as string;
@@ -214,7 +216,7 @@ const nearbyCards = computed(() => {
                 <span class="material-symbols-outlined text-[24px]">arrow_back_ios_new</span>
             </button>
             <div class="flex flex-col items-center flex-1 px-2">
-                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-[0.1em]">Parada {{ code }}</span>
+                <span class="text-[10px] font-bold text-slate-500 uppercase tracking-[0.1em]">{{ t('stopDetail.stop') }} {{ code }}</span>
                 <h2 class="text-slate-900 text-lg font-extrabold leading-tight tracking-tight text-center truncate w-full">{{ stopName }}</h2>
             </div>
             <div class="flex items-center gap-1">
@@ -269,23 +271,23 @@ const nearbyCards = computed(() => {
                     >
                         <div class="mb-1.5 flex items-center gap-1.5">
                             <Footprints class="size-3.5 text-primary" />
-                            <span class="text-xs font-semibold text-slate-700">A pie hasta la parada</span>
+                            <span class="text-xs font-semibold text-slate-700">{{ t('stopDetail.walkToStop') }}</span>
                         </div>
                         <div class="grid grid-cols-3 gap-2.5 text-center">
                             <div>
                                 <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Navigation class="size-3" /></div>
                                 <div class="text-sm font-bold text-slate-900">{{ distanceText }}</div>
-                                <div class="text-slate-400 text-[9px] uppercase font-medium">km</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">{{ t('common.km') }}</div>
                             </div>
                             <div>
                                 <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Clock class="size-3" /></div>
                                 <div class="text-sm font-bold text-slate-900">{{ walkMinutes }}</div>
-                                <div class="text-slate-400 text-[9px] uppercase font-medium">min</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">{{ t('common.min') }}</div>
                             </div>
                             <div>
                                 <div class="text-slate-400 mb-0.5 flex items-center justify-center gap-1"><Flame class="size-3" /></div>
                                 <div class="text-sm font-bold text-slate-900">{{ walkCalories }}</div>
-                                <div class="text-slate-400 text-[9px] uppercase font-medium">cal</div>
+                                <div class="text-slate-400 text-[9px] uppercase font-medium">{{ t('common.cal') }}</div>
                             </div>
                         </div>
                     </div>
@@ -294,10 +296,10 @@ const nearbyCards = computed(() => {
 
             <div class="px-5 pt-6 pb-2 flex justify-between items-end">
                 <div>
-                    <h1 class="text-slate-900 text-[22px] font-black leading-tight tracking-tight">Próximas salidas</h1>
+                    <h1 class="text-slate-900 text-[22px] font-black leading-tight tracking-tight">{{ t('stopDetail.nextDepartures') }}</h1>
                     <p class="text-slate-500 text-xs font-medium mt-1 flex items-center gap-1">
                         <span class="material-symbols-outlined text-[14px]">history</span>
-                        Actualizado hace unos segundos
+                        {{ t('app.updatedSecondsAgo') }}
                     </p>
                 </div>
             </div>
@@ -320,7 +322,7 @@ const nearbyCards = computed(() => {
                         </div>
                     </div>
                 </template>
-                <div v-if="nearbyCards.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">No hay datos de tiempos</div>
+                <div v-if="nearbyCards.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">{{ t('stopDetail.noTimes') }}</div>
                 <div v-else class="mx-4 my-3 space-y-3">
                     <NearbyLineCard
                         v-for="card in nearbyCards"

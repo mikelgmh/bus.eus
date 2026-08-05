@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import { authClient } from "../../../lib/auth-client";
 import { useRouter, useRoute, RouterView } from "vue-router";
+import { useI18n } from "vue-i18n";
 import {
     LayoutDashboard,
     Router as RouteIcon,
@@ -16,17 +17,18 @@ import {
 
 const router = useRouter();
 const route = useRoute();
+const { t } = useI18n();
 const session = ref<any>(null);
 const checking = ref(true);
 
 const items = [
-    { to: "/admin", label: "Dashboard", Icon: LayoutDashboard, exact: true },
-    { to: "/admin/lines", label: "Líneas", Icon: RouteIcon },
-    { to: "/admin/stops", label: "Paradas", Icon: MapPin },
-    { to: "/admin/providers", label: "Compañías", Icon: Building2 },
-    { to: "/admin/sync", label: "Sincronización", Icon: RefreshCw },
-    { to: "/admin/avisos", label: "Alertas", Icon: Bell },
-    { to: "/admin/logs", label: "Logs", Icon: FileText },
+    { to: "/admin", labelKey: "admin.nav.dashboard", Icon: LayoutDashboard, exact: true },
+    { to: "/admin/lines", labelKey: "admin.nav.lines", Icon: RouteIcon },
+    { to: "/admin/stops", labelKey: "admin.nav.stops", Icon: MapPin },
+    { to: "/admin/providers", labelKey: "admin.nav.providers", Icon: Building2 },
+    { to: "/admin/sync", labelKey: "admin.nav.sync", Icon: RefreshCw },
+    { to: "/admin/avisos", labelKey: "admin.nav.notices", Icon: Bell },
+    { to: "/admin/logs", labelKey: "admin.nav.logs", Icon: FileText },
 ];
 
 onMounted(async () => {
@@ -58,7 +60,7 @@ function isActive(to: string, exact?: boolean) {
 
 <template>
     <div v-if="checking" class="min-h-screen flex items-center justify-center bg-admin-background">
-        <p class="text-admin-muted-foreground text-sm">Verificando sesión...</p>
+        <p class="text-admin-muted-foreground text-sm">{{ t('admin.common.checking') }}</p>
     </div>
     <div v-else-if="session" class="h-screen flex bg-admin-background/60 text-admin-foreground">
         <aside class="hidden md:flex md:flex-col md:w-64 md:shrink-0 md:min-h-screen md:sticky md:top-0 md:h-screen bg-admin-card border-r border-admin-border">
@@ -69,14 +71,14 @@ function isActive(to: string, exact?: boolean) {
                     </div>
                     <div class="min-w-0">
                         <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-admin-muted-foreground">Admin</p>
-                        <p class="text-sm font-bold truncate">bus.eus Console</p>
+                        <p class="text-sm font-bold truncate">bus.eus {{ t('admin.common.console') }}</p>
                     </div>
                 </router-link>
             </div>
 
             <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
                 <router-link
-                    v-for="{ to, label, Icon, exact } in items"
+                    v-for="{ to, labelKey, Icon, exact } in items"
                     :key="to"
                     :to="to"
                     :class="[
@@ -87,7 +89,7 @@ function isActive(to: string, exact?: boolean) {
                     ]"
                 >
                     <Icon class="h-4.5 w-4.5" stroke-width="2.2" />
-                    <span>{{ label }}</span>
+                    <span>{{ t(labelKey) }}</span>
                 </router-link>
             </nav>
 
@@ -97,13 +99,13 @@ function isActive(to: string, exact?: boolean) {
                     class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-admin-destructive hover:bg-admin-destructive/10 transition-colors w-full"
                 >
                     <LogOut class="h-4.5 w-4.5" stroke-width="2.2" />
-                    <span>Cerrar sesión</span>
+                    <span>{{ t('admin.nav.logout') }}</span>
                 </button>
                 <router-link
                     to="/"
                     class="flex items-center gap-2 px-3 py-2 text-xs font-semibold text-admin-muted-foreground hover:text-admin-primary transition-colors"
                 >
-                    ← Volver a la app
+                    ← {{ t('admin.common.backToApp') }}
                 </router-link>
             </div>
         </aside>
@@ -121,7 +123,7 @@ function isActive(to: string, exact?: boolean) {
                 @change="(e) => router.push((e.target as HTMLSelectElement).value)"
                 class="bg-admin-muted border border-admin-border rounded-lg text-xs px-2 py-1.5"
             >
-                <option v-for="item in items" :key="item.to" :value="item.to">{{ item.label }}</option>
+                <option v-for="item in items" :key="item.to" :value="item.to">{{ t(item.labelKey) }}</option>
             </select>
         </div>
 

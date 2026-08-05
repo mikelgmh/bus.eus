@@ -5,6 +5,9 @@ import { getLineColor } from "../../lib/line-colors";
 import { trackEvent } from "../../lib/umami";
 import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
 import { ChevronRight } from "lucide-vue-next";
+import { useI18n } from "vue-i18n";
+
+const { t } = useI18n();
 
 export type NearbyLineEntry = {
     direction: string;
@@ -160,7 +163,7 @@ function fmtMin(minutes: number): string {
                                             </template>
                                         </template>
                                     </div>
-                                    <div class="text-[10px] text-white/70 font-semibold leading-tight">minutos</div>
+                                    <div class="text-[10px] text-white/70 font-semibold leading-tight">{{ t('common.minutes') }}</div>
                                 </div>
                                 <div v-else class="text-white/50 text-xs">--</div>
                                 <template #fallback>
@@ -191,7 +194,7 @@ function fmtMin(minutes: number): string {
             class="w-full flex items-center justify-between gap-2 px-4 py-2 bg-black/15 text-white/90 hover:bg-black/20 active:bg-black/25 transition-colors cursor-pointer"
             @click.stop="emitTimetable"
         >
-            <span class="text-[11px] font-bold uppercase tracking-wide">Ver todos los horarios</span>
+            <span class="text-[11px] font-bold uppercase tracking-wide">{{ t('common.viewAllSchedules') }}</span>
             <ChevronRight class="h-4 w-4" />
         </button>
     </article>

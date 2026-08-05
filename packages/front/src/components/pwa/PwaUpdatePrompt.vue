@@ -2,16 +2,16 @@
   <Modal
     :isOpen="needRefresh"
     :onClose="() => {}"
-    title="Nueva versión disponible"
-    subtitle="Hay una actualización de bus.eus lista para instalar"
+    :title="t('update.title')"
+    :subtitle="t('update.subtitle')"
     maxWidth="max-w-sm"
   >
     <div class="space-y-4">
       <div class="flex items-center gap-3 bg-primary/5 rounded-2xl p-4">
         <span class="material-symbols-outlined text-primary text-2xl">system_update</span>
         <div>
-          <p class="font-bold text-sm text-slate-900">Actualización disponible</p>
-          <p class="text-xs text-slate-500 mt-0.5">La aplicación se recargará automáticamente para aplicar los cambios.</p>
+          <p class="font-bold text-sm text-slate-900">{{ t('update.bodyTitle') }}</p>
+          <p class="text-xs text-slate-500 mt-0.5">{{ t('update.bodyDesc') }}</p>
         </div>
       </div>
     </div>
@@ -21,7 +21,7 @@
         @click="update"
         class="w-full bg-primary text-white font-bold px-8 py-3 rounded-xl hover:brightness-110 active:scale-95 transition-all cursor-pointer"
       >
-        Actualizar ahora
+        {{ t('update.updateNow') }}
       </button>
     </template>
   </Modal>
@@ -29,8 +29,10 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from "vue";
+import { useI18n } from "vue-i18n";
 import Modal from "../ui/modals/Modal.vue";
 
+const { t } = useI18n();
 const needRefresh = ref(false);
 let updateFn: (() => void) | null = null;
 

@@ -2,6 +2,8 @@ import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { apiRoutes } from "./routes";
 import { timesRoutes, getCachedStopTimes } from "./routes/times";
+import { otpRoutes } from "./routes/otp";
+import { pushRoutes } from "./routes/push";
 import { adminRoutes } from "./routes/admin";
 import { activeTopics, getTopicsWithSubscribers, incrementConnections, decrementConnections } from "./routes/ws";
 import { startCronJobs } from "./cron";
@@ -11,6 +13,7 @@ import { syncAllRoutes } from "./services/wfs-routes";
 import { recordSync, shouldSyncGtfs, syncAll } from "./services/sync";
 import { logger } from "./lib/logger";
 import { getAllProviders } from "./providers/registry";
+import { syncOtpFeedsAndMaybeRebuild, shouldManageOtpData } from "./services/otp";
 import { setPublisher } from "./services/broadcast";
 import { auth } from "./utils/auth";
 
@@ -27,6 +30,8 @@ const app = new Elysia()
     .get("/health", () => ({ status: "ok", uptime: process.uptime() }))
     .use(apiRoutes)
     .use(timesRoutes)
+    .use(otpRoutes)
+    .use(pushRoutes)
     .use(adminRoutes)
     .mount(auth.handler)
     .ws("/ws", {
@@ -183,6 +188,15 @@ setTimeout(async () => {
         }
     }
     logger.info("Background provider syncs complete");
+    if (shouldManageOtpData()) {
+        try {
+            await syncOtpFeedsAndMaybeRebuild();
+        } catch (e) {
+            logger.error(e, "OTP feed sync failed on startup");
+        }
+    } else {
+        logger.info("OTP data management disabled (OTP_MANAGE_DATA=false), skipping feed sync");
+    }
 }, 1000);
 
 export type App = typeof app;

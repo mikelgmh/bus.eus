@@ -1,0 +1,29 @@
+{
+    "pwa": {
+        "install": {
+            "title": "Instalatu bus.eus",
+            "description": "Instalatu aplikazio hau zure gailuan esperientzia hobea izateko.",
+            "install": "Instalatu",
+            "later": "Oraingoz ez",
+            "howToInstall": "Nola instalatu",
+            "instructionsTitle": "Instalatu bus.eus",
+            "gotIt": "Ulertuta!",
+            "ios": {
+                "step1Title": "Ireki Safari-n",
+                "step1Description": "Ziurtatu orri hau Safari nabigatzailean ikusten ari zarela.",
+                "step2Title": "Sakatu Partekatu botoia",
+                "step2Description": "Sakatu Partekatu ikonoa (gezia duen karratua) pantailaren behealdean.",
+                "step3Title": "Gehitu hasierako pantailara",
+                "step3Description": "Korritu behera eta sakatu \"Gehitu hasierako pantailara\", eta berretsi goiko eskuinean."
+            },
+            "android": {
+                "step1Title": "Ireki Chrome-n",
+                "step1Description": "Ziurtatu orri hau Chrome nabigatzailean ikusten ari zarela.",
+                "step2Title": "Sakatu menua",
+                "step2Description": "Sakatu hiru puntuen menuaren ikonoa goiko eskuineko izkinan.",
+                "step3Title": "Instalatu aplikazioa",
+                "step3Description": "Sakatu \"Instalatu aplikazioa\" edo \"Gehitu hasierako pantailara\" eta berretsi."
+            }
+        }
+    }
+}

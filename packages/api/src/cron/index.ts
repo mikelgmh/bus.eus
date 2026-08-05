@@ -1,8 +1,10 @@
 import { syncAll, syncVehiclePositions, syncAlerts, syncTripUpdates, recordSync, shouldSyncGtfs } from "../services/sync";
 import { syncAllRoutes } from "../services/wfs-routes";
 import { refreshStopTimes } from "../routes/times";
+import { checkArrivalAlerts } from "../services/push";
 import { getTopicsWithSubscribers, getActiveConnectionCount } from "../routes/ws";
 import { getAllProviders } from "../providers/registry";
+import { syncOtpFeedsAndMaybeRebuild, shouldManageOtpData } from "../services/otp";
 import { cache } from "../services/cache";
 import { broadcast } from "../services/broadcast";
 import { logger } from "../lib/logger";
@@ -16,6 +18,7 @@ let fullSyncTimer: ReturnType<typeof setTimeout> | null = null;
 let vehicleTimer: ReturnType<typeof setTimeout> | null = null;
 let alertsTimer: ReturnType<typeof setTimeout> | null = null;
 let stopTimesTimer: ReturnType<typeof setTimeout> | null = null;
+let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function refreshPopularStops() {
     const topics = getTopicsWithSubscribers();
@@ -64,6 +67,13 @@ export function startCronJobs() {
             } catch (e: any) {
                 logger.error(e, "%s: GTFS sync failed", p.id);
                 await recordSync(p.id, "gtfs", "error", e?.message);
+            }
+        }
+        if (shouldManageOtpData()) {
+            try {
+                await syncOtpFeedsAndMaybeRebuild();
+            } catch (e) {
+                logger.error(e, "OTP feed sync failed");
             }
         }
         fullSyncTimer = setTimeout(runFullSync, FULL_SYNC_INTERVAL);
@@ -124,11 +134,17 @@ export function startCronJobs() {
         stopTimesTimer = setTimeout(runStopTimesSync, STOP_TIMES_INTERVAL);
     };
 
+    const runPushCheck = async () => {
+        try { await checkArrivalAlerts(); } catch (e) { logger.error(e, "Push arrival alerts check failed"); }
+        pushTimer = setTimeout(runPushCheck, STOP_TIMES_INTERVAL);
+    };
+
     // Trigger initial runs (these will schedule their next runs recursively when done)
     runFullSync();
     runVehicleSync();
     runAlertsSync();
     runStopTimesSync();
+    runPushCheck();
 }
 
 export function stopCronJobs() {
@@ -136,4 +152,5 @@ export function stopCronJobs() {
     if (vehicleTimer) clearTimeout(vehicleTimer);
     if (alertsTimer) clearTimeout(alertsTimer);
     if (stopTimesTimer) clearTimeout(stopTimesTimer);
+    if (pushTimer) clearTimeout(pushTimer);
 }

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, watch } from "vue";
 import { useRoute } from "vue-router";
+import { useI18n } from "vue-i18n";
 import { trackEvent } from "../lib/umami";
 
 const route = useRoute();
+const { t } = useI18n();
 const activePage = computed(() => {
     const name = route.name as string;
     if (name === "mapa") return "mapa";
@@ -18,10 +20,10 @@ watch(activePage, (page) => {
 }, { immediate: true });
 
 const items = [
-    { to: "/", label: "Mapa", icon: "map", page: "mapa" as const },
-    { to: "/lineas", label: "Líneas", icon: "directions_bus", page: "lineas" as const },
-    { to: "/favoritos", label: "Favoritos", icon: "favorite", page: "favoritos" as const },
-    { to: "/ajustes", label: "Ajustes", icon: "settings", page: "ajustes" as const },
+    { to: "/", labelKey: "nav.mapa", icon: "map", page: "mapa" as const },
+    { to: "/lineas", labelKey: "nav.lineas", icon: "directions_bus", page: "lineas" as const },
+    { to: "/favoritos", labelKey: "nav.favoritos", icon: "favorite", page: "favoritos" as const },
+    { to: "/ajustes", labelKey: "nav.ajustes", icon: "settings", page: "ajustes" as const },
 ];
 </script>
 
@@ -41,7 +43,7 @@ const items = [
                     >
                         <span :class="['material-symbols-outlined', activePage === item.page ? 'icon-filled' : '', 'text-[22px]']">{{ item.icon }}</span>
                     </span>
-                    <span class="text-[11px] font-semibold tracking-tight">{{ item.label }}</span>
+                    <span class="text-[11px] font-semibold tracking-tight">{{ t(item.labelKey) }}</span>
                 </router-link>
             </li>
         </ul>

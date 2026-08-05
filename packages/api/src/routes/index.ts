@@ -98,6 +98,21 @@ function companyFilter(company: string | undefined) {
     return company ? eq(lines.company, company) : undefined;
 }
 
+/**
+ * Resuelve el idioma solicitado para datos localizados. Fuente: query `lang`
+ * (o cabecera Accept-Language). Devuelve "eu" | "es".
+ */
+function resolveLang(value: string | undefined): "eu" | "es" {
+    if (value && (value === "eu" || value === "es")) return value;
+    return "es";
+}
+
+/** Devuelve la descripción de una alerta en el idioma pedido. */
+function localizedDescription(alert: any, lang: "eu" | "es"): string {
+    if (lang === "eu" && alert?.descriptionEu) return alert.descriptionEu;
+    return alert?.descriptionEs || alert?.descriptionEu || "";
+}
+
 function companyFilterStops(company: string | undefined) {
     return company ? eq(stops.company, company) : undefined;
 }
@@ -383,7 +398,7 @@ export const apiRoutes = new Elysia()
         const offset = (page - 1) * limit;
         return { data: result.slice(offset, offset + limit), total, page, limit };
     })
-    .get("/api/lines", async ({ query: { company } }) => {
+    .get("/api/lines", async ({ query: { company, lang } }) => {
         const q = db
             .select({
                 code: lines.code,
@@ -392,7 +407,7 @@ export const apiRoutes = new Elysia()
                 customDescription: lines.customDescription,
                 operator: operators.name,
                 fareCode: lines.fareCode,
-                type: lines.typeEs,
+                type: resolveLang(lang as string) === "eu" ? lines.typeEu : lines.typeEs,
                 company: lines.company,
             })
             .from(lines)
@@ -412,10 +427,16 @@ export const apiRoutes = new Elysia()
         if (!line) return new Response("Not found", { status: 404 });
         return line;
     })
-    .get("/api/lines/:code/schedules", async ({ params: { code }, query: { company } }) => {
+    .get("/api/lines/:code/schedules", async ({ params: { code }, query: { company, lang } }) => {
         const f = companyFilter(company as string | undefined);
         const cond = f ? and(eq(schedules.lineCode, code), f) : eq(schedules.lineCode, code);
-        return db.select().from(schedules).where(cond).orderBy(schedules.periodFrom);
+        const rows = await db.select().from(schedules).where(cond).orderBy(schedules.periodFrom);
+        const l = resolveLang(lang as string);
+        return rows.map((s) => ({
+            ...s,
+            departure: l === "eu" ? s.departureEu : s.departureEs,
+            return: l === "eu" ? s.returnEu : s.returnEs,
+        }));
     })
     .get("/api/stops", async ({ query }) => {
         const company = query.company as string | undefined;
@@ -563,15 +584,25 @@ export const apiRoutes = new Elysia()
         if (!found) return new Response("Not found", { status: 404 });
         return found.coordinates;
     })
-    .get("/api/alerts", async () => {
+    .get("/api/alerts", async ({ query }) => {
         const alerts = cache.get("serviceAlerts");
         if (!alerts) return [];
-        return alerts;
+        const lang = resolveLang(query.lang as string);
+        return (alerts as any[]).map((a) => ({
+            ...a,
+            description: localizedDescription(a, lang),
+        }));
     })
-    .get("/api/alerts/:lineCode", async ({ params: { lineCode } }) => {
+    .get("/api/alerts/:lineCode", async ({ params: { lineCode }, query }) => {
         const alerts = cache.get("serviceAlerts") as Array<{ affectedLines: string[] }> | null;
         if (!alerts) return [];
-        return alerts.filter((a) => a.affectedLines.includes(lineCode));
+        const lang = resolveLang(query.lang as string);
+        return alerts
+            .filter((a) => a.affectedLines.includes(lineCode))
+            .map((a) => ({
+                ...a,
+                description: localizedDescription(a as any, lang),
+            }));
     })
     .get("/api/notices", async () => {
         const now = new Date();

@@ -1,15 +1,17 @@
 ---
 import "../assets/app.css";
+import { DEFAULT_LANGUAGE } from "../constants/languages";
 
 export interface Props {
     title?: string;
+    locale?: string;
 }
 
-const { title = "Bus.eus" } = Astro.props;
+const { title = "Bus.eus", locale = DEFAULT_LANGUAGE } = Astro.props;
 ---
 
 <!doctype html>
-<html class="light" lang="es">
+<html class="light" lang={locale}>
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -23,6 +25,10 @@ const { title = "Bus.eus" } = Astro.props;
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
         <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet" />
+        <script is:inline define:vars={{ locale }}>
+            window.__INITIAL_LOCALE__ = locale;
+            document.documentElement.lang = locale;
+        </script>
         <script>
             document.addEventListener('gesturestart', (e) => e.preventDefault());
             document.addEventListener('touchstart', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });

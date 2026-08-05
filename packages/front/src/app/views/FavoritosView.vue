@@ -3,10 +3,12 @@ import { getAllFavoriteStops, removeFavoriteStop, getAllFavoriteLines, removeFav
 import { api, type Line } from "../api";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { trackEvent } from "../../lib/umami";
+import { useI18n } from "vue-i18n";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
 import { getLineColor } from "../../lib/line-colors";
 import Modal from "../../components/ui/modals/Modal.vue";
 
+const { t } = useI18n();
 const { fetchTimesWithFallback } = useWebSocket();
 
 const favoriteStops = ref<FavoriteStop[]>([]);
@@ -222,23 +224,23 @@ watch(search, (val) => {
         <header class="sticky top-0 z-30 bg-gradient-to-br from-amber-700 to-amber-500 text-white rounded-b-3xl shadow-lg shadow-amber-700/30">
             <div class="px-5 pt-8 pb-5">
                 <p class="text-xs font-medium uppercase tracking-[0.18em] text-white/70">
-                    Transporte
+                    {{ t('app.transport') }}
                 </p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight">Favoritos</h1>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight">{{ t('favorites.title') }}</h1>
 
                 <!-- Search -->
                 <div class="mt-4 relative">
                     <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-[18px] text-primary/60">search</span>
                     <input
                         v-model="search"
-                        placeholder="Buscar parada, línea o compañía"
+                        :placeholder="t('favorites.searchPlaceholder')"
                         class="w-full h-12 pl-11 pr-11 rounded-2xl bg-white/95 text-slate-900 placeholder:text-slate-500 text-sm font-medium shadow-sm outline-none focus:ring-2 focus:ring-white/60"
                     />
                     <button
                         v-if="search"
                         @click="search = ''"
                         class="absolute right-3 top-1/2 -translate-y-1/2 h-7 w-7 grid place-items-center rounded-full bg-slate-200 text-slate-500 hover:bg-slate-300"
-                        aria-label="Limpiar búsqueda"
+                        :aria-label="t('lines.clearSearch')"
                     >
                         <span class="material-symbols-outlined text-[16px]">close</span>
                     </button>
@@ -250,20 +252,20 @@ watch(search, (val) => {
                         :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeTab === 'stops' ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
                         @click="activeTab = 'stops'; activeCompany = null"
                     >
-                        Paradas
+                        {{ t('favorites.stopsTab') }}
                     </button>
                     <button
                         :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', activeTab === 'lines' ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
                         @click="activeTab = 'lines'; activeCompany = null"
                     >
-                        Líneas
+                        {{ t('favorites.linesTab') }}
                     </button>
                     <span class="w-px h-6 bg-white/20 self-center shrink-0" />
                     <button
                         :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap', !activeCompany ? 'bg-white text-primary shadow-sm' : 'bg-white/15 text-white hover:bg-white/25']"
                         @click="activeCompany = null"
                     >
-                        Todas
+                        {{ t('common.all') }}
                     </button>
                     <button
                         v-for="c in companies"
@@ -299,8 +301,8 @@ watch(search, (val) => {
                 </div>
                 <div v-else-if="filteredStops.length === 0" class="flex flex-col items-center py-20 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">favorite</span>
-                    <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay paradas favoritas" }}</p>
-                    <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade paradas desde el detalle de línea" }}</p>
+                    <p class="text-base font-medium">{{ search || activeCompany ? t('common.noResults') : t('favorites.noFavoriteStops') }}</p>
+                    <p class="text-sm mt-1">{{ search || activeCompany ? t('common.tryOtherTerms') : t('favorites.addStopsHint') }}</p>
                 </div>
                 <div v-else v-for="stop in filteredStops" :key="stop.code" class="mb-4">
                     <div class="bg-white rounded-2xl border border-slate-100 shadow-[0_4px_12px_rgba(0,0,0,0.03)] p-3">
@@ -348,8 +350,8 @@ watch(search, (val) => {
                 </div>
                 <div v-else-if="filteredLines.length === 0" class="flex flex-col items-center py-20 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">route</span>
-                    <p class="text-base font-medium">{{ search || activeCompany ? "Sin resultados" : "No hay líneas favoritas" }}</p>
-                    <p class="text-sm mt-1">{{ search || activeCompany ? "Prueba con otros términos" : "Añade líneas desde el detalle de línea" }}</p>
+                    <p class="text-base font-medium">{{ search || activeCompany ? t('common.noResults') : t('favorites.noFavoriteLines') }}</p>
+                    <p class="text-sm mt-1">{{ search || activeCompany ? t('common.tryOtherTerms') : t('favorites.addLinesHint') }}</p>
                 </div>
                 <div v-else class="flex flex-col gap-3">
                     <div v-for="l in filteredLines" :key="l.code" class="bg-white rounded-2xl p-4 shadow-[0_4px_12px_rgba(0,0,0,0.03)] border border-slate-100 flex items-center justify-between">
@@ -358,7 +360,7 @@ watch(search, (val) => {
                                 <div class="px-3 py-1 rounded-lg text-white font-black text-sm" :style="{ backgroundColor: getLineColor(l.code) }">{{ l.code }}</div>
                                 <div>
                                     <h3 class="font-bold text-base text-slate-900">{{ l.name }}</h3>
-                                    <p class="text-xs text-slate-500 mt-0.5">Línea favorita</p>
+                                    <p class="text-xs text-slate-500 mt-0.5">{{ t('favorites.favoriteLine') }}</p>
                                 </div>
                             </div>
                         </router-link>
@@ -373,17 +375,17 @@ watch(search, (val) => {
         <Modal
             :is-open="confirmRemove !== null"
             :on-close="() => confirmRemove = null"
-            :title="`Eliminar ${confirmRemove?.type === 'stop' ? 'parada' : 'línea'}`"
+            :title="t('favorites.removeTitle', { type: confirmRemove?.type === 'stop' ? t('favorites.removeStopType') : t('favorites.removeLineType') })"
             :subtitle="confirmRemove?.name"
             max-width="max-w-sm"
         >
-            <p class="text-sm text-slate-600">¿Estás seguro de que quieres eliminar esta {{ confirmRemove?.type === 'stop' ? 'parada' : 'línea' }} de tus favoritos?</p>
+            <p class="text-sm text-slate-600">{{ t('favorites.removeConfirm', { type: confirmRemove?.type === 'stop' ? t('favorites.removeStopType') : t('favorites.removeLineType') }) }}</p>
             <template #footer>
                 <button @click="confirmRemove = null" class="px-5 py-2.5 rounded-xl text-sm font-bold text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer">
-                    Cancelar
+                    {{ t('common.cancel') }}
                 </button>
                 <button @click="confirmRemoveItem" class="px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-red-500 hover:bg-red-600 transition-colors cursor-pointer">
-                    Eliminar
+                    {{ t('common.delete') }}
                 </button>
             </template>
         </Modal>

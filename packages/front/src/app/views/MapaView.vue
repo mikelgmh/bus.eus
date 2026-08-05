@@ -5,7 +5,10 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { API_URL } from "../../lib/api-url";
 import { trackEvent } from "../../lib/umami";
+import { useI18n } from "vue-i18n";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
+
+const { t } = useI18n();
 
 const linesMap = ref<Record<string, string>>({});
 const nearbyLines = ref<Array<{ line: string; displayCode: string; lineName: string; displayName: string; entries: NearbyLineEntry[] }>>([]);
@@ -294,7 +297,7 @@ onUnmounted(() => {
                             <div class="relative size-3.5 bg-primary border-2 border-white rounded-full shadow-md"></div>
                         </div>
                     </MarkerContent>
-                    <MarkerTooltip>Tu ubicación</MarkerTooltip>
+                    <MarkerTooltip>{{ t('map.yourLocation') }}</MarkerTooltip>
                 </MapMarker>
 
                 <StopClusterLayer :stops="stopPoints" @stop-click="goToStop" />
@@ -313,9 +316,12 @@ onUnmounted(() => {
 
             <!-- Floating actions -->
             <div class="absolute top-14 right-4 flex flex-col gap-2">
-                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform cursor-pointer" aria-label="Mi ubicación">
+                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform cursor-pointer" :aria-label="t('map.myLocation')">
                     <span class="material-symbols-outlined text-[22px]">my_location</span>
                 </button>
+                <router-link to="/planificador" class="h-10 w-10 grid place-items-center rounded-full bg-primary shadow-md text-white active:scale-95 transition-transform cursor-pointer" :aria-label="t('map.planTrip')">
+                    <span class="material-symbols-outlined text-[22px]">route</span>
+                </router-link>
             </div>
         </div>
 
@@ -331,19 +337,19 @@ onUnmounted(() => {
                     <div v-if="locationPermission === 'prompt'" class="mb-3 bg-amber-50 border border-amber-200 rounded-xl p-3.5">
                         <div class="flex items-start gap-2.5">
                             <span class="material-symbols-outlined text-amber-600 text-[18px] shrink-0 mt-0.5">info</span>
-                            <p class="text-xs text-amber-800 leading-relaxed">Para ver paradas cercanas, permite el acceso a tu ubicación.</p>
+                            <p class="text-xs text-amber-800 leading-relaxed">{{ t('map.locationPrompt') }}</p>
                         </div>
                         <button @click="requestLocation" class="mt-2.5 w-full text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 active:bg-amber-300 rounded-lg py-2.5 transition-colors cursor-pointer">
-                            Solicitar ubicación
+                            {{ t('map.requestLocation') }}
                         </button>
                     </div>
                     <div v-else-if="locationPermission === 'denied'" class="mb-3 flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-xl p-3.5">
                         <span class="material-symbols-outlined text-red-600 text-[18px] shrink-0 mt-0.5">location_off</span>
-                        <p class="text-xs text-red-800 leading-relaxed">Has denegado el acceso a la ubicación. Actívalo en los ajustes del navegador para ver paradas cercanas.</p>
+                        <p class="text-xs text-red-800 leading-relaxed">{{ t('map.locationDenied') }}</p>
                     </div>
                     <div v-else-if="locationPermission === 'error'" class="mb-3 flex items-start gap-2.5 bg-orange-50 border border-orange-200 rounded-xl p-3.5">
                         <span class="material-symbols-outlined text-orange-600 text-[18px] shrink-0 mt-0.5">gps_off</span>
-                        <p class="text-xs text-orange-800 leading-relaxed">{{ locationError || "No se ha podido determinar la ubicación. Activa el GPS o WiFi e inténtalo de nuevo." }}</p>
+                        <p class="text-xs text-orange-800 leading-relaxed">{{ locationError || t('map.locationError') }}</p>
                     </div>
 
                     <!-- Active notices -->
@@ -371,9 +377,9 @@ onUnmounted(() => {
                         </div>
                     </div>
 
-                    <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">Cerca de ti</p>
-                    <h1 class="mt-0.5 text-xl font-bold tracking-tight">Líneas cercanas</h1>
-                    <p class="text-xs text-slate-500 mt-0.5">Desliza cada tarjeta para ver el sentido de vuelta.</p>
+                    <p class="text-xs font-medium uppercase tracking-[0.18em] text-primary/70">{{ t('map.nearby') }}</p>
+                    <h1 class="mt-0.5 text-xl font-bold tracking-tight">{{ t('map.title') }}</h1>
+                    <p class="text-xs text-slate-500 mt-0.5">{{ t('map.subtitle') }}</p>
                 </div>
 
                 <ul v-if="!nearbyLinesLoading" class="px-4 mt-2 space-y-2.5">
@@ -412,7 +418,7 @@ onUnmounted(() => {
 
                 <div v-if="!nearbyLinesLoading && filteredLines.length === 0" class="flex flex-col items-center py-16 text-slate-400">
                     <span class="material-symbols-outlined text-5xl mb-3">search</span>
-                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? "Sin resultados" : (locationPermission === 'error' ? "No hay líneas cercanas sin ubicación" : locationError || (locationPermission === 'denied' ? "Activa la ubicación en los ajustes del navegador" : "Buscando líneas cercanas...")) }}</p>
+                    <p class="text-base font-medium text-slate-500">{{ searchQuery ? t('common.noResults') : (locationPermission === 'error' ? t('map.noLinesNoLocation') : locationError || (locationPermission === 'denied' ? t('map.locationDenied') : t('map.noNearbyLines'))) }}</p>
                 </div>
 
                 <!-- Infinite scroll sentinel -->

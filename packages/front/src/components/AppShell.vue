@@ -4,6 +4,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from "vue-router"
 import { createPinia } from "pinia";
 import BottomNav from "../app/BottomNav.vue";
 import ConsentModal from "./ConsentModal.vue";
+import OfflineBanner from "./OfflineBanner.vue";
 import PwaInstallBanner from "./pwa/PwaInstallBanner.vue";
 import PwaUpdatePrompt from "./pwa/PwaUpdatePrompt.vue";
 
@@ -17,6 +18,11 @@ const routes: RouteRecordRaw[] = [
         path: "/lineas",
         name: "lineas",
         component: () => import("../app/views/LineasView.vue"),
+    },
+    {
+        path: "/planificador",
+        name: "planificador",
+        component: () => import("../app/views/PlanificadorView.vue"),
     },
     {
         path: "/lineas/:code",
@@ -75,13 +81,14 @@ app.use(createPinia());
 const route = useRoute();
 const showNav = computed(() => {
     const name = route.name as string;
-    return name === "mapa" || name === "lineas" || name === "linea-detalle" || name === "parada-detalle" || name === "favoritos" || name === "ajustes";
+    return name === "mapa" || name === "lineas" || name === "linea-detalle" || name === "planificador" || name === "parada-detalle" || name === "favoritos" || name === "ajustes";
 });
 </script>
 
 <template>
     <div class="bg-background-light text-slate-900 antialiased h-dvh w-full overflow-hidden flex flex-col font-display relative">
         <ConsentModal />
+        <OfflineBanner />
         <RouterView />
 
         <BottomNav v-if="showNav" />

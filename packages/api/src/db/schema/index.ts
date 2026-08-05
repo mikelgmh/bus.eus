@@ -137,3 +137,24 @@ export const syncHistory = pgTable("sync_history", {
     message: text("message"),
     createdAt: timestamp("created_at").defaultNow(),
 });
+
+export const pushSubscriptions = pgTable("push_subscriptions", {
+    endpoint: text("endpoint").primaryKey(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    deviceId: varchar("device_id", { length: 64 }),
+    createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const arrivalAlerts = pgTable("arrival_alerts", {
+    id: integer("id").primaryKey().generatedAlwaysAsIdentity(),
+    deviceId: varchar("device_id", { length: 64 }).notNull(),
+    stopCode: varchar("stop_code", { length: 20 }).notNull(),
+    company: varchar("company", { length: 20 }),
+    line: varchar("line", { length: 20 }).notNull(),
+    destination: varchar("destination", { length: 255 }),
+    minutes: integer("minutes").notNull().default(5),
+    lastTriggeredAt: timestamp("last_triggered_at"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").defaultNow(),
+});

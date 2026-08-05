@@ -12,6 +12,9 @@ const pwaEnabled = process.env.PWA_ENABLED !== "false";
 const pwaIntegration = pwaEnabled
     ? AstroPWA({
           registerType: "prompt",
+          strategies: "injectManifest",
+          srcDir: "src",
+          filename: "sw.ts",
           includeAssets: ["icon.png", "favicon.svg"],
           manifest: {
               name: "bus.eus",
@@ -29,22 +32,9 @@ const pwaIntegration = pwaEnabled
                   { src: "/manifest-icon-512.maskable.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
               ],
           },
-          workbox: {
+          injectManifest: {
               globPatterns: ["**/*.{css,js,html,svg,png,webp,woff2}"],
               globIgnores: ["**/apple-splash-*", "**/screenshot-*"],
-              runtimeCaching: [
-                  {
-                      urlPattern: /^https?:\/\/.*\/api\/.*/i,
-                      handler: "NetworkFirst",
-                      options: {
-                          cacheName: "api-cache",
-                          expiration: {
-                              maxEntries: 100,
-                              maxAgeSeconds: 60 * 60,
-                          },
-                      },
-                  },
-              ],
           },
           devOptions: {
               enabled: false,

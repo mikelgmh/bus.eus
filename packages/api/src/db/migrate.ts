@@ -116,6 +116,31 @@ export async function runMigrations() {
         )
     `);
 
+    // Web Push: suscripciones de notificaciones de llegada
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "push_subscriptions" (
+            "endpoint" text PRIMARY KEY,
+            "p256dh" text NOT NULL,
+            "auth" text NOT NULL,
+            "device_id" varchar(64),
+            "created_at" timestamp DEFAULT now()
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "arrival_alerts" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "device_id" varchar(64) NOT NULL,
+            "stop_code" varchar(20) NOT NULL,
+            "company" varchar(20),
+            "line" varchar(20) NOT NULL,
+            "destination" varchar(255),
+            "minutes" integer DEFAULT 5 NOT NULL,
+            "last_triggered_at" timestamp,
+            "active" boolean DEFAULT true NOT NULL,
+            "created_at" timestamp DEFAULT now()
+        )
+    `);
+
     await db.execute(sql`
         CREATE TABLE IF NOT EXISTS "sync_history" (
             "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,

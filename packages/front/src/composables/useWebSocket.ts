@@ -1,4 +1,5 @@
-import { API_URL, WS_URL } from "../lib/api-url";
+import { API_URL, WS_URL, withLang } from "../lib/api-url";
+import { cacheGet, cachePut, isOffline } from "../lib/offline-cache";
 
 type MessageHandler = (data: any) => void;
 
@@ -10,19 +11,7 @@ let intentionalClose = false;
 const subscribedTopics = new Set<string>();
 const handlers = new Map<string, Set<MessageHandler>>();
 const fallbackTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const activeStops = new Map<string, { company?: string; onData: (data: any) => void }>();
 let instanceCount = 0;
-
-function refreshAllTimes() {
-    for (const [cacheKey, { company, onData }] of activeStops) {
-        const code = company ? cacheKey.replace(`${company}:`, "") : cacheKey;
-        const qs = company ? `?company=${company}` : "";
-        fetch(`${API_URL}/api/stops-times/${code}${qs}`)
-            .then((r) => r.json())
-            .then((data) => onData(data))
-            .catch(() => {});
-    }
-}
 
 function connect() {
     if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) return;
@@ -34,8 +23,6 @@ function connect() {
         for (const topic of subscribedTopics) {
             socket!.send(JSON.stringify({ type: "subscribe", topic }));
         }
-        // Immediately fetch fresh data via HTTP while WS is re-establishing
-        refreshAllTimes();
     };
 
     socket.onmessage = (event) => {
@@ -90,12 +77,21 @@ function subscribe(topic: string, onData: MessageHandler): () => void {
 function fetchTimesWithFallback(stopCode: string, onData: (data: any) => void, timeoutMs = 5000, company?: string): () => void {
     const topic = company ? `stop-times:${company}:${stopCode}` : `stop-times:${stopCode}`;
     const cacheKey = company ? `${company}:${stopCode}` : stopCode;
+    const cacheLookupKey = `stops-times:${stopCode}`;
 
     const wrappedOnData = (data: any) => {
         clearTimeout(fallbackTimers.get(cacheKey));
         fallbackTimers.delete(cacheKey);
+        if (data !== undefined && data !== null) cachePut(cacheLookupKey, data);
         onData(data);
     };
+
+    // Sin conexión: servir inmediatamente los tiempos guardados.
+    if (isOffline()) {
+        cacheGet(cacheLookupKey).then((cached) => {
+            if (cached != null) onData(cached);
+        });
+    }
 
     const unsub = subscribe(topic, (msg) => {
         if (msg.code === stopCode || msg.code === String(parseInt(stopCode, 10))) {
@@ -103,13 +99,11 @@ function fetchTimesWithFallback(stopCode: string, onData: (data: any) => void, t
         }
     });
 
-    // Track active stop so refreshAllTimes can re-fetch on visibility change
-    activeStops.set(cacheKey, { company, onData: wrappedOnData });
-
+    // Track active stop so the fallback can be cleared on unsubscribe
     const timer = setTimeout(async () => {
         try {
             const qs = company ? `?company=${company}` : "";
-            const res = await fetch(`${API_URL}/api/stops-times/${stopCode}${qs}`);
+            const res = await fetch(withLang(`${API_URL}/api/stops-times/${stopCode}${qs}`));
             const data = await res.json();
             wrappedOnData(data);
         } catch {}
@@ -120,11 +114,11 @@ function fetchTimesWithFallback(stopCode: string, onData: (data: any) => void, t
         unsub();
         clearTimeout(fallbackTimers.get(cacheKey));
         fallbackTimers.delete(cacheKey);
-        activeStops.delete(cacheKey);
     };
 }
 
-// When the tab comes back to foreground, force reconnect and refresh
+// When the tab comes back to foreground, force a reconnect so the server
+// re-pushes cached stop times for all subscribed topics.
 if (typeof document !== "undefined") {
     document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible") {

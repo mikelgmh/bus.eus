@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from "vue";
+import { useI18n } from "vue-i18n";
 import { authClient } from "../../../lib/auth-client";
 import { API_URL } from "../../../lib/api-url";
 import { Bus, MapPin, Building2, AlertTriangle, TrendingUp, TrendingDown, Activity, Users } from "lucide-vue-next";
@@ -15,6 +16,7 @@ interface DashboardStats {
     usage: { hour: string; value: number }[];
 }
 
+const { t } = useI18n();
 const stats = ref<DashboardStats | null>(null);
 const loading = ref(true);
 
@@ -29,10 +31,10 @@ onMounted(async () => {
 });
 
 const metrics = ref([
-    { label: "Líneas activas", key: "lines", delta: "+0", up: true, Icon: Bus, tint: "primary" },
-    { label: "Paradas", key: "stops", delta: "+0", up: true, Icon: MapPin, tint: "primary" },
-    { label: "Compañías", key: "companies", delta: "0", up: true, Icon: Building2, tint: "primary" },
-    { label: "Alertas activas", key: "notices", delta: "0", up: false, Icon: AlertTriangle, tint: "warning" },
+    { labelKey: "admin.dashboard.activeLines", key: "lines", delta: "+0", up: true, Icon: Bus, tint: "primary" },
+    { labelKey: "admin.dashboard.stops", key: "stops", delta: "+0", up: true, Icon: MapPin, tint: "primary" },
+    { labelKey: "admin.dashboard.companies", key: "companies", delta: "0", up: true, Icon: Building2, tint: "primary" },
+    { labelKey: "admin.dashboard.activeAlerts", key: "notices", delta: "0", up: false, Icon: AlertTriangle, tint: "warning" },
 ]);
 
 function metricValue(key: string) {
@@ -47,22 +49,22 @@ function metricValue(key: string) {
     <div class="p-6 lg:p-8 space-y-6">
         <header class="flex flex-wrap items-end justify-between gap-4">
             <div>
-                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-admin-primary">Resumen</p>
-                <h1 class="mt-1 text-2xl font-bold tracking-tight text-admin-foreground">Dashboard</h1>
-                <p class="text-sm text-admin-muted-foreground">Estado general del sistema en tiempo real.</p>
+                <p class="text-xs font-semibold uppercase tracking-[0.18em] text-admin-primary">{{ t('admin.dashboard.summary') }}</p>
+                <h1 class="mt-1 text-2xl font-bold tracking-tight text-admin-foreground">{{ t('admin.dashboard.title') }}</h1>
+                <p class="text-sm text-admin-muted-foreground">{{ t('admin.dashboard.summary') }}</p>
             </div>
             <div class="flex items-center gap-2 text-xs font-medium text-admin-muted-foreground">
                 <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                Sistemas operativos
+                {{ t('admin.dashboard.systemsOperational') }}
             </div>
         </header>
 
-        <div v-if="loading" class="text-admin-muted-foreground">Cargando...</div>
+        <div v-if="loading" class="text-admin-muted-foreground">{{ t('admin.common.loading') }}</div>
         <template v-else-if="stats">
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div
                     v-for="m in metrics"
-                    :key="m.label"
+                    :key="m.labelKey"
                     class="bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm"
                 >
                     <div class="flex items-center justify-between">
@@ -87,7 +89,7 @@ function metricValue(key: string) {
                         </span>
                     </div>
                     <p class="mt-4 text-2xl font-bold tracking-tight text-admin-foreground">{{ metricValue(m.key) }}</p>
-                    <p class="text-xs text-admin-muted-foreground mt-0.5">{{ m.label }}</p>
+                    <p class="text-xs text-admin-muted-foreground mt-0.5">{{ t(m.labelKey) }}</p>
                 </div>
             </div>
 
@@ -95,8 +97,8 @@ function metricValue(key: string) {
                 <div class="lg:col-span-2 bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm">
                     <div class="flex items-center justify-between mb-4">
                         <div>
-                            <h2 class="text-sm font-bold text-admin-foreground">Uso por franja horaria</h2>
-                            <p class="text-xs text-admin-muted-foreground">Consultas API · hoy</p>
+                            <h2 class="text-sm font-bold text-admin-foreground">{{ t('admin.dashboard.usagePerTime') }}</h2>
+                            <p class="text-xs text-admin-muted-foreground">{{ t('admin.dashboard.apiQueriesToday') }}</p>
                         </div>
                         <Activity class="h-4 w-4 text-admin-primary" />
                     </div>
@@ -119,7 +121,7 @@ function metricValue(key: string) {
 
                 <div class="bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm">
                     <div class="flex items-center justify-between mb-4">
-                        <h2 class="text-sm font-bold text-admin-foreground">Sincronizaciones recientes</h2>
+                        <h2 class="text-sm font-bold text-admin-foreground">{{ t('admin.dashboard.recentSyncs') }}</h2>
                         <Users class="h-4 w-4 text-admin-primary" />
                     </div>
                     <ul class="space-y-3">
@@ -135,14 +137,14 @@ function metricValue(key: string) {
                                 <p class="text-xs text-admin-muted-foreground">{{ s.when }}</p>
                             </div>
                         </li>
-                        <li v-if="!stats.recentSyncs.length" class="text-sm text-admin-muted-foreground">No hay sincronizaciones recientes.</li>
+                        <li v-if="!stats.recentSyncs.length" class="text-sm text-admin-muted-foreground">{{ t('admin.dashboard.noRecentSyncs') }}</li>
                     </ul>
                 </div>
             </div>
 
             <div class="bg-admin-card border border-admin-border/70 rounded-2xl p-5 shadow-sm">
-                <h2 class="text-sm font-bold text-admin-foreground mb-2">Estado del servidor</h2>
-                <p class="text-sm text-admin-muted-foreground">Uptime: {{ Math.round(stats.uptime / 60) }} minutos</p>
+                <h2 class="text-sm font-bold text-admin-foreground mb-2">{{ t('admin.dashboard.serverStatus') }}</h2>
+                <p class="text-sm text-admin-muted-foreground">{{ t('admin.dashboard.uptimeMinutes', { count: Math.round(stats.uptime / 60) }) }}</p>
                 <div class="flex gap-2 flex-wrap mt-3">
                     <span
                         v-for="c in stats.companies"
@@ -152,6 +154,6 @@ function metricValue(key: string) {
                 </div>
             </div>
         </template>
-        <div v-else class="text-admin-destructive">Error al cargar estadísticas</div>
+        <div v-else class="text-admin-destructive">{{ t('admin.dashboard.loadError') }}</div>
     </div>
 </template>

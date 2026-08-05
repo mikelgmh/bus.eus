@@ -8,6 +8,7 @@ import { cache } from "../services/cache";
 import { logger } from "../lib/logger";
 import { getRecentLogs } from "../lib/log-buffer";
 import { recordSync } from "../services/sync";
+import { syncOtpFeeds, syncOtpFeedsAndMaybeRebuild, getOtpStatus, isOtpReachable } from "../services/otp";
 
 export const adminRoutes = new Elysia({ prefix: "/api/admin" })
     .onBeforeHandle(async (c) => {
@@ -398,6 +399,9 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             return { hour: hour.toString().padStart(2, "0"), value: Math.round(20 + Math.random() * 70) };
         });
 
+        const otpStatus = getOtpStatus();
+        otpStatus.reachable = await isOtpReachable();
+
         return {
             lines: Number(lineCount?.count ?? 0),
             stops: Number(stopCount?.count ?? 0),
@@ -407,6 +411,7 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             uptime: process.uptime(),
             recentSyncs,
             usage,
+            otp: otpStatus,
         };
     })
     .get("/services-status", async () => {
@@ -508,6 +513,21 @@ export const adminRoutes = new Elysia({ prefix: "/api/admin" })
             updatedAt: new Date(),
         }).where(eq(stops.code, code));
         return { success: true };
+    })
+    .get("/otp/status", async () => {
+        const status = getOtpStatus();
+        status.reachable = await isOtpReachable();
+        return status;
+    })
+    .post("/otp/sync", async () => {
+        logger.info("Admin OTP feed sync triggered");
+        const result = await syncOtpFeeds();
+        return { success: true, ...result };
+    })
+    .post("/otp/rebuild", async () => {
+        logger.info("Admin OTP rebuild triggered");
+        const result = await syncOtpFeedsAndMaybeRebuild();
+        return { success: true, ...result };
     })
     .get("/notices", async () => {
         const data = await db.select().from(notices).orderBy(sql`${notices.createdAt} desc`);

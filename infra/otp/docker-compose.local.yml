@@ -1,0 +1,11 @@
+services:
+  otp:
+    build: .
+    container_name: bus-app-otp
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - JAVA_OPTS=-Xmx4g
+    volumes:
+      - ./data:/var/opentripplanner

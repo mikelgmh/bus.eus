@@ -6,9 +6,13 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { toggleFavoriteLine, isFavoriteLine } from "../favorites";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { trackEvent } from "../../lib/umami";
+import { useI18n } from "vue-i18n";
 import OdometerNumber from "../../components/ui/OdometerNumber.vue";
 import Skeleton from "boneyard-js/vue";
 import AnimatedWaveIcon from "../../components/ui/AnimatedWaveIcon.vue";
+import ArrivalAlertButton from "./ArrivalAlertButton.vue";
+
+const { t } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -22,6 +26,10 @@ const routeData = ref<RouteData | null>(null);
 const activeDirection = ref<"ida" | "vuelta">("ida");
 const showAlertModal = ref(false);
 const liveBusesEnabled = import.meta.env.PUBLIC_LIVE_BUSES === "true";
+
+const vehiclesFooter = computed(() => vehicles.value.length === 1
+    ? t('lineDetail.vehiclesOnRoute', { count: vehicles.value.length })
+    : t('lineDetail.vehiclesOnRoutePlural', { count: vehicles.value.length }));
 
 const stops = computed(() => {
     const s = activeDirection.value === "ida" ? (line.value?.paradasIda ?? []) : (line.value?.paradasVuelta ?? []);
@@ -578,7 +586,7 @@ onUnmounted(() => {
                 <span class="material-symbols-outlined text-[24px]">arrow_back</span>
             </button>
             <div class="flex-1 text-center">
-                <h1 class="text-lg font-extrabold tracking-tight text-slate-900">Detalle de línea</h1>
+                <h1 class="text-lg font-extrabold tracking-tight text-slate-900">{{ t('lineDetail.title') }}</h1>
             </div>
             <div class="flex items-center gap-1">
                 <button v-if="alerts.length" @click="showAlertModal = true" class="w-10 h-10 flex items-center justify-center text-amber-500 active:scale-95 transition-transform rounded-full hover:bg-slate-100">
@@ -599,15 +607,15 @@ onUnmounted(() => {
                 <div class="mx-4 w-full max-w-md bg-white rounded-2xl p-6 shadow-xl" @click.stop>
                     <div class="flex items-center gap-3 mb-4">
                         <span class="material-symbols-outlined text-amber-500 text-[28px]">warning</span>
-                        <h2 class="text-lg font-extrabold text-slate-900">Avisos</h2>
+                        <h2 class="text-lg font-extrabold text-slate-900">{{ t('lineDetail.alerts') }}</h2>
                     </div>
                     <div class="space-y-3 max-h-60 overflow-y-auto">
-                        <div v-for="a in alerts" :key="a.descriptionEs" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
-                            <p class="text-amber-900 whitespace-pre-line">{{ a.descriptionEs }}</p>
+                        <div v-for="a in alerts" :key="a.descriptionEs || a.description" class="p-3 bg-amber-50 border border-amber-200 rounded-xl text-sm">
+                            <p class="text-amber-900 whitespace-pre-line">{{ a.description || a.descriptionEs }}</p>
                         </div>
                     </div>
                     <button @click="showAlertModal = false" class="mt-4 w-full rounded-xl bg-slate-900 py-3 text-sm font-bold text-white active:scale-95 transition-transform">
-                        Cerrar
+                        {{ t('common.close') }}
                     </button>
                 </div>
             </div>
@@ -645,10 +653,10 @@ onUnmounted(() => {
                         </div>
                         <template v-else>
                             <button @click="switchDirection('ida')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'ida' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                                Hacia {{ destination || "Ida" }}
+                                {{ t('common.towards') }} {{ destination || "Ida" }}
                             </button>
                             <button @click="switchDirection('vuelta')" :class="['flex-1 rounded-lg py-2 text-sm font-bold transition-all', activeDirection === 'vuelta' ? 'bg-white shadow-sm text-slate-900' : 'text-slate-500']">
-                                Hacia {{ origin || "Vuelta" }}
+                                {{ t('common.towards') }} {{ origin || "Vuelta" }}
                             </button>
                         </template>
                     </div>
@@ -668,7 +676,7 @@ onUnmounted(() => {
                         </div>
                         <div v-else-if="stops.length === 0" class="flex flex-col items-center py-10 text-slate-400">
                             <span class="material-symbols-outlined text-4xl mb-3">route</span>
-                            <p class="text-base font-medium">No hay datos de paradas</p>
+                            <p class="text-base font-medium">{{ t('lineDetail.noStops') }}</p>
                         </div>
 
                         <div v-if="liveBusesEnabled" v-for="vp in vehiclePositions" :key="vp.label" v-memo="[vp.top, vp.color]" class="absolute z-20" :style="{ left: '6px', top: vp.top + 'px', transition: 'top 1.5s ease' }">
@@ -691,20 +699,20 @@ onUnmounted(() => {
                                     <div class="flex items-baseline justify-between gap-2">
                                         <h3 :class="['text-base font-bold leading-tight truncate', stopIndicesWithVehicles.has(i) ? 'text-primary' : 'text-slate-900']">
                                             {{ stop.name }}
-                                            <span v-if="i === 0" class="text-slate-500 text-xs font-medium ml-1">(Origen)</span>
-                                            <span v-if="i === stops.length - 1" class="text-slate-500 text-xs font-medium ml-1">(Destino)</span>
+                                            <span v-if="i === 0" class="text-slate-500 text-xs font-medium ml-1">({{ t('lineDetail.origin') }})</span>
+                                            <span v-if="i === stops.length - 1" class="text-slate-500 text-xs font-medium ml-1">({{ t('lineDetail.destination') }})</span>
                                         </h3>
                                     </div>
                                     <div class="flex items-center justify-between mt-1">
                                     <template v-if="liveBusesEnabled && stopIndicesWithVehicles.has(i)">
-                                        <span class="text-sm font-bold text-green-600">Llegando</span>
+                                        <span class="text-sm font-bold text-green-600">{{ t('lineDetail.arriving') }}</span>
                                     </template>
                                     <template v-else-if="i === 0">
-                                        <span class="text-sm text-slate-500">Salida</span>
+                                        <span class="text-sm text-slate-500">{{ t('lineDetail.departure') }}</span>
                                     </template>
                                     <template v-else-if="liveBusesEnabled">
                                         <span class="text-sm font-bold text-primary">
-                                            {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> min</span>
+                                            {{ etas.get(stop.code)?.eta ?? "" }}<span v-if="etas.get(stop.code)?.eta != null"> {{ t('common.min') }}</span>
                                         </span>
                                     </template>
                                     </div>
@@ -712,6 +720,9 @@ onUnmounted(() => {
                             </div>
                             <div v-if="expandedStopCode === stop.code" class="overflow-hidden">
                                 <div class="ml-12">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <ArrivalAlertButton :stop-code="stop.code" :line="code" :company="line?.company" :destination="destination" />
+                                    </div>
                                     <!-- Loading skeleton -->
                                     <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
                                         <div class="flex items-center justify-between">
@@ -738,46 +749,46 @@ onUnmounted(() => {
                                         </div>
                                     </div>
                                     <!-- No data -->
-                                    <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">No hay datos de tiempos</div>
+                                    <div v-else-if="!stopTimes.length" class="text-sm text-slate-500 text-center py-2">{{ t('lineDetail.noTimes') }}</div>
                                     <!-- Times data -->
                                     <div v-else class="space-y-3">
                                         <!-- Main Line Feature Card -->
                                         <div v-if="mainTimes.length" class="bg-slate-100 rounded-2xl p-4 shadow-[0_4px_16px_rgba(0,0,0,0.04)]">
-                                            <div v-for="(t, i) in mainTimes" :key="t.line + t.destiny">
+                                            <div v-for="(tm, i) in mainTimes" :key="tm.line + tm.destiny">
                                                 <div v-if="i > 0" class="h-px bg-slate-200 my-3"></div>
                                                 <div class="flex items-center justify-between">
                                                     <div class="flex items-center gap-3 min-w-0 flex-1">
                                                         <div class="px-3 py-1.5 rounded-lg flex items-center justify-center text-white font-black text-sm shrink-0" :style="{ backgroundColor: activeColor }">
-                                                            {{ t.line }}
+                                                            {{ tm.line }}
                                                         </div>
                                                         <div class="min-w-0">
-                                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">Próximo bus</p>
-                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide">{{ t('lineDetail.nextBus') }}</p>
+                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ tm.destiny }}</p>
                                                         </div>
                                                     </div>
                                                     <div class="text-center shrink-0 ml-3">
                                                         <div class="flex items-baseline gap-1 leading-none">
-                                                            <template v-if="t.minutes[0] <= 0">
-                                                                <span class="text-lg font-black text-green-600">Ahora</span>
+                                                            <template v-if="tm.minutes[0] <= 0">
+                                                                <span class="text-lg font-black text-green-600">{{ t('common.now') }}</span>
                                                             </template>
-                                                            <template v-else-if="t.minutes[0] > 70">
-                                                                <span class="text-lg font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
+                                                            <template v-else-if="tm.minutes[0] > 70">
+                                                                <span class="text-lg font-black text-slate-900">{{ fmtMin(tm.minutes[0]) }}</span>
                                                             </template>
 <template v-else>
                                                                  <div class="odometer-container flex relative pr-1.5">
                                                                      <div class="text-2xl font-black leading-none">
-                                                                         <OdometerNumber :value="t.minutes[0]" :duration="600" />
+                                                                         <OdometerNumber :value="tm.minutes[0]" :duration="600" />
                                                                      </div>
 <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
                                                                             <AnimatedWaveIcon />
                                                                         </div>
                                                                     </div>
-                                                                    <span v-if="t.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
+                                                                    <span v-if="tm.minutes[1] > 0" class="text-slate-400 text-sm font-bold">,</span>
                                                                 </template>
-<template v-if="t.minutes[1] > 0 && t.minutes[0] > 0">
+<template v-if="tm.minutes[1] > 0 && tm.minutes[0] > 0">
                                                                     <div class="odometer-container flex relative pr-1.5">
                                                                         <div class="text-xl font-black leading-none">
-                                                                            <OdometerNumber :value="t.minutes[1]" :duration="600" />
+                                                                            <OdometerNumber :value="tm.minutes[1]" :duration="600" />
                                                                         </div>
                                                                         <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
                                                                             <AnimatedWaveIcon />
@@ -785,7 +796,7 @@ onUnmounted(() => {
                                                                     </div>
                                                                 </template>
                                                             </div>
-                                                        <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
+                                                        <div class="text-[10px] font-semibold text-slate-500 leading-tight mt-0.5">{{ t('common.min') }}</div>
                                                     </div>
                                                 </div>
                                                 <!-- Siguiente row commented out — both times shown inline above -->
@@ -793,39 +804,39 @@ onUnmounted(() => {
                                         </div>
                                         <!-- Connecting Lines Section -->
                                         <div v-if="otherTimes.length">
-                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-2 px-1">Otras conexiones</p>
+                                            <p class="text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-2 px-1">{{ t('lineDetail.otherConnections') }}</p>
                                             <div class="space-y-2">
-                                                <div v-for="t in otherTimes" :key="t.line + t.destiny" @click.stop="goToLine(t.line)" class="flex items-center justify-between py-2.5 px-3 bg-slate-100 rounded-xl active:scale-[0.98] transition-all cursor-pointer">
+                                                <div v-for="to in otherTimes" :key="to.line + to.destiny" @click.stop="goToLine(to.line)" class="flex items-center justify-between py-2.5 px-3 bg-slate-100 rounded-xl active:scale-[0.98] transition-all cursor-pointer">
                                                     <div class="flex items-center gap-3 min-w-0 flex-1">
-                                                        <div class="px-2.5 py-1 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(t.line) }">
-                                                            {{ t.line }}
+                                                        <div class="px-2.5 py-1 rounded flex items-center justify-center text-white text-xs font-black shrink-0" :style="{ backgroundColor: getLineColor(to.line) }">
+                                                            {{ to.line }}
                                                         </div>
                                                         <div class="min-w-0">
-                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ t.destiny }}</p>
+                                                            <p class="text-sm font-bold text-slate-900 truncate">{{ to.destiny }}</p>
                                                         </div>
                                                     </div>
                                                     <div class="text-center shrink-0 ml-2 min-w-[44px]">
-<div v-if="t.minutes[0] <= 0" class="text-sm font-black text-green-600 leading-none">Ahora</div>
+<div v-if="to.minutes[0] <= 0" class="text-sm font-black text-green-600 leading-none">{{ t('common.now') }}</div>
                                                          <template v-else>
                                                              <div class="flex items-baseline gap-0.5 leading-none justify-center">
-                                                                 <template v-if="t.minutes[0] > 70">
-                                                                     <span class="text-sm font-black text-slate-900">{{ fmtMin(t.minutes[0]) }}</span>
+                                                                 <template v-if="to.minutes[0] > 70">
+                                                                     <span class="text-sm font-black text-slate-900">{{ fmtMin(to.minutes[0]) }}</span>
                                                                  </template>
                                                                  <template v-else>
                                                                       <div class="odometer-container flex relative pr-1.5">
                                                                           <div class="text-sm font-black leading-none">
-                                                                              <OdometerNumber :value="t.minutes[0]" :duration="600" />
+                                                                              <OdometerNumber :value="to.minutes[0]" :duration="600" />
                                                                           </div>
 <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
                                                                                <AnimatedWaveIcon />
                                                                            </div>
                                                                        </div>
                                                                    </template>
-                                                                   <template v-if="t.minutes[1] > 0">
+                                                                   <template v-if="to.minutes[1] > 0">
                                                                        <span class="text-slate-400 text-xs font-bold">,</span>
                                                                        <div class="odometer-container flex relative pr-1.5">
                                                                            <div class="text-xs font-black leading-none">
-                                                                               <OdometerNumber :value="t.minutes[1]" :duration="600" />
+                                                                               <OdometerNumber :value="to.minutes[1]" :duration="600" />
                                                                            </div>
                                                                            <div class="absolute -top-1 right-0 text-slate-900 flex items-center justify-center pointer-events-none" style="transform:rotate(45deg)">
                                                                                <AnimatedWaveIcon />
@@ -834,7 +845,7 @@ onUnmounted(() => {
                                                                   </template>
                                                              </div>
                                                          </template>
-                                                         <div class="text-[9px] font-semibold text-slate-500 leading-tight mt-0.5">min</div>
+                                                         <div class="text-[9px] font-semibold text-slate-500 leading-tight mt-0.5">{{ t('common.min') }}</div>
                                                     </div>
                                                 </div>
                                             </div>
@@ -842,7 +853,7 @@ onUnmounted(() => {
                                         <!-- View more link -->
                                         <div class="text-center py-1">
                                             <button @click.stop="goToStop(stop.code)" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary/10 text-primary font-semibold text-xs active:scale-95 transition-all cursor-pointer">
-                                                Ver más
+                                                {{ t('lineDetail.viewMore') }}
                                                 <span class="material-symbols-outlined text-[16px]">chevron_right</span>
                                             </button>
                                         </div>
@@ -854,7 +865,7 @@ onUnmounted(() => {
                 </div>
 
                 <div class="border-t border-slate-100 bg-white px-4 py-3 text-center text-xs text-slate-400">
-                    {{ vehicles.length ? `${vehicles.length} vehículo${vehicles.length !== 1 ? "s" : ""} en ruta · actualizado cada 30s` : "Sin datos en tiempo real" }}
+                    {{ vehicles.length ? vehiclesFooter : t('lineDetail.noRealTime') }}
                 </div>
             </section>
         </div>
