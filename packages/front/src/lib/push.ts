@@ -28,6 +28,27 @@ export function getDeviceId(): string {
     return id;
 }
 
+/**
+ * ¿Puede funcionar el push en este navegador/dispositivo?
+ * - Debe tener PushManager + Notification + service worker
+ * - Permiso no denegado (si se denegó, hay que cambiarlo en ajustes)
+ * - En iOS solo funciona con la app instalada (standalone)
+ */
+export function isPushAvailable(): boolean {
+    if (typeof window === "undefined") return false;
+    if (typeof PushManager === "undefined" || typeof Notification === "undefined") return false;
+    if (Notification.permission === "denied") return false;
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return false;
+    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isIOS) {
+        const standalone = window.matchMedia("(display-mode: standalone)").matches ||
+            (navigator as any).standalone === true;
+        if (!standalone) return false;
+    }
+    return true;
+}
+
 function parseEndpoint(endpoint: string): string {
     // Las URLs de FCM pueden incluir claves opcionales que web-push rechaza;
     // nos quedamos con la base de la suscripción.

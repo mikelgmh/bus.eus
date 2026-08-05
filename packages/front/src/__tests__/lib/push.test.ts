@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
-import { urlBase64ToUint8Array, getDeviceId, createArrivalAlert } from "../../lib/push";
+import { urlBase64ToUint8Array, getDeviceId, createArrivalAlert, isPushAvailable } from "../../lib/push";
 
 function installLocalStorage() {
     const store = new Map<string, string>();
@@ -43,6 +43,75 @@ describe("push lib", () => {
         const id = getDeviceId();
         expect(id).toBeTypeOf("string");
         expect(id.length).toBeGreaterThan(0);
+    });
+});
+
+describe("isPushAvailable", () => {
+    afterEach(() => {
+        delete (globalThis as any).window;
+        delete (globalThis as any).navigator;
+        delete (globalThis as any).Notification;
+        delete (globalThis as any).PushManager;
+    });
+
+    function mockEnv(opts: {
+        ua?: string;
+        platform?: string;
+        touch?: number;
+        noSW?: boolean;
+        permission?: string;
+        standalone?: boolean;
+        emptyWindow?: boolean;
+    } = {}) {
+        if (!opts.emptyWindow) {
+            (globalThis as any).window = {
+                matchMedia: () => ({ matches: opts.standalone ?? false }),
+            };
+            (globalThis as any).Notification = { permission: opts.permission ?? "default" };
+            (globalThis as any).PushManager = {};
+        } else {
+            (globalThis as any).window = {};
+        }
+        (globalThis as any).navigator = {
+            userAgent: opts.ua ?? "Mozilla/5.0 (Linux; Android 12)",
+            platform: opts.platform ?? "Linux armv8l",
+            maxTouchPoints: opts.touch ?? 1,
+            ...(opts.noSW ? {} : { serviceWorker: {} }),
+        };
+    }
+
+    it("is false when there is no window", () => {
+        expect(isPushAvailable()).toBe(false);
+    });
+
+    it("is false without PushManager/Notification support", () => {
+        mockEnv({ emptyWindow: true });
+        expect(isPushAvailable()).toBe(false);
+    });
+
+    it("is false when permission is denied", () => {
+        mockEnv({ permission: "denied" });
+        expect(isPushAvailable()).toBe(false);
+    });
+
+    it("is false without a service worker", () => {
+        mockEnv({ noSW: true });
+        expect(isPushAvailable()).toBe(false);
+    });
+
+    it("is true on Android with the permission granted", () => {
+        mockEnv({ permission: "granted" });
+        expect(isPushAvailable()).toBe(true);
+    });
+
+    it("is false on iOS when the app is not installed", () => {
+        mockEnv({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", platform: "iPhone", touch: 0, standalone: false });
+        expect(isPushAvailable()).toBe(false);
+    });
+
+    it("is true on iOS when the app is installed (standalone)", () => {
+        mockEnv({ ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", platform: "iPhone", touch: 0, standalone: true });
+        expect(isPushAvailable()).toBe(true);
     });
 });
 

@@ -10,6 +10,7 @@ import { trackEvent } from "../../lib/umami";
 import { useI18n } from "vue-i18n";
 import Skeleton from "boneyard-js/vue";
 import NearbyLineCard, { type NearbyLineEntry } from "./NearbyLineCard.vue";
+import ArrivalAlertButton from "./ArrivalAlertButton.vue";
 import TimetableSheet from "../../components/ui/TimetableSheet.vue";
 import { ref, onMounted, onUnmounted, computed, watch, nextTick } from "vue";
 
@@ -382,17 +383,24 @@ const nearbyCards = computed(() => {
                 </template>
                 <div v-if="nearbyCards.length === 0" class="mx-4 my-3 p-4 text-center text-sm text-slate-500">{{ t('stopDetail.noTimes') }}</div>
                 <div v-else class="mx-4 my-3 space-y-3">
-                    <NearbyLineCard
-                        v-for="card in nearbyCards"
-                        :key="card.line"
-                        :line="card.line"
-                        :display-code="card.displayCode"
-                        :line-name="card.lineName"
-                        :entries="card.entries"
-                        show-schedule-footer
-                        @focus-stop="() => {}"
-                        @show-timetable="openTimetable"
-                    />
+                    <div v-for="card in nearbyCards" :key="card.line" class="space-y-1.5">
+                        <NearbyLineCard
+                            :line="card.line"
+                            :display-code="card.displayCode"
+                            :line-name="card.lineName"
+                            :entries="card.entries"
+                            show-schedule-footer
+                            @focus-stop="() => {}"
+                            @show-timetable="openTimetable"
+                        />
+                        <ArrivalAlertButton
+                            v-if="card.entries[0]"
+                            :stop-code="code"
+                            :line="card.line"
+                            :company="stopCompany || undefined"
+                            :destination="card.entries[0].destination"
+                        />
+                    </div>
                 </div>
             </Skeleton>
         </div>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import { useI18n } from "vue-i18n";
-import { subscribeToPush, createArrivalAlert, cancelArrivalAlert, listArrivalAlerts, type ArrivalAlert } from "../../lib/push";
+import { subscribeToPush, createArrivalAlert, cancelArrivalAlert, listArrivalAlerts, isPushAvailable, type ArrivalAlert } from "../../lib/push";
 import { trackEvent } from "../../lib/umami";
 
 const props = defineProps<{
@@ -17,12 +17,14 @@ const open = ref(false);
 const busy = ref(false);
 const activeAlert = ref<ArrivalAlert | null>(null);
 const error = ref("");
-const canPush = ref(false);
+
+// El botón solo se muestra si el push puede funcionar realmente (ver
+// isPushAvailable: navegador compatible, permiso no denegado e iOS instalada).
+const canPush = computed(() => isPushAvailable());
 
 const minuteOptions = [1, 5, 10, 15];
 
 onMounted(async () => {
-    canPush.value = typeof window !== "undefined" && "PushManager" in window && "Notification" in window;
     const alerts = await listArrivalAlerts().catch(() => [] as ArrivalAlert[]);
     activeAlert.value =
         alerts.find((a) => a.stopCode === props.stopCode && a.line === props.line) ?? null;
@@ -101,11 +103,11 @@ async function cancel() {
 </script>
 
 <template>
-    <div class="relative">
+    <div v-if="canPush || activeAlert" class="relative">
         <button
             v-if="!activeAlert"
             @click="open = !open"
-            :disabled="busy || !canPush"
+            :disabled="busy"
             class="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold bg-primary/10 text-primary active:scale-95 transition-all cursor-pointer disabled:opacity-50"
         >
             <span class="material-symbols-outlined text-[16px]">notifications_active</span>
