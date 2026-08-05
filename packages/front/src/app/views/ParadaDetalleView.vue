@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { api } from "../api";
 import { toggleFavoriteStop, isFavoriteStop, getAllFavoriteStops } from "../favorites";
-import { Map as MapView, MapMarker, MarkerContent, MapArc, type MapArcDatum } from "../../components/ui/map";
+import { Map as MapView, MapMarker, MarkerContent, MapRoute, MapArc, type MapArcDatum } from "../../components/ui/map";
 import type { Map as MapLibreMap } from "maplibre-gl";
+import { decodePolyline } from "../../lib/polyline";
 import { Footprints, Navigation, Clock, Flame, User } from "lucide-vue-next";
 import { useWebSocket } from "../../composables/useWebSocket";
 import { trackEvent } from "../../lib/umami";
@@ -44,7 +45,43 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
     return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+// Ruta andando real calculada con OTP (plan WALK). Si OTP no está disponible
+// se usa como fallback la estimación en línea recta (haversine).
+const walkingRoute = ref<[number, number][] | null>(null);
+const walkingKm = ref<number | null>(null);
+const walkingSecs = ref<number | null>(null);
+const walkingLoading = ref(false);
+
+async function fetchWalkingRoute() {
+    const from = userLocation.value;
+    const to = stopCoords.value;
+    if (!from || !to) return;
+    walkingLoading.value = true;
+    const q = [
+        `fromLat=${from.lat}`, `fromLon=${from.lon}`,
+        `toLat=${to.lat}`, `toLon=${to.lon}`,
+        `modes=walk`, `numItineraries=1`,
+    ].join("&");
+    const res = await api<{ itineraries: Array<{
+        walkDistance?: number;
+        duration?: number;
+        legs: Array<{ mode?: string; transitLeg?: boolean; distance?: number; duration?: number; legGeometry?: { points?: string } }>;
+    }> }>(`/api/plan?${q}`);
+    walkingLoading.value = false;
+
+    const it = res?.itineraries?.[0];
+    const walkLeg = it?.legs?.find((l) => l.mode === "WALK" || l.transitLeg === false) || it?.legs?.[0];
+    const points = walkLeg?.legGeometry?.points;
+
+    walkingRoute.value = points ? decodePolyline(points) : null;
+    walkingKm.value = walkLeg?.distance != null ? walkLeg.distance / 1000 : (it?.walkDistance != null ? it.walkDistance / 1000 : null);
+    walkingSecs.value = walkLeg?.duration != null ? walkLeg.duration : (it?.duration != null ? it.duration : null);
+
+    if (walkingRoute.value?.length) nextTick(() => fitMapToUserAndStop());
+}
+
 const distanceKm = computed<number | null>(() => {
+    if (walkingKm.value != null) return walkingKm.value;
     if (!userLocation.value || !stopCoords.value) return null;
     return haversineKm(userLocation.value.lat, userLocation.value.lon, stopCoords.value.lat, stopCoords.value.lon);
 });
@@ -52,14 +89,17 @@ const distanceText = computed<string | null>(() => {
     if (distanceKm.value == null) return null;
     return distanceKm.value < 0.1 ? distanceKm.value.toFixed(2) : distanceKm.value.toFixed(1);
 });
-const walkMinutes = computed<number | null>(() =>
-    distanceKm.value == null ? null : Math.max(1, Math.round((distanceKm.value / 5) * 60)),
-);
+const walkMinutes = computed<number | null>(() => {
+    if (walkingSecs.value != null) return Math.max(1, Math.round(walkingSecs.value / 60));
+    return distanceKm.value == null ? null : Math.max(1, Math.round((distanceKm.value / 5) * 60));
+});
 const walkCalories = computed<number | null>(() =>
     distanceKm.value == null ? null : Math.max(1, Math.round(distanceKm.value * 60)),
 );
 
+// Fallback visual: arco en línea recta solo si OTP no ha devuelto la ruta.
 const arcData = computed<MapArcDatum[]>(() => {
+    if (walkingRoute.value?.length) return [];
     if (!userLocation.value || !stopCoords.value) return [];
     return [{
         id: "user-to-stop",
@@ -71,12 +111,18 @@ const arcData = computed<MapArcDatum[]>(() => {
 function fitMapToUserAndStop() {
     const m = stopMapRef.value?.map;
     if (!m || !stopCoords.value || !userLocation.value) return;
-    const a = userLocation.value;
-    const b = stopCoords.value;
+    const pts: [number, number][] = walkingRoute.value?.length
+        ? walkingRoute.value
+        : [
+              [userLocation.value.lon, userLocation.value.lat],
+              [stopCoords.value.lon, stopCoords.value.lat],
+          ];
+    const lons = pts.map((p) => p[0]);
+    const lats = pts.map((p) => p[1]);
     m.fitBounds(
         [
-            [Math.min(a.lon, b.lon), Math.min(a.lat, b.lat)],
-            [Math.max(a.lon, b.lon), Math.max(a.lat, b.lat)],
+            [Math.min(...lons), Math.min(...lats)],
+            [Math.max(...lons), Math.max(...lats)],
         ],
         { padding: 44, maxZoom: 16, duration: 500 },
     );
@@ -86,6 +132,10 @@ watch(
     [() => stopMapRef.value?.map, stopCoords, userLocation],
     () => nextTick(() => fitMapToUserAndStop()),
 );
+
+watch([userLocation, stopCoords], () => {
+    if (userLocation.value && stopCoords.value) fetchWalkingRoute();
+});
 
 function goBack() {
     const line = route.query.line as string | undefined;
@@ -240,8 +290,16 @@ const nearbyCards = computed(() => {
                         :center="[stopCoords.lon, stopCoords.lat]"
                         :zoom="16"
                     >
+                        <MapRoute
+                            v-if="walkingRoute?.length"
+                            :coordinates="walkingRoute"
+                            color="#f59e0b"
+                            :width="3"
+                            :opacity="0.9"
+                            :dash-array="[5, 4]"
+                        />
                         <MapArc
-                            v-if="arcData.length"
+                            v-else-if="arcData.length"
                             :data="arcData"
                             :paint="{ 'line-color': '#f59e0b', 'line-width': 3, 'line-opacity': 0.9, 'line-dasharray': [5, 4] }"
                         />

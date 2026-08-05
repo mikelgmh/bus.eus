@@ -55,13 +55,15 @@ describe("OTP planRoute", () => {
         expect(modes.transit.transit.length).toBeGreaterThan(0);
     });
 
-    it("maps requested modes and falls back to WALK when only walk is requested", async () => {
+    it("maps requested modes and sends a direct WALK-only request when only walk is requested", async () => {
         const cap = mockCapture();
         await planRoute({ fromLat: 1, fromLon: 2, toLat: 3, toLon: 4, modes: ["bus", "walk"] });
         expect(cap.sentBody().variables.modes.transit.transit).toEqual([{ mode: "BUS" }]);
 
         await planRoute({ fromLat: 1, fromLon: 2, toLat: 3, toLon: 4, modes: ["walk"] });
-        expect(cap.sentBody().variables.modes.transit.transit).toEqual([{ mode: "WALK" }]);
+        const walkModes = cap.sentBody().variables.modes;
+        expect(walkModes.direct).toEqual(["WALK"]);
+        expect(walkModes.transit).toBeUndefined();
     });
 
     it("uses earliestDeparture by default and latestArrival with arriveBy", async () => {

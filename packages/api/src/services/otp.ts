@@ -390,16 +390,20 @@ export async function planRoute(req: PlanRequest) {
     const dateTime = arriveBy ? { latestArrival: dateTimeValue } : { earliestDeparture: dateTimeValue };
 
     // OTP revienta si `modes` es null, así que siempre enviamos un objeto
-    // válido. Por defecto usamos los modos de routingDefaults (bus/tren/…).
+    // válido. `WALK` es un street mode (va en `direct`), nunca en transit.
     const requested = (req.modes || []).map((m) => m.toLowerCase());
-    let transit: Array<{ mode: string }>;
+    let modes: Record<string, unknown>;
     if (requested.length) {
         const filtered = requested.filter((m) => m !== "walk").map((m) => ({ mode: MODE_MAP[m] || m.toUpperCase() }));
-        transit = filtered.length ? filtered : [{ mode: "WALK" }];
+        if (filtered.length) {
+            modes = { direct: ["WALK"], transit: { transit: filtered } };
+        } else {
+            // Solo a pie: ruta directa WALK sin transporte.
+            modes = { direct: ["WALK"] };
+        }
     } else {
-        transit = ["BUS", "RAIL", "TRAM", "SUBWAY", "FERRY"].map((m) => ({ mode: m }));
+        modes = { direct: ["WALK"], transit: { transit: ["BUS", "RAIL", "TRAM", "SUBWAY", "FERRY"].map((m) => ({ mode: m })) } };
     }
-    const modes = { direct: ["WALK"], transit: { transit } };
 
     const variables = { from, to, dateTime, modes, first };
     const data = await queryGraphql<{ planConnection: { edges: Array<{ node: any }> } }>(PLAN_QUERY, variables);
