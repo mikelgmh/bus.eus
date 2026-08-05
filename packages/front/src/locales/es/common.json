@@ -281,7 +281,8 @@
         "already": "Activo",
         "permissionDenied": "Has bloqueado las notificaciones. Actívalas en los ajustes del navegador.",
         "cancelAlert": "Cancelar aviso",
-        "manageInSettings": "Gestiona tus avisos desde Ajustes"
+        "manageInSettings": "Gestiona tus avisos desde Ajustes",
+        "unavailable": "Las notificaciones no están disponibles en este navegador. Instala la app o usa un navegador compatible."
     },
     "admin": {
         "login": {

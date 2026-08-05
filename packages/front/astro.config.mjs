@@ -37,7 +37,7 @@ const pwaIntegration = pwaEnabled
               globIgnores: ["**/apple-splash-*", "**/screenshot-*"],
           },
           devOptions: {
-              enabled: false,
+              enabled: true,
               type: "module",
           },
       })

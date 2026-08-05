@@ -32,12 +32,10 @@ async function enable() {
     error.value = "";
     busy.value = true;
     try {
-        if (Notification.permission !== "granted") {
-            const ok = await subscribeToPush();
-            if (!ok) {
-                error.value = t("push.permissionDenied");
-                return;
-            }
+        const ok = await subscribeToPush();
+        if (!ok) {
+            error.value = pushErrorMessage();
+            return;
         }
         trackEvent("push_subscribed", { line: props.line, stop: props.stopCode });
     } finally {
@@ -45,31 +43,39 @@ async function enable() {
     }
 }
 
+// Distingue "permiso denegado" de "notificaciones no disponibles en este
+// navegador/dispositivo" (p. ej. sin service worker o app no instalada).
+function pushErrorMessage(): string {
+    if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
+        return t("push.permissionDenied");
+    }
+    return t("push.unavailable");
+}
+
 async function pickMinutes(minutes: number) {
     if (busy.value) return;
     error.value = "";
     busy.value = true;
     try {
-        if (Notification.permission !== "granted") {
-            const ok = await subscribeToPush();
-            if (!ok) {
-                error.value = t("push.permissionDenied");
-                return;
-            }
+        // Asegurar suscripción push (reutiliza la existente si la hay).
+        const ok = await subscribeToPush();
+        if (!ok) {
+            error.value = pushErrorMessage();
+            return;
         }
-        const id = await createArrivalAlert({
+        const result = await createArrivalAlert({
             stopCode: props.stopCode,
             company: props.company,
             line: props.line,
             destination: props.destination,
             minutes,
         });
-        if (id == null) {
-            error.value = t("push.permissionDenied");
+        if (!result.ok) {
+            error.value = result.error || pushErrorMessage();
             return;
         }
         activeAlert.value = {
-            id,
+            id: result.id ?? 0,
             deviceId: "",
             stopCode: props.stopCode,
             company: props.company,
@@ -115,24 +121,28 @@ async function cancel() {
             <span>{{ t('push.already') }} · {{ activeAlert.minutes }} min</span>
         </button>
 
+        <!-- Popover fijo centrado (siempre dentro de pantalla en móvil) -->
         <div
             v-if="open && !activeAlert"
-            class="absolute right-0 top-full mt-2 z-40 w-48 bg-white rounded-xl border border-slate-200 shadow-lg p-2"
+            class="fixed inset-x-0 z-50 px-6"
+            style="bottom: calc(env(safe-area-inset-bottom) + 5.5rem)"
         >
-            <p class="px-2 pt-1 pb-2 text-[11px] font-bold text-slate-500">{{ t('push.setAlert') }}</p>
-            <div class="grid grid-cols-4 gap-1">
-                <button
-                    v-for="m in minuteOptions"
-                    :key="m"
-                    @click="pickMinutes(m)"
-                    :disabled="busy"
-                    class="rounded-lg py-2 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
-                >
-                    {{ m }}
-                </button>
+            <div class="mx-auto max-w-xs bg-white rounded-2xl border border-slate-200 shadow-xl p-3">
+                <p class="px-2 pt-1 pb-2 text-[11px] font-bold text-slate-500 text-center">{{ t('push.setAlert') }}</p>
+                <div class="grid grid-cols-4 gap-1.5">
+                    <button
+                        v-for="m in minuteOptions"
+                        :key="m"
+                        @click="pickMinutes(m)"
+                        :disabled="busy"
+                        class="rounded-lg py-2.5 text-xs font-bold text-primary bg-primary/10 hover:bg-primary/20 active:scale-95 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                        {{ m }}
+                    </button>
+                </div>
+                <p class="px-2 pt-2 text-[10px] text-slate-400 text-center">{{ t('common.minutes') }}</p>
+                <p v-if="error" class="px-2 pt-1 text-[10px] text-red-500 font-medium text-center">{{ error }}</p>
             </div>
-            <p class="px-2 pt-2 text-[10px] text-slate-400 text-center">{{ t('common.minutes') }}</p>
-            <p v-if="error" class="px-2 pt-1 text-[10px] text-red-500 font-medium">{{ error }}</p>
         </div>
     </div>
 </template>

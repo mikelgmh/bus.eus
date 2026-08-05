@@ -281,7 +281,8 @@
         "already": "Aktibo",
         "permissionDenied": "Jakinarazpenak blokeatu dituzu. Aktibatu nabigatzailearen ezarpenetan.",
         "cancelAlert": "Utzi abisua",
-        "manageInSettings": "Kudeatu zure abisuak Ezarpenetan"
+        "manageInSettings": "Kudeatu zure abisuak Ezarpenetan",
+        "unavailable": "Jakinarazpenak ez daude erabilgarri nabigatzaile honetan. Instalatu aplikazioa edo erabili nabigatzaile bateragarri bat."
     },
     "admin": {
         "login": {

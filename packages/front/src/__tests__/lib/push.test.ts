@@ -1,5 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "bun:test";
-import { urlBase64ToUint8Array, getDeviceId } from "../../lib/push";
+import { describe, it, expect, beforeEach, afterEach, mock } from "bun:test";
+import { urlBase64ToUint8Array, getDeviceId, createArrivalAlert } from "../../lib/push";
 
 function installLocalStorage() {
     const store = new Map<string, string>();
@@ -43,5 +43,40 @@ describe("push lib", () => {
         const id = getDeviceId();
         expect(id).toBeTypeOf("string");
         expect(id.length).toBeGreaterThan(0);
+    });
+});
+
+describe("createArrivalAlert", () => {
+    let originalFetch: typeof fetch;
+
+    beforeEach(() => { originalFetch = globalThis.fetch; });
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        delete (globalThis as any).localStorage;
+    });
+
+    const input = { stopCode: "0507", company: "bizkaibus", line: "A1", minutes: 5 };
+
+    it("returns ok with id on success", async () => {
+        installLocalStorage();
+        globalThis.fetch = mock(async () => new Response(JSON.stringify({ success: true, id: 42 }), { status: 200, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+        const result = await createArrivalAlert(input);
+        expect(result.ok).toBe(true);
+        expect(result.id).toBe(42);
+    });
+
+    it("returns the server error message when the backend rejects", async () => {
+        installLocalStorage();
+        globalThis.fetch = mock(async () => new Response(JSON.stringify({ error: "Las notificaciones no están configuradas en el servidor" }), { status: 503, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+        const result = await createArrivalAlert(input);
+        expect(result.ok).toBe(false);
+        expect(result.error).toContain("no están configuradas");
+    });
+
+    it("returns ok:false on network failure", async () => {
+        installLocalStorage();
+        globalThis.fetch = mock(async () => { throw new Error("network"); }) as typeof fetch;
+        const result = await createArrivalAlert(input);
+        expect(result.ok).toBe(false);
     });
 });

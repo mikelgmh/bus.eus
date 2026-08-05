@@ -281,7 +281,8 @@
         "already": "Active",
         "permissionDenied": "You blocked notifications. Enable them in your browser settings.",
         "cancelAlert": "Cancel alert",
-        "manageInSettings": "Manage your alerts in Settings"
+        "manageInSettings": "Manage your alerts in Settings",
+        "unavailable": "Notifications are not available in this browser. Install the app or use a compatible browser."
     },
     "admin": {
         "login": {

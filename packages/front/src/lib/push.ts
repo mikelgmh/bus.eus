@@ -41,52 +41,89 @@ function parseEndpoint(endpoint: string): string {
     }
 }
 
-export async function subscribeToPush(): Promise<boolean> {
-    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return false;
-    if (!("PushManager" in window)) return false;
-
-    const registration = await navigator.serviceWorker.ready;
-
-    let permission = Notification.permission;
-    if (permission === "default") {
-        permission = await Notification.requestPermission();
+async function serviceWorkerReady(): Promise<ServiceWorkerRegistration | null> {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
+    // `navigator.serviceWorker.ready` puede colgarse para siempre si no hay SW
+    // registrado (p. ej. en desarrollo), dejando el botón "busy" indefinidamente.
+    try {
+        return await Promise.race([
+            navigator.serviceWorker.ready,
+            new Promise<never>((_, reject) => setTimeout(() => reject(new Error("sw-timeout")), 4000)),
+        ]);
+    } catch {
+        return null;
     }
-    if (permission !== "granted") return false;
-
-    const res = await fetch(withLang(`${API_URL}/api/push/vapid-public-key`)).catch(() => null);
-    if (!res) return false;
-    const { key } = (await res.json()) as { key?: string | null };
-    if (!key) return false;
-
-    const sub = await registration.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(key),
-    });
-
-    const endpoint = parseEndpoint(sub.endpoint);
-    const keys = sub.toJSON().keys as { p256dh: string; auth: string };
-    const payload = {
-        endpoint,
-        keys: { p256dh: keys.p256dh, auth: keys.auth },
-        deviceId: getDeviceId(),
-    };
-    const reg = await fetch(`${API_URL}/api/push/register`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-    }).catch(() => null);
-    return !!reg && reg.ok;
 }
 
-export async function createArrivalAlert(input: { stopCode: string; company?: string; line: string; destination?: string; minutes: number }): Promise<number | null> {
+export async function subscribeToPush(): Promise<boolean> {
+    if (typeof window === "undefined" || !("Notification" in window)) return false;
+    try {
+        // Pedir el permiso PRIMERO, dentro del gesto del usuario: si se hace
+        // después de un await, el navegador puede ignorar requestPermission().
+        let permission = Notification.permission;
+        if (permission === "default") {
+            permission = await Notification.requestPermission();
+        }
+        if (permission !== "granted") return false;
+
+        if (!("serviceWorker" in navigator) || !("PushManager" in window)) return false;
+
+        const registration = await serviceWorkerReady();
+        if (!registration) return false;
+
+        const res = await fetch(withLang(`${API_URL}/api/push/vapid-public-key`)).catch(() => null);
+        if (!res) return false;
+        const { key } = (await res.json()) as { key?: string | null };
+        if (!key) return false;
+
+        let sub = await registration.pushManager.getSubscription().catch(() => null);
+        if (!sub) {
+            sub = await registration.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(key),
+            });
+        }
+
+        const endpoint = parseEndpoint(sub.endpoint);
+        const keys = sub.toJSON().keys as { p256dh: string; auth: string };
+        const payload = {
+            endpoint,
+            keys: { p256dh: keys.p256dh, auth: keys.auth },
+            deviceId: getDeviceId(),
+        };
+        const reg = await fetch(`${API_URL}/api/push/register`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        }).catch(() => null);
+        return !!reg && reg.ok;
+    } catch {
+        return false;
+    }
+}
+
+export interface CreateAlertResult {
+    ok: boolean;
+    id?: number;
+    error?: string;
+}
+
+export async function createArrivalAlert(input: { stopCode: string; company?: string; line: string; destination?: string; minutes: number }): Promise<CreateAlertResult> {
     const res = await fetch(`${API_URL}/api/push/alerts`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...input, deviceId: getDeviceId() }),
     }).catch(() => null);
-    if (!res || !res.ok) return null;
+    if (!res) return { ok: false };
+    if (!res.ok) {
+        let error = "";
+        try {
+            error = ((await res.json()) as { error?: string }).error || "";
+        } catch {}
+        return { ok: false, error };
+    }
     const json = (await res.json()) as { id: number };
-    return json.id ?? null;
+    return { ok: true, id: json.id ?? undefined };
 }
 
 export async function listArrivalAlerts(): Promise<ArrivalAlert[]> {
