@@ -223,7 +223,10 @@
         "walkLeg": "Walk {minutes} min · {meters} m",
         "waitLeg": "Wait {minutes} min at {at}",
         "startTrip": "Start trip",
-        "whereTo": "Where are you going?"
+        "whereTo": "Where are you going?",
+        "departAtTime": "Depart at…",
+        "arriveAtTime": "Arrive at…",
+        "timeLabel": "Departure / arrival"
     },
     "timetable": {
         "loading": "Loading schedules...",

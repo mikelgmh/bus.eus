@@ -317,19 +317,10 @@ onUnmounted(() => {
 
         <!-- Buscador de rutas flotante (acceso al planificador) -->
         <div class="fixed top-0 inset-x-0 z-30 px-3 pt-3">
-            <div class="flex items-center gap-2">
-                <router-link to="/ruta" class="flex-1 flex items-center gap-2.5 h-12 px-4 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/70 shadow-lg shadow-primary/10 text-sm font-semibold text-slate-500 transition-all active:scale-[0.99] cursor-pointer">
-                    <span class="material-symbols-outlined text-[20px] text-primary">search</span>
-                    {{ t('planner.whereTo') }}
-                </router-link>
-                <router-link
-                    :to="{ name: 'ruta', query: { from: 'mi-ubicacion', field: 'to' } }"
-                    :aria-label="t('planner.useMyLocation')"
-                    class="shrink-0 h-12 w-12 grid place-items-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/25 active:scale-95 transition-transform cursor-pointer"
-                >
-                    <span class="material-symbols-outlined text-[22px]">my_location</span>
-                </router-link>
-            </div>
+            <router-link to="/ruta" class="flex items-center gap-2.5 h-12 px-4 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/70 shadow-lg shadow-primary/10 text-sm font-semibold text-slate-500 transition-all active:scale-[0.99] cursor-pointer">
+                <span class="material-symbols-outlined text-[20px] text-primary">search</span>
+                {{ t('planner.whereTo') }}
+            </router-link>
         </div>
 
         <!-- Floating actions (por encima de mapa y hoja) -->

@@ -17,6 +17,9 @@ const params = computed(() => ({
     toLat: parseFloat(String(route.query.toLat)),
     toLon: parseFloat(String(route.query.toLon)),
     toName: String(route.query.toName || ""),
+    time: typeof route.query.time === "string" ? route.query.time : undefined,
+    arriveBy: route.query.arriveBy === "1" || route.query.arriveBy === "true",
+    timeMode: typeof route.query.timeMode === "string" ? route.query.timeMode : undefined,
 }));
 
 const plans = ref<RoutePlan[]>([]);
@@ -33,7 +36,7 @@ const sortedPlans = computed(() => {
     const list = [...plans.value];
     if (filter.value === "Menos transbordos") list.sort((a, b) => a.transfers - b.transfers);
     else if (filter.value === "Menos caminata") list.sort((a, b) => a.walkMinutes - b.walkMinutes);
-    else list.sort((a, b) => a.departTime.localeCompare(b.departTime));
+    else list.sort((a, b) => a.totalMinutes - b.totalMinutes);
     return list;
 });
 
@@ -79,7 +82,11 @@ async function load() {
         loading.value = false;
         return;
     }
-    const result = await planTrip({ fromLat: p.fromLat, fromLon: p.fromLon, toLat: p.toLat, toLon: p.toLon });
+    const result = await planTrip({
+        fromLat: p.fromLat, fromLon: p.fromLon, toLat: p.toLat, toLon: p.toLon,
+        time: p.time,
+        arriveBy: p.arriveBy,
+    });
     plans.value = result;
     selectedIdx.value = 0;
     loading.value = false;
@@ -94,6 +101,7 @@ function swap() {
         query: {
             fromLat: p.toLat, fromLon: p.toLon, fromName: p.toName,
             toLat: p.fromLat, toLon: p.fromLon, toName: p.fromName,
+            ...(p.time ? { time: p.time, arriveBy: p.arriveBy ? "1" : "0" } : {}),
         },
     });
 }
@@ -111,6 +119,7 @@ function openPlan(plan: RoutePlan) {
         query: {
             fromLat: p.fromLat, fromLon: p.fromLon, fromName: p.fromName,
             toLat: p.toLat, toLon: p.toLon, toName: p.toName,
+            ...(p.time ? { time: p.time, arriveBy: p.arriveBy ? "1" : "0" } : {}),
         },
     });
 }
@@ -152,7 +161,7 @@ onMounted(load);
                 </button>
                 <div class="flex-1 min-w-0">
                     <router-link
-                        :to="{ name: 'ruta', query: { from: params.fromName, fromLat: params.fromLat, fromLon: params.fromLon, field: 'from' } }"
+                        :to="{ name: 'ruta', query: { from: params.fromName, fromLat: params.fromLat, fromLon: params.fromLon, field: 'from', ...(params.time ? { time: params.time, arriveBy: params.arriveBy ? '1' : '0', timeMode: params.timeMode || 'depart' } : {}) } }"
                         class="flex items-center gap-2 text-xs font-semibold truncate"
                     >
                         <span class="material-symbols-outlined text-[14px] text-primary">trip_origin</span>
@@ -160,7 +169,7 @@ onMounted(load);
                     </router-link>
                     <div class="h-px bg-slate-200/70 my-1.5 ml-5" />
                     <router-link
-                        :to="{ name: 'ruta', query: { from: params.fromName, fromLat: params.fromLat, fromLon: params.fromLon, to: params.toName, toLat: params.toLat, toLon: params.toLon, field: 'to' } }"
+                        :to="{ name: 'ruta', query: { from: params.fromName, fromLat: params.fromLat, fromLon: params.fromLon, to: params.toName, toLat: params.toLat, toLon: params.toLon, field: 'to', ...(params.time ? { time: params.time, arriveBy: params.arriveBy ? '1' : '0', timeMode: params.timeMode || 'depart' } : {}) } }"
                         class="flex items-center gap-2 text-xs font-semibold truncate"
                     >
                         <span class="material-symbols-outlined text-[14px] text-primary">stop_circle</span>

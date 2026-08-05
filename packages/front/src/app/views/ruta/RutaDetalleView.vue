@@ -18,6 +18,8 @@ const params = computed(() => ({
     toLat: parseFloat(String(route.query.toLat)),
     toLon: parseFloat(String(route.query.toLon)),
     toName: String(route.query.toName || ""),
+    time: typeof route.query.time === "string" ? route.query.time : undefined,
+    arriveBy: route.query.arriveBy === "1" || route.query.arriveBy === "true",
 }));
 
 const plans = ref<RoutePlan[]>([]);
@@ -71,7 +73,11 @@ async function load() {
         loading.value = false;
         return;
     }
-    const result = await planTrip({ fromLat: p.fromLat, fromLon: p.fromLon, toLat: p.toLat, toLon: p.toLon });
+    const result = await planTrip({
+        fromLat: p.fromLat, fromLon: p.fromLon, toLat: p.toLat, toLon: p.toLon,
+        time: p.time,
+        arriveBy: p.arriveBy,
+    });
     plans.value = result;
     loading.value = false;
     nextTick(() => fitMap());
@@ -84,6 +90,7 @@ function goBack() {
         query: {
             fromLat: p.fromLat, fromLon: p.fromLon, fromName: p.fromName,
             toLat: p.toLat, toLon: p.toLon, toName: p.toName,
+            ...(p.time ? { time: p.time, arriveBy: p.arriveBy ? "1" : "0" } : {}),
         },
     });
 }

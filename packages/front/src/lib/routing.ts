@@ -105,6 +105,10 @@ export interface PlanRequest {
     fromLon: number;
     toLat: number;
     toLon: number;
+    /** Fecha/hora ISO opcional. Si se omite, "ahora". */
+    time?: string;
+    /** true = llegar a esa hora; false/undefined = salir a esa hora. */
+    arriveBy?: boolean;
 }
 
 // ---- Helpers ----
@@ -273,48 +277,40 @@ export function mapItineraryToPlan(itinerary: OtpItinerary, idx: number, id: str
 // ---- API ----
 
 export async function planTrip(req: PlanRequest): Promise<RoutePlan[]> {
-    const q = [
+    const parts = [
         `fromLat=${req.fromLat}`, `fromLon=${req.fromLon}`,
         `toLat=${req.toLat}`, `toLon=${req.toLon}`,
         `numItineraries=4`,
-    ].join("&");
+    ];
+    if (req.time) parts.push(`time=${encodeURIComponent(req.time)}`);
+    if (req.arriveBy) parts.push("arriveBy=true");
+    const q = parts.join("&");
     const res = await api<{ itineraries?: OtpItinerary[] }>(`/api/plan?${q}`);
     if (!res?.itineraries?.length) return [];
-    return res.itineraries
+    const plans = res.itineraries
         .map((it, i) => mapItineraryToPlan(it, i, String(i)))
         .sort((a, b) => a.totalMinutes - b.totalMinutes);
+    // Etiquetas por ranking real: la primera de la lista es la más rápida.
+    plans.forEach((p, idx) => {
+        if (idx === 0) p.label = PLAN_LABELS[0];
+        else if (idx === 1) p.label = PLAN_LABELS[1];
+        else p.label = PLAN_LABELS[2] || `Opción ${idx + 1}`;
+    });
+    return plans;
 }
 
 export async function searchPlaces(q: string): Promise<Place[]> {
-    const [geo, stops] = await Promise.all([
-        api<{ data?: Array<{ name: string; city?: string; lat: number; lon: number }> }>(`/api/geocode?q=${encodeURIComponent(q)}&limit=6`),
-        api<Array<{ code: string; name: string; customName?: string; latitude?: string; longitude?: string; customLatitude?: string; customLongitude?: string }>>(`/api/stops?search=${encodeURIComponent(q)}&limit=6`),
-    ]);
-    const places: Place[] = [];
-    for (const s of stops ?? []) {
-        const lat = s.customLatitude ?? s.latitude;
-        const lon = s.customLongitude ?? s.longitude;
-        if (!lat || !lon) continue;
-        places.push({
-            id: `stop-${s.code}`,
-            name: s.customName || s.name,
-            detail: `Parada · ${s.code}`,
-            lat: parseFloat(lat),
-            lon: parseFloat(lon),
-            kind: "stop",
-        });
-    }
-    for (const g of geo?.data ?? []) {
-        places.push({
-            id: `poi-${places.length}`,
-            name: g.name,
-            detail: g.city || "",
-            lat: g.lat,
-            lon: g.lon,
-            kind: "poi",
-        });
-    }
-    return places;
+    // Solo geocodificación (Photon): en el buscador de rutas no mostramos
+    // paradas de la app, para que el usuario pueda buscar cualquier lugar/calle.
+    const geo = await api<{ data?: Array<{ name: string; city?: string; lat: number; lon: number }> }>(`/api/geocode?q=${encodeURIComponent(q)}&limit=8`);
+    return (geo?.data ?? []).map((g, i) => ({
+        id: `poi-${i}`,
+        name: g.name,
+        detail: g.city || "",
+        lat: g.lat,
+        lon: g.lon,
+        kind: "poi" as const,
+    }));
 }
 
 export async function getSavedPlaces(): Promise<Place[]> {

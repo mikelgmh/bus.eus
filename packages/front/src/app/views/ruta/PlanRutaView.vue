@@ -19,6 +19,10 @@ const recent = ref<Place[]>([]);
 const searching = ref(false);
 const locating = ref(false);
 
+// Hora de salida/llegada
+const timeMode = ref<"now" | "depart" | "arrive">("now");
+const departDateTime = ref("");
+
 const query = computed(() => (field.value === "from" ? fromQuery.value : toQuery.value));
 
 const ready = computed(() => !!from.value && !!to.value);
@@ -98,17 +102,20 @@ function useMyLocation() {
 function submit() {
     if (!ready.value || !from.value || !to.value) return;
     trackEvent("planner_searched", { from: from.value.name, to: to.value.name });
-    router.push({
-        name: "ruta-resultados",
-        query: {
-            fromLat: from.value.lat,
-            fromLon: from.value.lon,
-            fromName: from.value.name,
-            toLat: to.value.lat,
-            toLon: to.value.lon,
-            toName: to.value.name,
-        },
-    });
+    const query: Record<string, string | number> = {
+        fromLat: from.value.lat,
+        fromLon: from.value.lon,
+        fromName: from.value.name,
+        toLat: to.value.lat,
+        toLon: to.value.lon,
+        toName: to.value.name,
+    };
+    if (timeMode.value !== "now" && departDateTime.value) {
+        query.time = new Date(departDateTime.value).toISOString();
+        query.arriveBy = timeMode.value === "arrive" ? "1" : "0";
+        query.timeMode = timeMode.value;
+    }
+    router.push({ name: "ruta-resultados", query });
 }
 
 onMounted(async () => {
@@ -141,7 +148,18 @@ onMounted(async () => {
             : { id: "prefill-to", name, detail: "", lat: 0, lon: 0, kind: "poi" };
         toQuery.value = name;
     }
+
+    if (typeof q.time === "string" && q.time.length > 0) {
+        departDateTime.value = isoToLocalInput(String(q.time));
+        timeMode.value = q.arriveBy === "1" || q.arriveBy === "true" ? "arrive" : "depart";
+    }
 });
+
+function isoToLocalInput(iso: string): string {
+    const d = new Date(iso);
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
 </script>
 
 <template>
@@ -214,6 +232,34 @@ onMounted(async () => {
                     <span class="material-symbols-outlined text-[14px]">my_location</span>
                     {{ t('planner.useMyLocation') }}
                 </button>
+
+                <!-- Hora de salida/llegada -->
+                <div class="mt-3 flex items-center gap-2">
+                    <button
+                        @click="timeMode = 'now'"
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer', timeMode === 'now' ? 'bg-white text-primary border-white shadow-sm' : 'bg-white/15 text-white border-transparent hover:bg-white/25']"
+                    >
+                        {{ t('planner.now') }}
+                    </button>
+                    <button
+                        @click="timeMode = 'depart'"
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer', timeMode === 'depart' ? 'bg-white text-primary border-white shadow-sm' : 'bg-white/15 text-white border-transparent hover:bg-white/25']"
+                    >
+                        {{ t('planner.departAtTime') }}
+                    </button>
+                    <button
+                        @click="timeMode = 'arrive'"
+                        :class="['shrink-0 h-8 px-3.5 rounded-full text-xs font-semibold transition-all whitespace-nowrap border cursor-pointer', timeMode === 'arrive' ? 'bg-white text-primary border-white shadow-sm' : 'bg-white/15 text-white border-transparent hover:bg-white/25']"
+                    >
+                        {{ t('planner.arriveAtTime') }}
+                    </button>
+                </div>
+                <input
+                    v-if="timeMode !== 'now'"
+                    v-model="departDateTime"
+                    type="datetime-local"
+                    class="mt-2 w-full h-10 px-3 rounded-xl bg-white/95 text-slate-900 text-sm font-medium outline-none focus:ring-2 focus:ring-white/70"
+                />
             </div>
         </header>
 
@@ -307,7 +353,7 @@ onMounted(async () => {
         </section>
 
         <!-- CTA -->
-        <div class="fixed bottom-[60px] inset-x-0 z-30 px-4 pb-3 pt-4 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent">
+        <div class="fixed bottom-[88px] inset-x-0 z-30 px-4 pb-3 pt-4 bg-gradient-to-t from-slate-50 via-slate-50 to-transparent">
             <button
                 @click="submit"
                 :disabled="!ready"

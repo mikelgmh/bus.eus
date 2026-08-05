@@ -223,7 +223,10 @@
         "walkLeg": "Oinez {minutes} min · {meters} m",
         "waitLeg": "Itxaron {minutes} min {at} geltokian",
         "startTrip": "Hasi bidaia",
-        "whereTo": "Nora zoaz?"
+        "whereTo": "Nora zoaz?",
+        "departAtTime": "Irteera ordua…",
+        "arriveAtTime": "Iritsiera ordua…",
+        "timeLabel": "Irteera / iritsiera"
     },
     "timetable": {
         "loading": "Ordutegiak kargatzen...",
