@@ -117,6 +117,23 @@ router.afterEach((to, from) => {
     const fromDepth = (from.meta?.depth as number | undefined) ?? 0;
     direction.value = toDepth >= fromDepth ? "forward" : "back";
 });
+
+// Precarga el componente de la ruta destino ANTES de que el RouterView lo
+// renderice. Las vistas son lazy (chunks asíncronos); si el chunk no está
+// resuelto cuando arranca el Transition con mode="out-in", la nueva página se
+// puede quedar atascada en enter-from (opacity 0) → pantalla en blanco al
+// volver atrás.
+router.beforeEach(async (to) => {
+    const record = to.matched.at(-1);
+    const comp = record?.components?.default;
+    if (comp && typeof comp === "function" && (comp as () => unknown).length === 0) {
+        try {
+            await (comp as () => unknown)();
+        } catch {
+            // si la carga falla, se deja que la navegación continúe
+        }
+    }
+});
 </script>
 
 <template>
