@@ -393,6 +393,7 @@ const nearbyCards = computed(() => {
                             @focus-stop="() => {}"
                             @show-timetable="openTimetable"
                         />
+                        <!-- BOTÓN AVÍSAME COMENTADO (sistema de push intacto)
                         <ArrivalAlertButton
                             v-if="card.entries[0]"
                             :stop-code="code"
@@ -400,6 +401,7 @@ const nearbyCards = computed(() => {
                             :company="stopCompany || undefined"
                             :destination="card.entries[0].destination"
                         />
+                        -->
                     </div>
                 </div>
             </Skeleton>

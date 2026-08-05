@@ -720,9 +720,11 @@ onUnmounted(() => {
                             </div>
                             <div v-if="expandedStopCode === stop.code" class="overflow-hidden">
                                 <div class="ml-12">
+                                    <!-- BOTÓN AVÍSAME COMENTADO (sistema de push intacto)
                                     <div class="flex items-center justify-between mb-2">
                                         <ArrivalAlertButton :stop-code="stop.code" :line="code" :company="line?.company" :destination="destination" />
                                     </div>
+                                    -->
                                     <!-- Loading skeleton -->
                                     <div v-if="timesLoading" class="bg-white rounded-2xl border border-slate-200/60 p-4 animate-pulse">
                                         <div class="flex items-center justify-between">
