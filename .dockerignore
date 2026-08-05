@@ -12,4 +12,7 @@ bun.lock
 drizzle
 **/drizzle
 **/__tests__
+infra/otp/data
+*.obj
+*.pbf
 

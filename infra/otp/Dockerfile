@@ -1,5 +1,8 @@
 # El grafo de infra/otp/data se construyó y verifica contra la imagen `latest`.
 # Si se reconstruye el grafo con otra versión, actualizar este tag (debe coincidir).
+# IMPORTANTE: el contexto de build es la RAÍZ del monorepo (igual que los
+# Dockerfiles de packages/front y packages/api). En Coolify: Base Directory = /,
+# Dockerfile Location = infra/otp/Dockerfile.
 FROM opentripplanner/opentripplanner:latest
 
 # curl lo usa entrypoint.sh para auto-descargar OSM + feeds en despliegues
@@ -7,9 +10,9 @@ FROM opentripplanner/opentripplanner:latest
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY build-config.json /var/opentripplanner/build-config.json
-COPY router-config.json /var/opentripplanner/router-config.json
-COPY entrypoint.sh /entrypoint.sh
+COPY infra/otp/build-config.json /var/opentripplanner/build-config.json
+COPY infra/otp/router-config.json /var/opentripplanner/router-config.json
+COPY infra/otp/entrypoint.sh /entrypoint.sh
 
 RUN chmod +x /entrypoint.sh && mkdir -p /var/opentripplanner/feeds
 
