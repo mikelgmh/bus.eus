@@ -142,7 +142,12 @@ router.beforeEach(async (to) => {
         <OfflineBanner />
         <RouterView v-slot="{ Component }">
             <Transition :name="direction === 'forward' ? 'slide-forward' : 'slide-back'" mode="out-in">
-                <component :is="Component" :key="route.fullPath" />
+                <!-- Envoltorio con una única raíz: algunas vistas (p. ej. con
+                     TimetableSheet/Modal) renderizan fragmentos que el Transition
+                     no puede animar → pantalla en blanco al navegar. -->
+                <div :key="route.fullPath" class="h-dvh">
+                    <component :is="Component" />
+                </div>
             </Transition>
         </RouterView>
 
