@@ -21,8 +21,22 @@ const routes: RouteRecordRaw[] = [
     },
     {
         path: "/planificador",
-        name: "planificador",
-        component: () => import("../app/views/PlanificadorView.vue"),
+        redirect: "/ruta",
+    },
+    {
+        path: "/ruta",
+        name: "ruta",
+        component: () => import("../app/views/ruta/PlanRutaView.vue"),
+    },
+    {
+        path: "/ruta/resultados",
+        name: "ruta-resultados",
+        component: () => import("../app/views/ruta/RutasView.vue"),
+    },
+    {
+        path: "/ruta/detalle/:idx",
+        name: "ruta-detalle",
+        component: () => import("../app/views/ruta/RutaDetalleView.vue"),
     },
     {
         path: "/lineas/:code",
@@ -81,7 +95,7 @@ app.use(createPinia());
 const route = useRoute();
 const showNav = computed(() => {
     const name = route.name as string;
-    return name === "mapa" || name === "lineas" || name === "linea-detalle" || name === "planificador" || name === "parada-detalle" || name === "favoritos" || name === "ajustes";
+    return name === "mapa" || name === "lineas" || name === "linea-detalle" || name === "ruta" || name === "ruta-resultados" || name === "ruta-detalle" || name === "parada-detalle" || name === "favoritos" || name === "ajustes";
 });
 </script>
 

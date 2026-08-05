@@ -313,16 +313,30 @@ onUnmounted(() => {
                 </MapPopup>
             </MapView>
             <div class="pointer-events-none absolute bottom-0 inset-x-0 h-16 bg-gradient-to-b from-transparent to-black/10"></div>
+        </div>
 
-            <!-- Floating actions -->
-            <div class="absolute top-14 right-4 flex flex-col gap-2">
-                <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform cursor-pointer" :aria-label="t('map.myLocation')">
+        <!-- Buscador de rutas flotante (acceso al planificador) -->
+        <div class="fixed top-0 inset-x-0 z-30 px-3 pt-3">
+            <div class="flex items-center gap-2">
+                <router-link to="/ruta" class="flex-1 flex items-center gap-2.5 h-12 px-4 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/70 shadow-lg shadow-primary/10 text-sm font-semibold text-slate-500 transition-all active:scale-[0.99] cursor-pointer">
+                    <span class="material-symbols-outlined text-[20px] text-primary">search</span>
+                    {{ t('planner.whereTo') }}
+                </router-link>
+                <router-link
+                    :to="{ name: 'ruta', query: { from: 'mi-ubicacion', field: 'to' } }"
+                    :aria-label="t('planner.useMyLocation')"
+                    class="shrink-0 h-12 w-12 grid place-items-center rounded-2xl bg-primary text-white shadow-lg shadow-primary/25 active:scale-95 transition-transform cursor-pointer"
+                >
                     <span class="material-symbols-outlined text-[22px]">my_location</span>
-                </button>
-                <router-link to="/planificador" class="h-10 w-10 grid place-items-center rounded-full bg-primary shadow-md text-white active:scale-95 transition-transform cursor-pointer" :aria-label="t('map.planTrip')">
-                    <span class="material-symbols-outlined text-[22px]">route</span>
                 </router-link>
             </div>
+        </div>
+
+        <!-- Floating actions (por encima de mapa y hoja) -->
+        <div class="fixed top-[76px] right-4 z-30 flex flex-col gap-2">
+            <button @click="requestLocation" class="h-10 w-10 grid place-items-center rounded-full bg-white shadow-md text-primary active:scale-95 transition-transform cursor-pointer" :aria-label="t('map.myLocation')">
+                <span class="material-symbols-outlined text-[22px]">my_location</span>
+            </button>
         </div>
 
         <!-- Scrollable sheet -->
