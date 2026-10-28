@@ -1,4 +1,4 @@
-FROM oven/bun:latest AS builder
+FROM oven/bun:1.4 AS builder
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -13,7 +13,7 @@ COPY packages/api ./packages/api
 
 WORKDIR /app/packages/api
 
-FROM oven/bun:latest AS runner
+FROM oven/bun:1.4 AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 

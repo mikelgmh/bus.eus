@@ -1,4 +1,4 @@
-FROM oven/bun:latest AS base
+FROM oven/bun:1.4 AS base
 WORKDIR /app
 
 ARG PUBLIC_API_URL
