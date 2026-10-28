@@ -31,6 +31,131 @@ export async function runMigrations() {
         )
     `);
 
+    // Core GTFS tables. They normally come from the drizzle/ SQL migration
+    // files, but drizzle/ is gitignored so fresh deployments (Docker image
+    // built from git) would have an empty database and every query would
+    // fail. Creating them here keeps fresh installs self-sufficient and is
+    // a no-op on databases that already have them.
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "operators" (
+            "code" varchar(255) PRIMARY KEY NOT NULL,
+            "name" varchar(255) NOT NULL,
+            "company" varchar(20) NOT NULL DEFAULT 'bizkaibus'
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "municipalities" (
+            "code" varchar(20) PRIMARY KEY NOT NULL,
+            "province_code" varchar(10),
+            "province_name" varchar(100),
+            "name" varchar(255) NOT NULL
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "fares" (
+            "code" varchar(10) PRIMARY KEY NOT NULL,
+            "description_eu" text,
+            "description_es" text
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "lines" (
+            "code" varchar(20) PRIMARY KEY NOT NULL,
+            "custom_code" varchar(20),
+            "description" text NOT NULL,
+            "custom_description" text,
+            "operator_code" varchar(255) REFERENCES "operators"("code"),
+            "fare_code" varchar(20),
+            "type_eu" varchar(50),
+            "type_es" varchar(50),
+            "company" varchar(20) NOT NULL DEFAULT 'bizkaibus',
+            "updated_at" timestamp DEFAULT now()
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "fare_zones" (
+            "code" varchar(10) PRIMARY KEY NOT NULL,
+            "municipality_code" varchar(20) REFERENCES "municipalities"("code")
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "fare_prices" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "fare_code" varchar(10) REFERENCES "fares"("code"),
+            "zone_origin" varchar(10),
+            "zone_destiny" varchar(10),
+            "ticket" varchar(20),
+            "creditrans" varchar(20),
+            "jubilados" varchar(20)
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "stop_fares" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "fare_code" varchar(10) REFERENCES "fares"("code"),
+            "stop_origin_code" varchar(20),
+            "stop_origin_name" varchar(255),
+            "municipality_origin" varchar(255),
+            "stop_destiny_code" varchar(20),
+            "stop_destiny_name" varchar(255),
+            "municipality_destiny" varchar(255),
+            "ticket" varchar(20),
+            "creditrans" varchar(20),
+            "jubilados" varchar(20)
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "stops" (
+            "code" varchar(20) PRIMARY KEY NOT NULL,
+            "name" text NOT NULL,
+            "custom_name" text,
+            "municipality" varchar(255),
+            "longitude" numeric(10, 7),
+            "latitude" numeric(10, 7),
+            "custom_longitude" numeric(10, 7),
+            "custom_latitude" numeric(10, 7),
+            "company" varchar(20) NOT NULL DEFAULT 'bizkaibus',
+            "updated_at" timestamp DEFAULT now()
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "line_stops" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "line_code" varchar(20) REFERENCES "lines"("code"),
+            "stop_code" varchar(20) REFERENCES "stops"("code"),
+            "order_index" integer NOT NULL,
+            "direction" varchar(10)
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "schedules" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "line_code" varchar(20) REFERENCES "lines"("code"),
+            "season" text,
+            "period_from" varchar(20),
+            "period_until" varchar(20),
+            "departure_eu" text,
+            "departure_es" text,
+            "return_eu" text,
+            "return_es" text,
+            "updated_at" timestamp DEFAULT now()
+        )
+    `);
+    await db.execute(sql`
+        CREATE TABLE IF NOT EXISTS "vehicle_positions" (
+            "id" integer PRIMARY KEY GENERATED ALWAYS AS IDENTITY,
+            "vehicle_ref" varchar(20) NOT NULL,
+            "line_code" varchar(20),
+            "journey_ref" text,
+            "longitude" numeric(10, 7) NOT NULL,
+            "latitude" numeric(10, 7) NOT NULL,
+            "stop_point_ref" varchar(20),
+            "company" varchar(20) NOT NULL DEFAULT 'bizkaibus',
+            "recorded_at" timestamp NOT NULL,
+            "created_at" timestamp DEFAULT now()
+        )
+    `);
+
     // Bootstrap auth tables for better-auth (created here so they exist even
     // when running from a fresh deployment without SQL migration files in git).
     await db.execute(sql`
